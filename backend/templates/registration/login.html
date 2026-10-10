@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Iniciar sesión{% endblock %}
+{% block contenido %}
+<h1>Iniciar sesión</h1>
+<p>Accede con tu usuario de la Cartelera Digital.</p>
+{% if form.errors %}
+  <div role="alert" class="errores">
+    {{ form.non_field_errors }}
+    {{ form.username.errors }}
+    {{ form.password.errors }}
+  </div>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  <div class="campo">
+    <label for="{{ form.username.id_for_label }}">Usuario</label>
+    {{ form.username }}
+  </div>
+  <div class="campo">
+    <label for="{{ form.password.id_for_label }}">Contraseña</label>
+    {{ form.password }}
+  </div>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit">Iniciar sesión</button>
+</form>
+<p><a href="/">Volver al inicio</a></p>
+{% endblock %}
+

@@ -1,0 +1,14 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #203449; background: #f2f5f8; font: 1rem/1.6 system-ui, sans-serif; }
+.contenedor { max-width: 30rem; margin: 8vh auto; padding: 2rem; background: white; border: 1px solid #d4dfe7; border-radius: 1rem; }
+.identidad { color: #426380; font-size: .75rem; letter-spacing: .08em; }
+h1 { line-height: 1.2; }
+.campo { margin-bottom: 1rem; }
+label { display: block; font-weight: 600; }
+input { width: 100%; padding: .75rem; border: 1px solid #9bb0c1; border-radius: .4rem; font: inherit; }
+button { padding: .75rem 1.25rem; color: white; background: #19476a; border: 0; border-radius: .4rem; font: inherit; cursor: pointer; }
+a { color: #19476a; text-underline-offset: .2em; }
+.errores { color: #962b30; background: #fff1f1; padding: .75rem; margin: 1rem 0; }
+:focus-visible { outline: 3px solid #c27612; outline-offset: 3px; }
+@media (max-width: 34rem) { .contenedor { margin: 1rem; padding: 1.25rem; } }
+
