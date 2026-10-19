@@ -1,0 +1,298 @@
+"""Editor de un periodo de salidas, sin un modelo semanal adicional."""
+
+import hashlib
+import json
+from datetime import date
+from django.contrib.admin.models import ADDITION, CHANGE, DELETION
+from django.db import connection, transaction
+from django.forms.models import model_to_dict
+from django.views.decorators.cache import never_cache
+from rest_framework import serializers
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from congregacion.models import Persona
+from predicacion.models import Salida, Lugar, Territorio
+from predicacion.forms import validar_territorios_publicacion
+from .panel import permitido
+from .editor_reuniones import auditar
+
+
+CAMPOS = [
+    "fecha",
+    "hora",
+    "modalidad",
+    "lugar",
+    "conductor",
+    "auxiliar",
+    "territorios",
+    "notas",
+    "notas_privadas",
+    "telefono_conductor",
+    "telefono_auxiliar",
+    "acceso_virtual",
+    "estado",
+]
+
+
+class Fila(serializers.ModelSerializer):
+    id = serializers.IntegerField(required=False, allow_null=True)
+
+    class Meta:
+        model = Salida
+        fields = ["id", *CAMPOS]
+
+    def to_internal_value(self, data):
+        if not isinstance(data, dict) or set(data) - set(self.fields):
+            raise ValidationError("La salida contiene campos no permitidos.")
+        return super().to_internal_value(data)
+
+    def validate(self, data):
+        error = validar_territorios_publicacion(data)
+        if error:
+            raise ValidationError({"territorios": error})
+        if data.get("conductor") and data.get("conductor") == data.get("auxiliar"):
+            raise ValidationError("Conductor y auxiliar deben ser personas distintas.")
+        if data.get("estado") == "publicado":
+            if not data.get("conductor"):
+                raise ValidationError(
+                    {"conductor": "Selecciona un conductor antes de publicar."}
+                )
+            if data.get("modalidad") == "presencial" and not data.get("lugar"):
+                raise ValidationError(
+                    {"lugar": "Selecciona el punto de encuentro presencial."}
+                )
+        return data
+
+
+def acceso(user):
+    for model in (Salida, Persona, Lugar, Territorio):
+        if not permitido(user, model, "view"):
+            raise PermissionDenied("Faltan permisos para el editor de predicación.")
+
+
+def fechas(data):
+    try:
+        desde, hasta = (
+            date.fromisoformat(data.get("desde", "")),
+            date.fromisoformat(data.get("hasta", "")),
+        )
+    except (ValueError, TypeError):
+        raise ValidationError("Selecciona las fechas del periodo.")
+    if not 0 <= (hasta - desde).days <= 6:
+        raise ValidationError("Selecciona un periodo de hasta siete días.")
+    return desde, hasta
+
+
+def conjunto(desde, hasta):
+    return Salida.objects.filter(fecha__range=(desde, hasta)).order_by(
+        "fecha", "hora", "pk"
+    )
+
+
+def documento(desde, hasta):
+    filas = [
+        {
+            **model_to_dict(s, fields=CAMPOS),
+            "id": s.pk,
+            "territorios": list(
+                s.territorios.order_by("pk").values_list("pk", flat=True)
+            ),
+        }
+        for s in conjunto(desde, hasta)
+    ]
+    version = hashlib.sha256(
+        json.dumps(filas, sort_keys=True, default=str).encode()
+    ).hexdigest()
+    return {"desde": desde, "hasta": hasta, "filas": filas, "version": version}
+
+
+@never_cache
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def editor(request):
+    acceso(request.user)
+    if request.method == "POST":
+        return guardar(request)
+    desde, hasta = fechas(request.query_params)
+    return Response(
+        {
+            **documento(desde, hasta),
+            "personas": list(
+                Persona.objects.order_by("nombre").values("id", "nombre", "activo")
+            ),
+            "lugares": list(Lugar.objects.filter(activo=True).values("id", "nombre")),
+            "territorios": list(
+                Territorio.objects.filter(activo=True).values("id", "codigo")
+            ),
+        }
+    )
+
+
+@transaction.atomic
+def guardar(request):
+    if set(request.data) - {
+        "desde",
+        "hasta",
+        "filas",
+        "eliminar",
+        "accion",
+        "objetivos",
+    }:
+        raise ValidationError("Hay campos no permitidos.")
+    desde, hasta = fechas(request.data)
+    accion = request.data.get("accion")
+    if accion not in (
+        "guardar",
+        "publicar",
+        "corregir",
+        "retirar",
+        "cancelar",
+        "previsualizar",
+    ):
+        raise ValidationError("Acción inválida.")
+    # Serializa también escrituras de Admin/panel y cambios M2M sin entidad semanal.
+    with connection.cursor() as cursor:
+        cursor.execute("LOCK TABLE predicacion_salida IN SHARE ROW EXCLUSIVE MODE")
+        cursor.execute(
+            "LOCK TABLE predicacion_salida_territorios IN SHARE ROW EXCLUSIVE MODE"
+        )
+    actuales = {s.pk: s for s in conjunto(desde, hasta)}
+    if (
+        accion != "previsualizar"
+        and request.headers.get("If-Match") != documento(desde, hasta)["version"]
+    ):
+        return Response(
+            {
+                "detail": "Otro responsable cambió las salidas del periodo. Conserva tus cambios y vuelve a abrirlo."
+            },
+            status=409,
+        )
+    if not isinstance(request.data.get("filas"), list):
+        raise ValidationError("Envía las salidas del programa.")
+    if not permitido(request.user, Salida, "change"):
+        raise PermissionDenied("No puedes editar salidas.")
+    if accion in ("retirar", "cancelar"):
+        if not request.user.has_perm("predicacion.retirar_salidas"):
+            raise PermissionDenied("No puedes retirar o cancelar salidas.")
+        objetivos = request.data.get("objetivos", [])
+        if (
+            not isinstance(objetivos, list)
+            or not objetivos
+            or any(i not in actuales for i in objetivos)
+        ):
+            raise ValidationError(
+                "Selecciona las salidas de este periodo que deseas retirar o cancelar."
+            )
+        for i in set(objetivos):
+            obj = actuales[i]
+            obj.estado = "borrador" if accion == "retirar" else "cancelado"
+            obj.save(update_fields=["estado"])
+            auditar(request.user, obj, CHANGE)
+        return Response(documento(desde, hasta))
+    filas, ids = [], set()
+    for i, data in enumerate(request.data["filas"]):
+        data = dict(data)
+        ident = data.get("id")
+        if ident is not None and (ident not in actuales or ident in ids):
+            raise ValidationError(
+                f"La salida {i + 1} no pertenece al periodo o está repetida."
+            )
+        if ident:
+            ids.add(ident)
+        anterior = actuales.get(ident)
+        data.setdefault("estado", anterior.estado if anterior else "borrador")
+        if data["estado"] != (anterior.estado if anterior else "borrador"):
+            raise ValidationError(
+                "El estado no se cambia desde una fila: usa publicar, retirar o cancelar explícitamente."
+            )
+        if accion in ("publicar", "corregir") and data.get("estado") != "cancelado":
+            data["estado"] = "publicado"
+        if anterior and anterior.estado == "publicado":
+            if data.get("estado") != "publicado":
+                raise ValidationError(
+                    "Retirar un publicado es una acción independiente."
+                )
+            if accion not in ("corregir", "previsualizar"):
+                raise ValidationError(
+                    "Confirma Publicar corrección para modificar un periodo con salidas publicadas."
+                )
+        if (
+            anterior
+            and anterior.estado == "cancelado"
+            and data.get("estado") != "cancelado"
+        ):
+            raise ValidationError(
+                "Retira explícitamente la cancelación a borrador primero."
+            )
+        serial = Fila(data=data)
+        if not serial.is_valid():
+            raise ValidationError({f"Salida {i + 1}": serial.errors})
+        validos = serial.validated_data
+        if not desde <= validos["fecha"] <= hasta:
+            raise ValidationError(f"La salida {i + 1} queda fuera de la semana.")
+        for campo in ("conductor", "auxiliar"):
+            persona = validos.get(campo)
+            if (
+                persona
+                and not persona.activo
+                and (not anterior or getattr(anterior, campo + "_id") != persona.pk)
+            ):
+                raise ValidationError(
+                    f"El participante de la salida {i + 1} debe estar activo."
+                )
+        filas.append((anterior, validos))
+    eliminar = request.data.get("eliminar", [])
+    if not isinstance(eliminar, list) or any(
+        i not in actuales or i in ids for i in eliminar
+    ):
+        raise ValidationError("Solo se pueden quitar salidas explícitas del periodo.")
+    if set(actuales) != ids | set(eliminar):
+        raise ValidationError(
+            "Faltan salidas del periodo. No se quitarán implícitamente."
+        )
+    if eliminar and (
+        not request.user.has_perm("predicacion.quitar_salidas_borrador")
+        or any(actuales[i].estado != "borrador" for i in eliminar)
+    ):
+        raise PermissionDenied(
+            "Solo puedes quitar salidas en borrador con permiso específico."
+        )
+    if accion == "previsualizar":
+        resultado = []
+        for anterior, data in filas:
+            territorios = data.pop("territorios", [])
+            data.pop("id", None)
+            # DTO explícito; no serializar información privada del formulario.
+            resultado.append(
+                {
+                    "id": len(resultado) + 1,
+                    **{
+                        k: str(data[k])
+                        for k in ("fecha", "hora", "modalidad", "estado")
+                    },
+                    "lugar": str(data.get("lugar") or ""),
+                    "conductor": str(data.get("conductor") or ""),
+                    "auxiliar": str(data.get("auxiliar") or ""),
+                    "territorios": [t.codigo for t in territorios],
+                    "notas": data.get("notas", ""),
+                }
+            )
+        return Response({"resultados": resultado})
+    for ident in eliminar:
+        auditar(request.user, actuales[ident], DELETION)
+        actuales[ident].delete()
+    for anterior, data in filas:
+        if not anterior and not permitido(request.user, Salida, "add"):
+            raise PermissionDenied("No puedes crear salidas.")
+        data.pop("id", None)
+        territorios = data.pop("territorios", [])
+        obj = anterior or Salida()
+        for k, v in data.items():
+            setattr(obj, k, v)
+        obj.full_clean()
+        obj.save()
+        obj.territorios.set(territorios)
+        auditar(request.user, obj, CHANGE if anterior else ADDITION)
+    return Response(documento(desde, hasta))

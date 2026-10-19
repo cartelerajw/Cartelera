@@ -1,9 +1,12 @@
 """Configuración única y explícita; PostgreSQL también en las pruebas."""
+
 import os
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
+from psycopg import ProgrammingError
+from psycopg.conninfo import conninfo_to_dict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
@@ -15,10 +18,15 @@ if not SECRET_KEY:
         "Define DJANGO_SECRET_KEY en backend/.env. Consulta docs/instalacion.md."
     )
 
-debug_value = os.environ.get("DJANGO_DEBUG", "False").strip().lower()
-if debug_value not in {"true", "false"}:
-    raise ImproperlyConfigured("DJANGO_DEBUG debe ser True o False.")
-DEBUG = debug_value == "true"
+
+def variable_booleana(nombre, predeterminado=False):
+    valor = os.environ.get(nombre, str(predeterminado)).strip().lower()
+    if valor not in {"true", "false"}:
+        raise ImproperlyConfigured(f"{nombre} debe ser True o False.")
+    return valor == "true"
+
+
+DEBUG = variable_booleana("DJANGO_DEBUG")
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -87,8 +95,39 @@ DATABASES = {
     }
 }
 
+database_url = os.environ.get("DATABASE_URL", "").strip()
+if database_url:
+    if not database_url.startswith(("postgresql://", "postgres://")):
+        raise ImproperlyConfigured("DATABASE_URL debe ser una URL PostgreSQL.")
+    try:
+        connection_values = conninfo_to_dict(database_url)
+    except ProgrammingError:
+        # El error original puede contener la URL con contraseña.
+        raise ImproperlyConfigured(
+            "DATABASE_URL no tiene un formato PostgreSQL válido."
+        ) from None
+    if not all(connection_values.get(key) for key in ("dbname", "host", "user")):
+        raise ImproperlyConfigured("DATABASE_URL necesita base, host y usuario.")
+    database_port = connection_values.get("port", "5432")
+    if not database_port.isdecimal() or not 1 <= int(database_port) <= 65535:
+        raise ImproperlyConfigured("DATABASE_URL contiene un puerto inválido.")
+    DATABASES["default"].update(
+        {
+            "NAME": connection_values["dbname"],
+            "USER": connection_values["user"],
+            "PASSWORD": connection_values.get("password", ""),
+            "HOST": connection_values["host"],
+            "PORT": connection_values.get("port", "5432"),
+        }
+    )
+    DATABASES["default"]["OPTIONS"]["sslmode"] = connection_values.get(
+        "sslmode", os.environ.get("POSTGRES_SSLMODE", "prefer")
+    )
+
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
@@ -103,7 +142,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"
+    },
+}
 # Una misma sesión para la API, las vistas de acceso y Django Admin.
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_HTTPONLY = True
@@ -111,6 +155,22 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+SECURE_SSL_REDIRECT = variable_booleana("DJANGO_SSL_REDIRECT", not DEBUG)
+# Solo activar detrás de un proxy conocido que establece esta cabecera.
+if variable_booleana("DJANGO_TRUST_PROXY"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+try:
+    SECURE_HSTS_SECONDS = int(
+        os.environ.get("DJANGO_HSTS_SECONDS", "0" if DEBUG else "3600")
+    )
+except ValueError:
+    raise ImproperlyConfigured(
+        "DJANGO_HSTS_SECONDS debe ser un entero no negativo."
+    ) from None
+if SECURE_HSTS_SECONDS < 0:
+    raise ImproperlyConfigured("DJANGO_HSTS_SECONDS debe ser un entero no negativo.")
+SECURE_HSTS_INCLUDE_SUBDOMAINS = variable_booleana("DJANGO_HSTS_INCLUDE_SUBDOMAINS")
+SECURE_HSTS_PRELOAD = False
 
 LOGIN_URL = "/cuenta/ingresar/"
 LOGIN_REDIRECT_URL = "/"
@@ -127,4 +187,3 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
     ],
 }
-

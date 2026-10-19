@@ -1,0 +1,114 @@
+"""PDF público de predicación: mismos filtros y campos que la consulta web."""
+
+from io import BytesIO
+from pathlib import Path
+from xml.sax.saxutils import escape
+import reportlab
+from django.http import HttpResponse
+from reportlab.lib import colors
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import cm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from .cartelera import periodo, salidas_queryset
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def programa_predicacion(request):
+    start, end = periodo(request)
+    qs = salidas_queryset().exclude(estado="borrador").filter(fecha__range=(start, end))
+    if "Cartelera" not in pdfmetrics.getRegisteredFontNames():
+        font = Path(reportlab.__file__).parent / "fonts" / "Vera.ttf"
+        pdfmetrics.registerFont(TTFont("Cartelera", str(font)))
+    stream = BytesIO()
+    doc = SimpleDocTemplate(
+        stream,
+        title="Programa de predicación - Punta Gorda",
+        author="Congregación Punta Gorda",
+        leftMargin=1.8 * cm,
+        rightMargin=1.8 * cm,
+        topMargin=1.8 * cm,
+        bottomMargin=1.8 * cm,
+    )
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle(
+        "programa",
+        parent=styles["Normal"],
+        fontName="Cartelera",
+        fontSize=10,
+        leading=15,
+        spaceAfter=8,
+    )
+    title = ParagraphStyle(
+        "titulo",
+        parent=body,
+        fontSize=19,
+        leading=24,
+        textColor=colors.HexColor("#163f5c"),
+        spaceAfter=12,
+    )
+    heading = ParagraphStyle(
+        "fecha",
+        parent=body,
+        fontSize=12,
+        leading=17,
+        textColor=colors.HexColor("#163f5c"),
+        spaceBefore=12,
+    )
+
+    def text(value):
+        return escape(str(value or "")).replace("\n", "<br/>")
+
+    story = [
+        Paragraph("Programa de predicación", title),
+        Paragraph("Congregación Punta Gorda", body),
+        Paragraph(f"{start:%d/%m/%Y} al {end:%d/%m/%Y}", body),
+    ]
+    previous = None
+    for obj in qs:
+        if previous != obj.fecha:
+            story.append(Paragraph(obj.fecha.strftime("%d/%m/%Y"), heading))
+            previous = obj.fecha
+        story.append(
+            Paragraph(
+                f"{obj.hora:%H:%M} - {text(obj.get_modalidad_display())}"
+                + (" - CANCELADA" if obj.estado == "cancelado" else ""),
+                heading,
+            )
+        )
+        story.append(
+            Paragraph(
+                "Lugar: "
+                + text(obj.lugar or obj.get_modalidad_display())
+                + "<br/>Conductor: "
+                + text(obj.conductor)
+                + ("<br/>Auxiliar: " + text(obj.auxiliar) if obj.auxiliar else ""),
+                body,
+            )
+        )
+        territories = ", ".join(t.codigo for t in obj.territorios.all())
+        if territories:
+            story.append(Paragraph("Territorios: " + text(territories), body))
+        if obj.notas:
+            story.append(Paragraph(text(obj.notas), body))
+        story.append(Spacer(1, 4))
+    if not qs:
+        story.append(Paragraph("No hay salidas publicadas en este periodo.", body))
+
+    def footer(canvas, document):
+        canvas.setFont("Cartelera", 8)
+        canvas.drawString(1.8 * cm, 1 * cm, "Cartelera Digital - Punta Gorda")
+        canvas.drawRightString(
+            document.pagesize[0] - 1.8 * cm, 1 * cm, f"Página {document.page}"
+        )
+
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    response = HttpResponse(stream.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = (
+        f'attachment; filename="predicacion-{start}-{end}.pdf"'
+    )
+    return response

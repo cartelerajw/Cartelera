@@ -1,0 +1,52 @@
+"""Regla única de puestos para todas las vías de publicación."""
+
+import json
+from django.core.exceptions import ValidationError
+from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.contenttypes.models import ContentType
+
+
+def validar_puestos(partes):
+    errores = []
+    for i, parte in enumerate(partes, 1):
+        es_dict = isinstance(parte, dict)
+        titulo = parte.get("titulo", "") if es_dict else parte.titulo
+        orden = parte.get("orden", i) if es_dict else parte.orden
+        puestos = parte.get("asignaciones", []) if es_dict else parte.asignaciones.all()
+        for j, puesto in enumerate(puestos, 1):
+            dic = isinstance(puesto, dict)
+            requerido = puesto.get("requerido") if dic else puesto.requerido
+            persona = puesto.get("persona") if dic else puesto.persona_id
+            rol = puesto["rol"] if dic else puesto.rol
+            contexto = f"Actividad {orden} «{titulo}» · Puesto {j} ({rol})"
+            if requerido is None:
+                errores.append(f"{contexto}: define Necesario para publicar (Sí o No).")
+            elif requerido and persona is None:
+                errores.append(f"{contexto}: puesto requerido sin participante.")
+    if errores:
+        raise ValidationError(errores)
+
+
+def auditar_clasificacion(user, puesto, anterior):
+    nuevo = puesto.requerido
+    if anterior == nuevo:
+        return
+    etiquetas = {None: "Por definir", True: "Sí", False: "No"}
+    mensaje = [
+        {
+            "changed": {
+                "fields": [
+                    f"Necesario para publicar: {etiquetas[anterior]} → {etiquetas[nuevo]}"
+                ]
+            },
+            "clasificacion": {"anterior": anterior, "nuevo": nuevo},
+        }
+    ]
+    LogEntry.objects.create(
+        user_id=user.pk,
+        content_type=ContentType.objects.get_for_model(puesto),
+        object_id=str(puesto.pk),
+        object_repr=f"Puesto {puesto.pk}",
+        action_flag=CHANGE,
+        change_message=json.dumps(mensaje, ensure_ascii=False),
+    )

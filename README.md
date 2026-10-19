@@ -2,24 +2,46 @@
 
 Monolito modular: Django + Django REST Framework, React + TypeScript + Vite y PostgreSQL.
 
-**Etapa actual: base del proyecto implementada y verificada localmente.** Pasaron las migraciones, las pruebas Django, TypeScript, la compilación y el recorrido en navegador con PostgreSQL. No hay datos reales ni modelos operativos. La Etapa 3 requiere autorización.
+**Etapa actual: aplicación funcional de Etapa 3 implementada localmente.** Edición dentro de la cartelera y Administración para encargados; Django Admin para configuración avanzada. Se realizó una [primera carga pública local](docs/carga-publica-inicial.md) de territorios, manzanas, personas, grupos y borradores de Vida y Ministerio. No se modificó el sitio publicado. Migración restante y despliegue siguen pendientes.
 
 ## Empezar
 
 1. Sigue [Instalación y ejecución](docs/instalacion.md).
-2. Abre React en http://127.0.0.1:5173/ y comprueba los tres servicios.
-3. Inicia sesión y entra a Django Admin desde esa misma página.
-4. Ejecuta los comandos de [Verificación](docs/verificacion-etapa-2.md).
+2. Abre React en http://127.0.0.1:5173/ y sigue la [guía de uso](docs/uso-aplicacion.md).
+3. Inicia sesión y edita desde la misma sección de la cartelera. Los encargados disponen además de [Administración](docs/panel-de-trabajo.md) en la cabecera.
+4. Consulta [implementación y verificación de Etapa 3](docs/etapa-3-implementacion.md). Para las comprobaciones técnicas, usa «Estado del sistema» en el pie de página.
 
 No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse también.
 
 ## Documentación
 
+- [Validación con responsables: guion, ficha, revisión de datos y consolidación Git](docs/preparacion-validacion-responsables.md).
+
+- [Correcciones de seguridad y revalidación de Vida y Ministerio](docs/estabilizacion-vida-y-ministerio.md).
+- [A02 implementado: puestos requeridos, migración y validación completa](docs/implementacion-a02-validacion.md).
+- [Diseño aprobado de puestos requeridos](docs/propuesta-puestos-requeridos.md).
+- [Procedimiento de conciliación de nombres, sin aplicación](docs/procedimiento-conciliacion-nombres.md).
+
+- [Validación funcional de Vida y Ministerio: resultados, riesgos y decisiones](docs/validacion-vida-y-ministerio.md).
+
+- [Precargar Vida y Ministerio desde la Guía PDF](docs/importar-guia.md).
+
+- [Editores integrados, predicación telefónica y campañas](docs/editores-integrados.md).
+
+- [Mapa sin Google, vistas y ampliación de territorios](docs/mapa-territorios.md).
+
+- [Guía de uso de la aplicación](docs/uso-aplicacion.md).
+- [Panel de trabajo: crear y editar desde la app](docs/panel-de-trabajo.md).
+- [Implementación y verificación de Etapa 3](docs/etapa-3-implementacion.md).
+- [Propuesta y decisiones de Etapa 3](docs/propuesta-etapa-3.md).
 - [Base del proyecto y decisiones técnicas](docs/base-proyecto.md).
 - [Instalación y ejecución](docs/instalacion.md).
 - [API mínima](docs/api.md).
 - [Administración y mantenimiento](docs/mantenimiento.md).
-- [Preparación de despliegue](docs/despliegue.md).
+- [Decisiones pendientes de alojamiento](docs/decisiones-alojamiento.md).
+- [Oracle Cloud: preparación de despliegue](docs/despliegue.md).
+- [Verificación local de producción](docs/verificacion-produccion-local.md).
+- [Copias y recuperación](docs/copias-seguridad.md).
 - [Pruebas, resultados y limitaciones](docs/verificacion-etapa-2.md).
 - [Inventario aprobado de Etapa 1](docs/inventario.md).
 - [Fuentes de datos](docs/fuentes-de-datos.md).
@@ -32,4 +54,3 @@ No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse 
 - `docs/`: procedimientos y decisiones.
 
 No se usan SQLite, JWT, Redis, Celery, microservicios ni Docker. Esta entrega no modifica el sitio actual ni publica otro sitio.
-

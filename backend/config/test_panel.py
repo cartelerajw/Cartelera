@@ -1,0 +1,530 @@
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.contrib.admin.models import LogEntry
+from django.test import Client, TestCase
+from congregacion.models import Persona
+from predicacion.models import Lugar, Salida, Territorio, Manzana, TrabajoTerritorial
+from reuniones.models import Reunion
+from .panel import MODULOS, formulario
+
+
+class PanelTests(TestCase):
+    def preparar_reunion_base(self):
+        self.permisos(
+            "reuniones", "view_reunion", "add_reunion", "view_parte", "add_parte"
+        )
+        self.permisos("reuniones", "view_asignacion", "add_asignacion")
+        reunion = Reunion.objects.create(
+            fecha="2026-10-12",
+            hora="19:00",
+            tipo="entre_semana",
+            titulo="Tema anterior",
+            estado="publicado",
+            acceso_virtual="ACCESO_PRIVADO_ANTERIOR",
+        )
+        from reuniones.models import Parte, Asignacion, Apoyo
+
+        parte = Parte.objects.create(
+            reunion=reunion,
+            orden=3,
+            seccion="Sección fija",
+            titulo="Tema por revisar",
+            texto="Texto anterior",
+        )
+        Asignacion.objects.create(parte=parte, rol="Lector", persona=self.persona)
+        Apoyo.objects.create(reunion=reunion, funcion="audio", persona=self.persona)
+        data = {
+            "fecha": "2026-10-19",
+            "hora": "19:00",
+            "tipo": "entre_semana",
+            "titulo": "Nuevo tema",
+            "estado": "borrador",
+        }
+        return reunion, data
+
+    def test_reutilizar_reunion_conserva_formato_sin_personas_ni_accesos(self):
+        anterior, data = self.preparar_reunion_base()
+        response = self.client.post(
+            f"/api/panel/reuniones/?base={anterior.pk}",
+            data,
+            content_type="application/json",
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        nueva = Reunion.objects.get(pk=response.json()["registro"]["id"])
+        self.assertEqual(nueva.estado, "borrador")
+        self.assertEqual(nueva.acceso_virtual, "")
+        self.assertEqual(
+            list(nueva.partes.values_list("orden", "seccion", "titulo", "texto")),
+            [(3, "Sección fija", "", "")],
+        )
+        self.assertEqual(nueva.partes.first().asignaciones.count(), 1)
+        self.assertIsNone(nueva.partes.first().asignaciones.first().persona_id)
+        self.assertEqual(nueva.apoyos.count(), 0)
+        anterior.refresh_from_db()
+        self.assertEqual(anterior.titulo, "Tema anterior")
+        self.assertEqual(anterior.partes.first().asignaciones.count(), 1)
+        self.assertEqual(
+            self.client.get("/api/reuniones/?desde=2026-10-19&hasta=2026-10-19").json()[
+                "total"
+            ],
+            0,
+        )
+
+    def test_base_exige_nueva_fecha_mismo_tipo_y_borrador(self):
+        anterior, data = self.preparar_reunion_base()
+        for cambios, campo in [
+            ({"fecha": "2026-10-12"}, "fecha"),
+            ({"estado": "publicado"}, "estado"),
+            ({"tipo": "publica"}, "tipo"),
+        ]:
+            response = self.client.post(
+                f"/api/panel/reuniones/?base={anterior.pk}",
+                dict(data, **cambios),
+                content_type="application/json",
+                **self.headers,
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(campo, response.json()["errores"])
+        self.assertEqual(Reunion.objects.count(), 1)
+
+    def test_base_reunion_exige_permiso_de_partes_y_csrf(self):
+        anterior, data = self.preparar_reunion_base()
+        self.user.user_permissions.remove(Permission.objects.get(codename="add_parte"))
+        self.assertEqual(
+            self.client.post(
+                f"/api/panel/reuniones/?base={anterior.pk}",
+                data,
+                content_type="application/json",
+                **self.headers,
+            ).status_code,
+            403,
+        )
+        self.permisos("reuniones", "add_parte")
+        self.assertEqual(
+            self.client.post(
+                f"/api/panel/reuniones/?base={anterior.pk}",
+                data,
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(Reunion.objects.count(), 1)
+
+    def test_base_salida_no_modifica_el_programa_anterior(self):
+        self.habilitar_salidas()
+        original = Salida.objects.create(
+            fecha="2026-10-12",
+            hora="09:00",
+            modalidad="presencial",
+            lugar=self.lugar,
+            conductor=self.persona,
+            telefono_conductor="CONTACTO_ANTERIOR",
+            estado="publicado",
+        )
+        data = self.datos_salida()
+        data.update(fecha="2026-10-19", telefono_conductor="")
+        response = self.client.post(
+            f"/api/panel/salidas/?base={original.pk}",
+            data,
+            content_type="application/json",
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["registro"]["datos"]["telefono_conductor"], "")
+        original.refresh_from_db()
+        self.assertEqual(original.estado, "publicado")
+        self.assertEqual(original.telefono_conductor, "CONTACTO_ANTERIOR")
+
+    def test_base_inexistente_o_no_valida(self):
+        self.habilitar_salidas()
+        self.assertEqual(
+            self.client.post(
+                "/api/panel/salidas/?base=no-valido",
+                self.datos_salida(),
+                content_type="application/json",
+                **self.headers,
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/panel/salidas/?base=999999",
+                self.datos_salida(),
+                content_type="application/json",
+                **self.headers,
+            ).status_code,
+            404,
+        )
+        self.assertFalse(Salida.objects.exists())
+
+    def test_creacion_y_edicion_de_las_diecisiete_tareas(self):
+        self.user.is_superuser = True
+        self.user.save()
+        creados = {}
+
+        def guardar(nombre, data):
+            response = self.client.post(
+                f"/api/panel/{nombre}/",
+                data,
+                content_type="application/json",
+                **self.headers,
+            )
+            self.assertEqual(response.status_code, 201, (nombre, response.content))
+            registro = response.json()["registro"]
+            creados[nombre] = registro["id"]
+            response = self.client.put(
+                f"/api/panel/{nombre}/{registro['id']}/",
+                registro["datos"],
+                content_type="application/json",
+                HTTP_IF_MATCH=registro["version"],
+                **self.headers,
+            )
+            self.assertEqual(response.status_code, 200, (nombre, response.content))
+            return registro["id"]
+
+        persona = guardar("personas", {"nombre": "Persona artificial", "activo": True})
+        lugar = guardar("lugares", {"nombre": "Lugar artificial", "activo": True})
+        grupo = guardar(
+            "grupos",
+            {"nombre": "Grupo artificial", "superintendente": persona, "activo": True},
+        )
+        guardar("integrantes", {"grupo": grupo, "persona": persona, "activo": True})
+        territorio = guardar(
+            "territorios", {"codigo": "ENSAYO", "color": "#163f5c", "activo": True}
+        )
+        manzana = guardar(
+            "manzanas",
+            {
+                "territorio": territorio,
+                "etiqueta": "1",
+                "longitud": -56.1,
+                "latitud": -34.8,
+            },
+        )
+        guardar(
+            "trabajos",
+            {
+                "territorio": territorio,
+                "fecha": "2026-10-12",
+                "manzanas": [manzana],
+                "terminado": False,
+            },
+        )
+        guardar(
+            "restricciones",
+            {
+                "territorio": territorio,
+                "direccion": "Domicilio artificial",
+                "activo": True,
+            },
+        )
+        guardar(
+            "salidas",
+            {
+                "fecha": "2026-10-12",
+                "hora": "09:00",
+                "modalidad": "presencial",
+                "lugar": lugar,
+                "conductor": persona,
+                "territorios": [territorio],
+                "estado": "borrador",
+            },
+        )
+        guardar(
+            "exhibidores",
+            {
+                "fecha": "2026-10-12",
+                "inicio": "10:00",
+                "fin": "12:00",
+                "lugar": lugar,
+                "participantes": [persona],
+                "estado": "borrador",
+            },
+        )
+        reunion = guardar(
+            "reuniones",
+            {
+                "fecha": "2026-10-12",
+                "hora": "19:00",
+                "tipo": "entre_semana",
+                "titulo": "Reunión artificial",
+                "estado": "borrador",
+            },
+        )
+        parte = guardar(
+            "partes", {"reunion": reunion, "orden": 1, "titulo": "Parte artificial"}
+        )
+        guardar("asignaciones", {"parte": parte, "rol": "Lector", "persona": persona})
+        guardar("apoyos", {"reunion": reunion, "funcion": "audio", "persona": persona})
+        guardar(
+            "limpieza",
+            {
+                "inicio": "2026-10-12",
+                "fin": "2026-10-18",
+                "grupo": grupo,
+                "estado": "borrador",
+            },
+        )
+        guardar(
+            "precursores",
+            {
+                "persona": persona,
+                "tipo": "regular",
+                "fecha_referencia": "2026-10-12",
+                "activo": True,
+            },
+        )
+        guardar(
+            "responsabilidades",
+            {"titulo": "Tarea artificial", "persona": persona, "activo": True},
+        )
+        guardar(
+            "campanias",
+            {
+                "nombre": "Campaña ficticia",
+                "inicio": "2026-10-01",
+                "fin": "2026-10-31",
+                "activo": True,
+            },
+        )
+        self.assertEqual(set(creados), set(MODULOS))
+        for nombre in MODULOS:
+            response = self.client.get(f"/api/panel/{nombre}/")
+            self.assertEqual(response.status_code, 200, nombre)
+            self.assertIn(
+                creados[nombre], [r["id"] for r in response.json()["registros"]]
+            )
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            "editor_panel", password="Artificial-panel-2026!", is_staff=True
+        )
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(self.user)
+        self.client.get("/api/sesion/")
+        self.headers = {"HTTP_X_CSRFTOKEN": self.client.cookies["csrftoken"].value}
+        self.persona = Persona.objects.create(nombre="Persona de ensayo")
+        self.lugar = Lugar.objects.create(
+            nombre="Lugar de ensayo", direccion="DIRECCION_PRIVADA"
+        )
+
+    def permisos(self, app, *codes):
+        self.user.user_permissions.add(
+            *Permission.objects.filter(content_type__app_label=app, codename__in=codes)
+        )
+
+    def habilitar_salidas(self):
+        self.permisos(
+            "predicacion",
+            "view_salida",
+            "add_salida",
+            "change_salida",
+            "view_lugar",
+            "view_territorio",
+        )
+        self.permisos("congregacion", "view_persona")
+
+    def datos_salida(self):
+        return {
+            "fecha": "2026-10-12",
+            "hora": "09:00",
+            "modalidad": "presencial",
+            "lugar": self.lugar.pk,
+            "conductor": self.persona.pk,
+            "estado": "borrador",
+            "telefono_conductor": "CONTACTO_PRIVADO",
+        }
+
+    def test_sin_permiso_staff_no_puede_leer_ni_escribir(self):
+        self.assertEqual(self.client.get("/api/panel/").json()["tareas"], [])
+        self.assertEqual(self.client.get("/api/panel/salidas/").status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                "/api/panel/salidas/",
+                self.datos_salida(),
+                content_type="application/json",
+                **self.headers,
+            ).status_code,
+            403,
+        )
+
+    def test_editor_delegado_sin_staff_y_anonimo(self):
+        self.habilitar_salidas()
+        self.user.is_staff = False
+        self.user.save()
+        self.assertEqual(self.client.get("/api/panel/salidas/").status_code, 200)
+        self.assertEqual(self.client.get("/api/panel/personas/").status_code, 403)
+        self.assertFalse(self.client.get("/api/permisos/").json()["administracion"])
+        self.client.logout()
+        self.assertEqual(self.client.get("/api/panel/").status_code, 403)
+
+    def test_crear_validar_publicar_y_registrar_historial(self):
+        self.habilitar_salidas()
+        data = self.datos_salida()
+        data["territorios"] = [
+            Territorio.objects.create(codigo="Ficticio para publicar").pk
+        ]
+        invalid = dict(data, auxiliar=self.persona.pk)
+        response = self.client.post(
+            "/api/panel/salidas/",
+            invalid,
+            content_type="application/json",
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("auxiliar", response.json()["errores"])
+        response = self.client.post(
+            "/api/panel/salidas/", data, content_type="application/json", **self.headers
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        created = response.json()["registro"]
+        self.assertEqual(
+            self.client.get("/api/salidas/?desde=2026-10-12&hasta=2026-10-12").json()[
+                "total"
+            ],
+            0,
+        )
+        response = self.client.put(
+            f"/api/panel/salidas/{created['id']}/",
+            dict(data, estado="publicado"),
+            content_type="application/json",
+            HTTP_IF_MATCH=created["version"],
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        public = self.client.get("/api/salidas/?desde=2026-10-12&hasta=2026-10-12")
+        self.assertEqual(public.json()["total"], 1)
+        self.assertNotContains(public, "CONTACTO_PRIVADO")
+        self.assertEqual(LogEntry.objects.filter(user=self.user).count(), 2)
+
+    def test_csrf_y_campos_no_permitidos(self):
+        self.habilitar_salidas()
+        self.assertEqual(
+            self.client.post(
+                "/api/panel/salidas/",
+                self.datos_salida(),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+        response = self.client.post(
+            "/api/panel/salidas/",
+            dict(self.datos_salida(), usuario=99),
+            content_type="application/json",
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Salida.objects.exists())
+
+    def test_editor_no_puede_reasignar_cuentas(self):
+        self.permisos("congregacion", "view_persona", "add_persona", "change_persona")
+        response = self.client.post(
+            "/api/panel/personas/",
+            {"nombre": "Prueba", "usuario": self.user.pk},
+            content_type="application/json",
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_evitar_sobrescribir_otro_editor(self):
+        self.habilitar_salidas()
+        created = self.client.post(
+            "/api/panel/salidas/",
+            self.datos_salida(),
+            content_type="application/json",
+            **self.headers,
+        ).json()["registro"]
+        Salida.objects.filter(pk=created["id"]).update(notas="Cambio de otro editor")
+        response = self.client.put(
+            f"/api/panel/salidas/{created['id']}/",
+            self.datos_salida(),
+            content_type="application/json",
+            HTTP_IF_MATCH=created["version"],
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            Salida.objects.get(pk=created["id"]).notas, "Cambio de otro editor"
+        )
+
+    def test_formularios_cubren_tareas_y_no_cache(self):
+        for config in MODULOS.values():
+            form = formulario(config)
+            esperados = set(config[3].split())
+            if config[0] is Reunion:
+                esperados.remove("acceso_virtual")
+            self.assertEqual(set(form.fields), esperados)
+        self.habilitar_salidas()
+        response = self.client.get("/api/panel/salidas/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(response.json()["iniciales"]["estado"], "borrador")
+
+    def test_trabajo_reutiliza_validacion_manzanas(self):
+        self.permisos(
+            "predicacion",
+            "view_trabajoterritorial",
+            "add_trabajoterritorial",
+            "view_territorio",
+            "view_manzana",
+        )
+        a = Territorio.objects.create(codigo="A")
+        b = Territorio.objects.create(codigo="B")
+        manzana = Manzana.objects.create(territorio=b, etiqueta="1")
+        response = self.client.post(
+            "/api/panel/trabajos/",
+            {"territorio": a.pk, "fecha": "2026-10-12", "manzanas": [manzana.pk]},
+            content_type="application/json",
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("manzanas", response.json()["errores"])
+        self.assertFalse(TrabajoTerritorial.objects.exists())
+
+    def test_sin_catalogos_ni_permiso_change(self):
+        self.permisos("predicacion", "view_salida", "add_salida")
+        self.assertEqual(self.client.get("/api/panel/salidas/").status_code, 403)
+        self.habilitar_salidas()
+        created = self.client.post(
+            "/api/panel/salidas/",
+            self.datos_salida(),
+            content_type="application/json",
+            **self.headers,
+        ).json()["registro"]
+        self.user.user_permissions.remove(
+            Permission.objects.get(codename="change_salida")
+        )
+        self.assertEqual(
+            self.client.put(
+                f"/api/panel/salidas/{created['id']}/",
+                self.datos_salida(),
+                content_type="application/json",
+                HTTP_IF_MATCH=created["version"],
+                **self.headers,
+            ).status_code,
+            403,
+        )
+
+    def test_participantes_multiples_y_persona_privada(self):
+        self.permisos(
+            "predicacion", "view_turnoexhibidor", "add_turnoexhibidor", "view_lugar"
+        )
+        self.permisos("congregacion", "view_persona")
+        response = self.client.post(
+            "/api/panel/exhibidores/",
+            {
+                "fecha": "2026-10-12",
+                "inicio": "10:00",
+                "fin": "12:00",
+                "lugar": self.lugar.pk,
+                "participantes": [self.persona.pk],
+                "estado": "borrador",
+            },
+            content_type="application/json",
+            **self.headers,
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(
+            response.json()["registro"]["datos"]["participantes"], [self.persona.pk]
+        )

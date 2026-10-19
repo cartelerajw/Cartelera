@@ -1,0 +1,54 @@
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from .mapa import puede_consultar_mapa
+from .panel import MODULOS, permitido
+from django.views.decorators.cache import never_cache
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def permisos(request):
+    edicion = {
+        nombre: permitido(request.user, config[0], "view")
+        and permitido(request.user, config[0], "change")
+        for nombre, config in MODULOS.items()
+    }
+    creacion = {
+        nombre: permitido(request.user, config[0], "view")
+        and permitido(request.user, config[0], "add")
+        for nombre, config in MODULOS.items()
+    }
+    recursos_reunion = request.user.has_perm("congregacion.view_persona") and all(
+        permitido(request.user, MODULOS[nombre][0], accion)
+        for nombre in ("partes", "asignaciones", "apoyos")
+        for accion in ("view", "add", "change")
+    )
+    recursos_salida = request.user.has_perms(
+        [
+            "congregacion.view_persona",
+            "predicacion.view_lugar",
+            "predicacion.view_territorio",
+            "predicacion.change_salida",
+        ]
+    )
+    edicion["reuniones"] &= recursos_reunion
+    creacion["reuniones"] &= recursos_reunion
+    edicion["salidas"] &= recursos_salida
+    creacion["salidas"] &= recursos_salida
+    return Response(
+        {
+            "administracion": request.user.is_staff,
+            "edicion": edicion,
+            "creacion": creacion,
+            "mapa_actividad": puede_consultar_mapa(request.user),
+            "predicacion_privada": request.user.has_perm(
+                "predicacion.consultar_informacion_privada"
+            ),
+            "reuniones_privadas": request.user.has_perm(
+                "reuniones.consultar_acceso_virtual"
+            ),
+            "borradores": request.user.has_perm("predicacion.view_salida"),
+        }
+    )

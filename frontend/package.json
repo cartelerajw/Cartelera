@@ -9,14 +9,18 @@
   "scripts": {
     "dev": "vite",
     "check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "test:calendario": "node --experimental-strip-types --test tests/calendario.mjs",
+    "test:formularios": "node --experimental-strip-types --test tests/formularios.mjs",
     "build": "npm run check && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "leaflet": "^1.9.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@types/leaflet": "^1.9.21",
     "@types/node": "^22.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

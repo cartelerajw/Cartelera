@@ -1,0 +1,152 @@
+from django.contrib import admin
+from .forms import TrabajoForm, SalidaForm
+from .telefonos import manzanas_autorizadas
+from .models import TelefonoManzana
+from .models import Campania
+from .models import (
+    Lugar,
+    Manzana,
+    RestriccionVisita,
+    Salida,
+    Territorio,
+    TrabajoTerritorial,
+    TurnoExhibidor,
+)
+
+
+class ManzanaInline(admin.TabularInline):
+    model = Manzana
+    extra = 0
+
+
+@admin.register(Lugar)
+class LugarAdmin(admin.ModelAdmin):
+    list_display = ["nombre", "activo"]
+    list_filter = ["activo"]
+    search_fields = ["nombre"]
+
+
+@admin.register(Territorio)
+class TerritorioAdmin(admin.ModelAdmin):
+    exclude = ["enlace_telefonos"]
+    list_display = ["codigo", "activo"]
+    list_filter = ["activo"]
+    search_fields = ["codigo"]
+    inlines = [ManzanaInline]
+
+
+@admin.register(Manzana)
+class ManzanaAdmin(admin.ModelAdmin):
+    list_display = ["territorio", "etiqueta", "longitud", "latitud"]
+    list_filter = ["territorio"]
+    search_fields = ["territorio__codigo", "etiqueta"]
+    autocomplete_fields = ["territorio"]
+
+
+@admin.register(TelefonoManzana)
+class TelefonoAdmin(admin.ModelAdmin):
+    list_display = ["manzana", "activo"]
+    fields = ["manzana", "numero", "observaciones", "activo"]
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .filter(manzana__in=manzanas_autorizadas(request.user))
+        )
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "manzana":
+            kwargs["queryset"] = manzanas_autorizadas(request.user)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+@admin.register(Salida)
+class SalidaAdmin(admin.ModelAdmin):
+    form = SalidaForm
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        if db_field.name == "estado":
+            kwargs["choices"] = [(v,t) for v,t in db_field.choices if v != "cancelado"]
+        return super().formfield_for_choice_field(db_field,request,**kwargs)
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and (
+            obj is None or obj.estado == "borrador"
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (
+            super().has_delete_permission(request, obj)
+            and obj is not None
+            and obj.estado == "borrador"
+        )
+
+    list_display = ["fecha", "hora", "modalidad", "lugar", "conductor", "estado"]
+    list_filter = ["estado", "modalidad", "territorios"]
+    search_fields = ["conductor__nombre", "auxiliar__nombre", "lugar__nombre"]
+    autocomplete_fields = ["lugar", "conductor", "auxiliar", "territorios"]
+    date_hierarchy = "fecha"
+    fieldsets = [
+        (
+            "Programa",
+            {
+                "fields": [
+                    "fecha",
+                    "hora",
+                    "modalidad",
+                    "lugar",
+                    "conductor",
+                    "auxiliar",
+                    "territorios",
+                    "notas",
+                    "estado",
+                ]
+            },
+        ),
+        (
+            "Información restringida",
+            {
+                "fields": [
+                    "telefono_conductor",
+                    "telefono_auxiliar",
+                    "acceso_virtual",
+                    "notas_privadas",
+                ]
+            },
+        ),
+    ]
+
+
+@admin.register(TurnoExhibidor)
+class TurnoExhibidorAdmin(admin.ModelAdmin):
+    list_display = ["fecha", "inicio", "fin", "lugar", "estado"]
+    list_filter = ["estado", "lugar"]
+    search_fields = ["lugar__nombre", "participantes__nombre"]
+    autocomplete_fields = ["lugar", "participantes"]
+    date_hierarchy = "fecha"
+
+
+@admin.register(TrabajoTerritorial)
+class TrabajoTerritorialAdmin(admin.ModelAdmin):
+    form = TrabajoForm
+    list_display = ["territorio", "fecha", "terminado"]
+    list_filter = ["territorio", "terminado"]
+    search_fields = ["territorio__codigo"]
+    autocomplete_fields = ["territorio", "manzanas"]
+    date_hierarchy = "fecha"
+
+
+@admin.register(Campania)
+class CampaniaAdmin(admin.ModelAdmin):
+    list_display = ["nombre", "inicio", "fin", "activo"]
+    search_fields = ["nombre"]
+    filter_horizontal = ["territorios"]
+
+
+@admin.register(RestriccionVisita)
+class RestriccionAdmin(admin.ModelAdmin):
+    list_display = ["territorio", "direccion", "activo"]
+    list_filter = ["territorio", "activo"]
+    search_fields = ["territorio__codigo", "direccion"]
+    autocomplete_fields = ["territorio"]

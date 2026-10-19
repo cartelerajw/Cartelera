@@ -1,0 +1,459 @@
+import { useEffect, useState } from "react";
+import {
+  endpoints,
+  fechaLegible,
+  fechaLocal,
+  obtener,
+  obtenerTerritorios,
+  periodoMes,
+  secciones,
+  sumarDias,
+} from "../lib/cartelera";
+import type { Pagina, Permisos, Seccion, Registro } from "../lib/cartelera";
+import { Programa } from "./Programa";
+import { MapaTerritorios } from "./MapaTerritorios";
+import { FichaPersonal } from "./FichaPersonal";
+import { EditorReunion } from "./EditorReunion";
+import { EditorPredicacion } from "./EditorPredicacion";
+import { Panel } from "./Panel";
+export function Consulta({
+  seccion,
+  permisos,
+}: {
+  seccion: Seccion;
+  permisos: Permisos | null;
+}) {
+  const hoy = fechaLocal();
+  const [desde, setDesde] = useState(hoy);
+  const [hasta, setHasta] = useState(sumarDias(hoy, 42));
+  const [periodo, setPeriodo] = useState({
+    desde: hoy,
+    hasta: sumarDias(hoy, 42),
+  });
+  const [pagina, setPagina] = useState(1);
+  const [datos, setDatos] = useState<Pagina | null>(null);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [edicion, setEdicion] = useState<{
+    tarea: string;
+    registro?: number;
+    fecha?: string;
+    tipo?: "entre_semana" | "publica" | "especial";
+    nuevo?: boolean;
+    grupo?: number;
+  } | null>(null);
+  const tareas: Partial<Record<Seccion, string>> = {
+    "entre-semana": "reuniones",
+    "reunion-publica": "reuniones",
+    apoyo: "reuniones",
+    predicacion: "salidas",
+    conductores: "salidas",
+    limpieza: "limpieza",
+    grupos: "grupos",
+    precursores: "precursores",
+    responsabilidades: "responsabilidades",
+    territorios: "territorios",
+  };
+  const tareaPagina = tareas[seccion];
+  const puedeEditar = Boolean(tareaPagina && permisos?.edicion?.[tareaPagina]);
+  const puedeCrear = Boolean(tareaPagina && permisos?.creacion?.[tareaPagina]);
+  const tipoPagina = seccion === "reunion-publica" ? "publica" : "entre_semana";
+  function editar(r?: Registro) {
+    if (tareaPagina)
+      setEdicion({
+        tarea: tareaPagina,
+        registro: r?.id,
+        fecha: r?.fecha,
+        tipo:
+          r?.tipo === "publica"
+            ? "publica"
+            : r?.tipo === "especial"
+              ? "especial"
+              : tipoPagina,
+        nuevo: !r,
+      });
+  }
+  function cerrarEdicion() {
+    setEdicion(null);
+    setRevision((r) => r + 1);
+  }
+  const calendario = [
+    "predicacion",
+    "entre-semana",
+    "reunion-publica",
+    "apoyo",
+    "limpieza",
+    "conductores",
+    "exhibidores",
+    "mi-ficha",
+  ].includes(seccion);
+  const descriptor = secciones.find((s) => s.id === seccion)!;
+  const endpoint = endpoints[seccion];
+  const tipo =
+    seccion === "entre-semana"
+      ? "entre_semana"
+      : seccion === "reunion-publica"
+        ? "publica"
+        : "";
+  useEffect(() => {
+    if (!endpoint) return;
+    const controller = new AbortController();
+    setDatos(null);
+    setError("");
+    const query = new URLSearchParams({
+      ...periodo,
+      pagina: String(pagina),
+      ...(tipo ? { tipo } : {}),
+    });
+    const solicitud =
+      seccion === "territorios"
+        ? obtenerTerritorios(controller.signal)
+        : obtener<Pagina>(`/api/${endpoint}/?${query}`, controller.signal);
+    void solicitud.then(setDatos).catch((e) => {
+      if (!controller.signal.aborted)
+        setError(
+          e instanceof Error ? e.message : "No se pudo consultar el programa.",
+        );
+    });
+    return () => controller.abort();
+  }, [endpoint, periodo, pagina, tipo, revision, seccion]);
+  function filtrar(d: string, h: string) {
+    setDesde(d);
+    setHasta(h);
+    setPeriodo({ desde: d, hasta: h });
+    setPagina(1);
+  }
+  function mes(offset: number) {
+    const fechas = periodoMes(periodo.desde, offset);
+    filtrar(fechas.desde, fechas.hasta);
+  }
+  async function siguienteReunion() {
+    try {
+      const r = await obtener<{ fecha: string | null }>(
+        `/api/reuniones/siguiente/${tipo ? `?tipo=${tipo}` : ""}`,
+      );
+      if (r.fecha) filtrar(r.fecha, r.fecha);
+      else setError("No hay una próxima reunión publicada.");
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "No se pudo consultar la próxima reunión.",
+      );
+    }
+  }
+  return (
+    <section
+      className={`consulta consulta-${seccion}`}
+      aria-labelledby="titulo-seccion"
+    >
+      <div className="encabezado-seccion">
+        <div>
+          <h1 id="titulo-seccion">{descriptor.titulo}</h1>
+          <p>{descriptor.descripcion}</p>
+        </div>
+        {seccion !== "mi-ficha" && (
+          <div className="acciones no-imprimir">
+            <button className="boton secundario" onClick={() => window.print()}>
+              Imprimir
+            </button>
+            {seccion === "predicacion" && (
+              <a
+                className="boton"
+                href={`/api/salidas/pdf/?desde=${periodo.desde}&hasta=${periodo.hasta}`}
+              >
+                Descargar PDF
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+      <a href="#inicio" className="volver no-imprimir">
+        ← Volver a la cartelera
+      </a>
+      {!edicion && (puedeCrear || puedeEditar) && (
+        <div
+          className="acciones edicion-en-pagina no-imprimir"
+          aria-label="Edición de esta sección"
+        >
+          {puedeCrear && (
+            <button className="boton secundario" onClick={() => editar()}>
+              {tareaPagina === "reuniones"
+                ? "Nuevo programa"
+                : tareaPagina === "salidas"
+                  ? "Preparar semana"
+                  : "Agregar"}
+            </button>
+          )}
+          {puedeEditar &&
+            ["reuniones", "salidas"].includes(tareaPagina || "") && (
+              <button
+                className="enlace-boton"
+                onClick={() =>
+                  setEdicion({
+                    tarea: tareaPagina!,
+                    tipo: tipoPagina,
+                    fecha: periodo.desde,
+                  })
+                }
+              >
+                {tareaPagina === "salidas"
+                  ? "Editar semana y borradores"
+                  : "Ver borradores y programas"}
+              </button>
+            )}
+        </div>
+      )}
+      {!edicion && seccion === "grupos" && permisos?.edicion?.personas && (
+        <button
+          className="enlace-boton no-imprimir"
+          onClick={() => setEdicion({ tarea: "personas" })}
+        >
+          Gestionar personas
+        </button>
+      )}
+      {!edicion && seccion === "territorios" && (
+        <div className="acciones no-imprimir">
+          {[
+            ["manzanas", "Manzanas"],
+            ["trabajos", "Historial de trabajo"],
+            ["campanias", "Campañas"],
+          ]
+            .filter(([t]) => permisos?.edicion?.[t] || permisos?.creacion?.[t])
+            .map(([tarea, texto]) => (
+              <button
+                className="enlace-boton"
+                key={tarea}
+                onClick={() => setEdicion({ tarea })}
+              >
+                {texto}
+              </button>
+            ))}
+        </div>
+      )}
+      {edicion && (
+        <div className="edicion-en-cartelera">
+          {edicion.tarea === "reuniones" ? (
+            <EditorReunion
+              key={`reunion-${edicion.registro || "nuevo"}`}
+              integrado
+              tipo={edicion.tipo || tipoPagina}
+              registroInicial={edicion.registro}
+              volver={cerrarEdicion}
+              onGuardado={() => setRevision((r) => r + 1)}
+            />
+          ) : edicion.tarea === "salidas" ? (
+            <EditorPredicacion
+              integrado
+              fechaInicial={edicion.fecha || periodo.desde}
+              volver={cerrarEdicion}
+              onGuardado={() => setRevision((r) => r + 1)}
+            />
+          ) : (
+            <Panel
+              contexto={edicion}
+              onCerrar={cerrarEdicion}
+              onGuardado={() => setRevision((r) => r + 1)}
+            />
+          )}
+        </div>
+      )}
+      {seccion === "conductores" && (
+        <p className="aviso">
+          Los borradores son privados. Se editan y publican desde el{" "}
+          <a href="/panel/">panel de trabajo</a>.
+        </p>
+      )}
+      {calendario && !edicion && (
+        <div className="filtros no-imprimir">
+          <label className="selector-mes">
+            Mes / año
+            <input
+              type="month"
+              value={
+                periodo.desde === periodoMes(periodo.desde).desde &&
+                periodo.hasta === periodoMes(periodo.desde).hasta
+                  ? periodo.desde.slice(0, 7)
+                  : ""
+              }
+              onChange={(e) => {
+                if (e.target.value) {
+                  const fechas = periodoMes(`${e.target.value}-01`);
+                  filtrar(fechas.desde, fechas.hasta);
+                }
+              }}
+            />
+          </label>
+          <details className="fechas-personalizadas">
+            <summary>Elegir fechas o consultar el historial</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                filtrar(desde, hasta);
+              }}
+            >
+              <label>
+                Desde
+                <input
+                  type="date"
+                  value={desde}
+                  onChange={(e) => setDesde(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Hasta
+                <input
+                  type="date"
+                  value={hasta}
+                  onChange={(e) => setHasta(e.target.value)}
+                  required
+                />
+              </label>
+              <button className="boton" type="submit">
+                Consultar
+              </button>
+            </form>
+          </details>
+          <div className="acciones">
+            <button className="enlace-boton" onClick={() => filtrar(hoy, hoy)}>
+              Hoy
+            </button>
+            <button
+              className="enlace-boton"
+              onClick={() => filtrar(hoy, sumarDias(hoy, 6))}
+            >
+              Próximos 7 días
+            </button>
+            {["entre-semana", "reunion-publica", "apoyo"].includes(seccion) && (
+              <button
+                className="enlace-boton"
+                onClick={() => void siguienteReunion()}
+              >
+                Siguiente reunión
+              </button>
+            )}
+            <button className="enlace-boton" onClick={() => mes(-1)}>
+              Mes anterior
+            </button>
+            <button className="enlace-boton" onClick={() => mes(0)}>
+              Mes seleccionado
+            </button>
+            <button className="enlace-boton" onClick={() => mes(1)}>
+              Mes siguiente
+            </button>
+          </div>
+        </div>
+      )}
+      {calendario && !edicion && (
+        <p className="periodo">
+          {fechaLegible(periodo.desde)} — {fechaLegible(periodo.hasta)}
+        </p>
+      )}
+      {!edicion &&
+        (seccion === "mi-ficha" ? (
+          <FichaPersonal desde={periodo.desde} hasta={periodo.hasta} />
+        ) : (
+          <>
+            {error && (
+              <div className="aviso error" role="alert">
+                <p>{error}</p>
+                <button
+                  className="boton secundario"
+                  onClick={() => setRevision((r) => r + 1)}
+                >
+                  Reintentar
+                </button>
+              </div>
+            )}
+            {!datos && !error && <p role="status">Cargando información…</p>}
+            {datos && (
+              <>
+                <p className="ayuda">
+                  {datos.total} {datos.total === 1 ? "registro" : "registros"}
+                  {datos.total > 50 &&
+                    seccion !== "territorios" &&
+                    ` · Página ${datos.pagina}`}
+                </p>
+                {datos.resultados.length === 0 ? (
+                  <p className="vacio">
+                    No hay información publicada para esta consulta.
+                  </p>
+                ) : seccion === "territorios" ? (
+                  <MapaTerritorios
+                    key={pagina}
+                    registros={datos.resultados}
+                    permisos={permisos}
+                    onEditar={puedeEditar ? (r) => editar(r) : undefined}
+                  />
+                ) : (
+                  <div className="lista-programas">
+                    {datos.resultados.map((r) => (
+                      <div key={r.id} className="registro-cartelera">
+                        <Programa
+                          key={r.id}
+                          registro={r}
+                          seccion={seccion}
+                          permisos={permisos}
+                        />
+                        {!edicion && puedeEditar && (
+                          <div className="acciones no-imprimir editar-registro">
+                            <button
+                              className="enlace-boton"
+                              onClick={() => editar(r)}
+                            >
+                              {tareaPagina === "salidas"
+                                ? "Editar esta semana"
+                                : "Editar"}
+                            </button>
+                          </div>
+                        )}
+                        {!edicion &&
+                          seccion === "grupos" &&
+                          (permisos?.edicion?.integrantes ||
+                            permisos?.creacion?.integrantes) && (
+                            <button
+                              className="enlace-boton no-imprimir"
+                              onClick={() =>
+                                setEdicion({
+                                  tarea: "integrantes",
+                                  grupo: r.id,
+                                })
+                              }
+                            >
+                              Editar integrantes de este grupo
+                            </button>
+                          )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(pagina > 1 || datos.hay_mas) && (
+                  <nav
+                    className="acciones paginacion no-imprimir"
+                    aria-label="Páginas de resultados"
+                  >
+                    <button
+                      className="boton secundario"
+                      disabled={pagina === 1}
+                      onClick={() => setPagina((p) => p - 1)}
+                    >
+                      Anterior
+                    </button>
+                    <span>Página {pagina}</span>
+                    <button
+                      className="boton secundario"
+                      disabled={!datos.hay_mas}
+                      onClick={() => setPagina((p) => p + 1)}
+                    >
+                      Siguiente
+                    </button>
+                  </nav>
+                )}
+              </>
+            )}
+          </>
+        ))}
+    </section>
+  );
+}

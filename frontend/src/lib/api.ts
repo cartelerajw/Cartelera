@@ -1,3 +1,52 @@
+export function errorFormulario(valor: unknown): string {
+  const etiquetas: Record<string, string> = {
+    partes: "Actividad",
+    asignaciones: "Puesto",
+    apoyos: "Apoyo",
+    duracion_minutos: "Duración",
+    tipo_actividad: "Tipo de actividad",
+    non_field_errors: "Programa",
+    detail: "",
+    fecha: "Fecha",
+    hora: "Hora",
+    persona: "Participante",
+    rol: "Rol",
+    requerido: "Necesario para publicar",
+    conductor: "Conductor",
+    lugar: "Lugar",
+    filas: "Salida",
+    territorios: "Territorios",
+    auxiliar: "Auxiliar",
+    titulo: "Tema o título",
+    texto: "Referencia o detalle",
+    desde: "Inicio del periodo",
+    hasta: "Fin del periodo",
+  };
+  const colecciones = new Set(["partes", "asignaciones", "apoyos", "filas"]);
+  function mensajes(dato: unknown, ruta: string[] = []): string[] {
+    if (typeof dato === "string")
+      return dato.trim() ? [`${ruta.length ? `${ruta.join(" · ")}: ` : ""}${dato}`] : [];
+    if (Array.isArray(dato))
+      return dato.flatMap((item) => mensajes(item, ruta));
+    if (dato && typeof dato === "object")
+      return Object.entries(dato).flatMap(([campo, contenido]) => {
+        const etiqueta = etiquetas[campo] ?? campo;
+        if (colecciones.has(campo) && Array.isArray(contenido))
+          return contenido.flatMap((item, indice) =>
+            mensajes(item, [...ruta, `${etiqueta} ${indice + 1}`]),
+          );
+        return mensajes(
+          contenido,
+          campo === "detail" || campo === "non_field_errors"
+            ? ruta
+            : [...ruta, etiqueta],
+        );
+      });
+    return [];
+  }
+  return mensajes(valor).join("\n") || "No se pudo guardar. Revisa el formulario.";
+}
+
 export interface EstadoServidor {
   aplicacion: string;
   mensaje: string;
@@ -19,7 +68,9 @@ export interface Comprobacion {
 
 async function leerRespuesta<T>(respuesta: Response): Promise<T> {
   if (!respuesta.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("La API no devolvió JSON. Comprueba que Django esté ejecutándose.");
+    throw new Error(
+      "La API no devolvió JSON. Comprueba que Django esté ejecutándose.",
+    );
   }
   const datos = await respuesta.json();
   if (!respuesta.ok) {
@@ -35,8 +86,10 @@ async function leerRespuesta<T>(respuesta: Response): Promise<T> {
 export async function consultarEstado(): Promise<EstadoServidor> {
   const respuesta = await fetch("/api/estado/", { credentials: "same-origin" });
   // Un 503 con JSON significa que Django responde pero PostgreSQL no está disponible.
-  if (respuesta.status === 503 &&
-      respuesta.headers.get("content-type")?.includes("application/json")) {
+  if (
+    respuesta.status === 503 &&
+    respuesta.headers.get("content-type")?.includes("application/json")
+  ) {
     return respuesta.json() as Promise<EstadoServidor>;
   }
   return leerRespuesta<EstadoServidor>(respuesta);
@@ -54,7 +107,9 @@ export function leerTokenCsrf(): string {
   return cookie ? decodeURIComponent(cookie.slice("csrftoken=".length)) : "";
 }
 
-export async function comprobarAcceso(escritura: boolean): Promise<Comprobacion> {
+export async function comprobarAcceso(
+  escritura: boolean,
+): Promise<Comprobacion> {
   const respuesta = await fetch("/api/comprobacion/", {
     method: escritura ? "POST" : "GET",
     credentials: "same-origin",
@@ -65,4 +120,3 @@ export async function comprobarAcceso(escritura: boolean): Promise<Comprobacion>
   });
   return leerRespuesta<Comprobacion>(respuesta);
 }
-

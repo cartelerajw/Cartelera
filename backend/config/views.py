@@ -1,11 +1,17 @@
 """Comprobaciones de la base del proyecto; no contienen datos operativos."""
+
 from django.conf import settings
 from django.db import DatabaseError, connection
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+)
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 
@@ -13,7 +19,14 @@ from rest_framework.response import Response
 @require_GET
 def inicio(request):
     if (settings.FRONTEND_DIST / "index.html").is_file():
-        return render(request, "index.html")
+        # El compilado de Vite es un archivo público, sin variables de plantilla.
+        # Leerlo evita conservar referencias a hashes anteriores tras compilar.
+        response = HttpResponse(
+            (settings.FRONTEND_DIST / "index.html").read_bytes(),
+            content_type="text/html; charset=utf-8",
+        )
+        response["Cache-Control"] = "no-cache"
+        return response
     if settings.DEBUG:
         return render(request, "inicio_desarrollo.html")
     return render(request, "no_disponible.html", status=503)
@@ -54,9 +67,7 @@ def sesion(request):
             "nombre": request.user.get_username(),
             "es_personal": request.user.is_staff,
         }
-    return Response(
-        {"autenticado": request.user.is_authenticated, "usuario": usuario}
-    )
+    return Response({"autenticado": request.user.is_authenticated, "usuario": usuario})
 
 
 @api_view(["GET", "POST"])
@@ -77,4 +88,3 @@ def comprobacion(request):
             "ultima_comprobacion": request.session.get("ultima_comprobacion"),
         }
     )
-

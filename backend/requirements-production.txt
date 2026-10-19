@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# Servidor WSGI para Linux; no se ejecuta en Windows.
+gunicorn==26.2.0

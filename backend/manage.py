@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 """Comandos estándar de administración de Django."""
+
 import os
 import sys
 
@@ -13,4 +14,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

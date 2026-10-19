@@ -1,0 +1,310 @@
+export type Seccion =
+  | "inicio"
+  | "predicacion"
+  | "entre-semana"
+  | "reunion-publica"
+  | "apoyo"
+  | "territorios"
+  | "limpieza"
+  | "grupos"
+  | "precursores"
+  | "responsabilidades"
+  | "conductores"
+  | "exhibidores"
+  | "mi-ficha"
+  | "panel"
+  | "sistema";
+export const secciones: {
+  id: Seccion;
+  titulo: string;
+  descripcion: string;
+  icono: string;
+}[] = [
+  {
+    id: "predicacion",
+    titulo: "Salidas de predicación",
+    descripcion: "Horarios, conductores y territorios.",
+    icono: "↗",
+  },
+  {
+    id: "entre-semana",
+    titulo: "Vida y Ministerio",
+    descripcion: "Programa de la reunión entre semana.",
+    icono: "▤",
+  },
+  {
+    id: "reunion-publica",
+    titulo: "Reunión pública",
+    descripcion: "Discurso, estudio y asignaciones.",
+    icono: "◷",
+  },
+  {
+    id: "apoyo",
+    titulo: "Apoyo para reuniones",
+    descripcion: "Audio, video y acomodadores.",
+    icono: "♫",
+  },
+  {
+    id: "territorios",
+    titulo: "Territorios",
+    descripcion: "Mapa y códigos de los territorios.",
+    icono: "◇",
+  },
+  {
+    id: "limpieza",
+    titulo: "Limpieza",
+    descripcion: "Grupos y semanas asignadas.",
+    icono: "✧",
+  },
+  {
+    id: "grupos",
+    titulo: "Grupos",
+    descripcion: "Integrantes y responsables.",
+    icono: "◎",
+  },
+  {
+    id: "precursores",
+    titulo: "Precursores",
+    descripcion: "Lista y fecha de referencia.",
+    icono: "☆",
+  },
+  {
+    id: "responsabilidades",
+    titulo: "Responsabilidades",
+    descripcion: "Funciones y personas asignadas.",
+    icono: "☑",
+  },
+  {
+    id: "conductores",
+    titulo: "Borrador para conductores",
+    descripcion: "Consulta reservada a los editores.",
+    icono: "✎",
+  },
+  {
+    id: "exhibidores",
+    titulo: "Arreglos de exhibidores",
+    descripcion: "Puntos, horarios y participantes.",
+    icono: "▧",
+  },
+  {
+    id: "mi-ficha",
+    titulo: "Datos de publicadores",
+    descripcion: "Tu ficha, grupos y asignaciones.",
+    icono: "◉",
+  },
+];
+
+export interface Asignacion {
+  rol: string;
+  persona: string;
+}
+export interface Parte {
+  hora_prevista?: string | null;
+  duracion_minutos?: number | null;
+  tipo_actividad?: string;
+  id: number;
+  orden: number;
+  seccion: string;
+  titulo: string;
+  texto: string;
+  asignaciones: Asignacion[];
+}
+export interface Apoyo {
+  funcion: string;
+  persona: string;
+}
+export interface Geometria {
+  type: "Polygon" | "MultiPolygon";
+  coordinates: number[][][] | number[][][][];
+}
+export interface Registro {
+  fin_previsto?: string | null;
+  telefonos_disponibles?: boolean;
+  id: number;
+  fecha?: string;
+  hora?: string;
+  inicio?: string;
+  fin?: string;
+  modalidad?: string;
+  lugar?: string | null;
+  conductor?: string;
+  auxiliar?: string | null;
+  territorios?: string[];
+  notas?: string;
+  estado?: string;
+  participantes?: string[];
+  tipo?: string;
+  titulo?: string;
+  partes?: Parte[];
+  apoyos?: Apoyo[];
+  usa_imagenes?: boolean;
+  nombre?: string;
+  superintendente?: string | null;
+  integrantes?: string[];
+  grupo?: string;
+  persona?: string;
+  fecha_referencia?: string;
+  codigo?: string;
+  color?: string;
+  geometria?: Geometria | Record<string, never>;
+  manzanas?: {
+    etiqueta: string;
+    longitud: number | null;
+    latitud: number | null;
+  }[];
+}
+export interface Pagina {
+  total: number;
+  pagina: number;
+  hay_mas: boolean;
+  resultados: Registro[];
+}
+export interface Permisos {
+  administracion?: boolean;
+  edicion?: Record<string, boolean>;
+  creacion?: Record<string, boolean>;
+  mapa_actividad?: boolean;
+  predicacion_privada: boolean;
+  reuniones_privadas: boolean;
+  borradores: boolean;
+}
+export interface Ficha {
+  nombre: string;
+  telefono: string;
+  email: string;
+  grupos: Registro[];
+  salidas: Registro[];
+  exhibidores: Registro[];
+  responsabilidades: Registro[];
+  asignaciones: {
+    fecha: string;
+    hora: string;
+    reunion: string;
+    parte: string;
+    rol: string;
+    estado: "publicado" | "cancelado";
+  }[];
+  apoyos: {
+    fecha: string;
+    hora: string;
+    reunion: string;
+    rol: string;
+    estado: "publicado" | "cancelado";
+  }[];
+}
+export interface InformacionPrivada {
+  direccion?: string;
+  enlace?: string;
+  telefono_conductor?: string;
+  telefono_auxiliar?: string;
+  acceso_virtual?: string;
+  notas?: string;
+  enlace_telefonos?: string;
+  enlace_casa?: string;
+  restricciones?: { direccion: string; notas: string }[];
+  trabajos?: {
+    campania?: string | null;
+    fecha: string;
+    terminado: boolean;
+    manzanas: string[];
+    notas: string;
+  }[];
+}
+export async function obtener<T>(
+  url: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  const r = await fetch(url, { credentials: "same-origin", signal });
+  if (!r.ok) {
+    if (r.status === 403)
+      throw new Error(
+        "Inicia sesión con una cuenta que tenga permiso para consultar esta sección.",
+      );
+    if (r.status === 404)
+      throw new Error(
+        "No se encontró la información. Para tu ficha, el administrador debe vincular tu cuenta a una persona activa.",
+      );
+    if (r.status === 400)
+      throw new Error(
+        "Revisa las fechas: el periodo debe ser ordenado y no superar 366 días.",
+      );
+    throw new Error("No se pudo obtener la información. Intenta nuevamente.");
+  }
+  if (!r.headers.get("content-type")?.includes("application/json"))
+    throw new Error("El servidor no devolvió la información esperada.");
+  return r.json() as Promise<T>;
+}
+
+export async function obtenerTerritorios(
+  signal?: AbortSignal,
+): Promise<Pagina> {
+  const first = await obtener<Pagina>("/api/territorios/", signal);
+  const resultados = [...first.resultados];
+  let current = first;
+  while (current.hay_mas) {
+    current = await obtener<Pagina>(
+      `/api/territorios/?pagina=${current.pagina + 1}`,
+      signal,
+    );
+    resultados.push(...current.resultados);
+  }
+  return { ...first, resultados, hay_mas: false };
+}
+export function fechaLocal(date = new Date()): string {
+  const partes = new Intl.DateTimeFormat("en", {
+    timeZone: "America/Montevideo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const valor = (tipo: string) => partes.find((p) => p.type === tipo)!.value;
+  return `${valor("year")}-${valor("month")}-${valor("day")}`;
+}
+export function sumarDias(fecha: string, dias: number): string {
+  // Las fechas del calendario no son instantes en la zona del dispositivo.
+  const d = new Date(`${fecha}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+export function periodoMes(
+  fecha: string,
+  offset = 0,
+): {
+  desde: string;
+  hasta: string;
+} {
+  const d = new Date(`${fecha}T12:00:00Z`);
+  const start = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 1),
+  );
+  const end = new Date(
+    Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0),
+  );
+  return {
+    desde: start.toISOString().slice(0, 10),
+    hasta: end.toISOString().slice(0, 10),
+  };
+}
+export function fechaLegible(fecha?: string): string {
+  if (!fecha) return "";
+  return new Intl.DateTimeFormat("es-UY", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(`${fecha}T12:00:00Z`));
+}
+export const endpoints: Partial<Record<Seccion, string>> = {
+  predicacion: "salidas",
+  "entre-semana": "reuniones",
+  "reunion-publica": "reuniones",
+  apoyo: "reuniones",
+  territorios: "territorios",
+  limpieza: "limpieza",
+  grupos: "grupos",
+  precursores: "precursores",
+  responsabilidades: "responsabilidades",
+  conductores: "borradores",
+  exhibidores: "exhibidores",
+};

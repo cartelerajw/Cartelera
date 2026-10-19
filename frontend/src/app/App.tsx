@@ -1,137 +1,208 @@
 import { useEffect, useState } from "react";
-import { EstadoServicio } from "../components/EstadoServicio";
-import {
-  comprobarAcceso,
-  consultarEstado,
-  consultarSesion,
-  leerTokenCsrf,
-} from "../lib/api";
-import type { EstadoServidor, Sesion } from "../lib/api";
-
+import { consultarSesion, leerTokenCsrf } from "../lib/api";
+import type { Sesion } from "../lib/api";
+import { obtener, secciones } from "../lib/cartelera";
+import type { Permisos, Seccion } from "../lib/cartelera";
+import { Sistema } from "../components/Sistema";
+import { Consulta } from "../components/Consulta";
+import { Panel } from "../components/Panel";
+import { Portada } from "../components/Portada";
+import { antesDeNavegar } from "../lib/useCambiosPendientes";
+function seccionActual(): Seccion {
+  const value = window.location.hash.slice(1).split("?")[0];
+  if (
+    value === "inicio" ||
+    value === "sistema" ||
+    value === "panel" ||
+    secciones.some((s) => s.id === value)
+  )
+    return value as Seccion;
+  const antiguas: Record<string, Seccion> = {
+    "predicacion.html": "predicacion",
+    "vida-y-ministerio.html": "entre-semana",
+    "reunion-publica.html": "reunion-publica",
+    "limpieza.html": "limpieza",
+    "publicadores.html": "grupos",
+    "precursores.html": "precursores",
+    "responsabilidades.html": "responsabilidades",
+    "conductores.html": "conductores",
+    "exhibidores.html": "exhibidores",
+    "datos-publicadores.html": "mi-ficha",
+  };
+  const archivo = window.location.pathname.split("/").pop() || "";
+  if (window.location.pathname.startsWith("/panel/")) return "panel";
+  return window.location.pathname.startsWith("/territorios/")
+    ? "territorios"
+    : antiguas[archivo] || "inicio";
+}
 export function App() {
-  const [estado, setEstado] = useState<EstadoServidor | null>(null);
+  const [seccion, setSeccion] = useState<Seccion>(seccionActual);
   const [sesion, setSesion] = useState<Sesion | null>(null);
-  const [errores, setErrores] = useState<string[]>([]);
-  const [revision, setRevision] = useState(0);
-  const [cargando, setCargando] = useState(true);
-  const [comprobando, setComprobando] = useState(false);
-  const [resultado, setResultado] = useState("");
-
+  const [permisos, setPermisos] = useState<Permisos | null>(null);
+  const [errorSesion, setErrorSesion] = useState("");
+  const [sesionCargada, setSesionCargada] = useState(false);
+  const [letraGrande, setLetraGrande] = useState(
+    () => localStorage.getItem("letraGrande") === "true",
+  );
+  const [contraste, setContraste] = useState(
+    () => localStorage.getItem("contraste") === "true",
+  );
+  useEffect(() => {
+    const update = (event: HashChangeEvent) => {
+      if (window.location.hash === "#contenido") {
+        document.getElementById("contenido")?.focus();
+        document.getElementById("contenido")?.scrollIntoView();
+        return;
+      }
+      if (
+        !window.dispatchEvent(new Event(antesDeNavegar, { cancelable: true }))
+      ) {
+        window.history.replaceState(window.history.state, "", event.oldURL);
+        return;
+      }
+      setSeccion(seccionActual());
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() =>
+        document.getElementById("contenido")?.focus({ preventScroll: true }),
+      );
+    };
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
   useEffect(() => {
     let activo = true;
-    setCargando(true);
-    setEstado(null);
-    setSesion(null);
-    setErrores([]);
-    setResultado("");
-
-    void Promise.allSettled([consultarEstado(), consultarSesion()]).then(
-      ([estadoApi, sesionApi]) => {
+    void consultarSesion()
+      .then((s) => {
         if (!activo) return;
-        const mensajes: string[] = [];
-        if (estadoApi.status === "fulfilled") setEstado(estadoApi.value);
-        else mensajes.push("No se pudo consultar Django. Comprueba el servidor y el proxy.");
-        if (sesionApi.status === "fulfilled") setSesion(sesionApi.value);
-        else mensajes.push("No se pudo consultar la sesión.");
-        setErrores(mensajes);
-        setCargando(false);
-      },
-    );
-
-    return () => { activo = false; };
-  }, [revision]);
-
-  async function verificar(escritura: boolean) {
-    setComprobando(true);
-    setResultado("");
-    try {
-      const respuesta = await comprobarAcceso(escritura);
-      setResultado(respuesta.mensaje);
-    } catch (error) {
-      setResultado(error instanceof Error ? error.message : "La comprobación falló.");
-    } finally {
-      setComprobando(false);
-    }
-  }
-
+        setSesion(s);
+        if (s.autenticado)
+          void obtener<Permisos>("/api/permisos/")
+            .then((p) => {
+              if (activo) setPermisos(p);
+            })
+            .catch(() => {
+              if (activo)
+                setErrorSesion("No se pudieron comprobar los permisos.");
+            });
+      })
+      .catch(() => {
+        if (activo)
+          setErrorSesion(
+            "No se pudo consultar tu sesión. Comprueba la conexión.",
+          );
+      })
+      .finally(() => {
+        if (activo) setSesionCargada(true);
+      });
+    return () => {
+      activo = false;
+    };
+  }, []);
+  useEffect(() => {
+    localStorage.setItem("letraGrande", String(letraGrande));
+    localStorage.setItem("contraste", String(contraste));
+  }, [letraGrande, contraste]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("letra-grande", letraGrande);
+    document.documentElement.classList.toggle("alto-contraste", contraste);
+  }, [letraGrande, contraste]);
   return (
-    <div className="pagina">
+    <div className={`pagina ${seccion === "inicio" ? "pagina-portada" : ""}`}>
+      <a href="#contenido" className="saltar no-imprimir">
+        Saltar al contenido
+      </a>
       <header className="cabecera">
-        <a className="marca" href="/" aria-label="Cartelera Digital, inicio">
-          <span className="marca-icono" aria-hidden="true">PG</span>
-          <span>Punta Gorda<small>Cartelera Digital</small></span>
+        <a
+          className="marca"
+          href="#inicio"
+          aria-label="Cartelera Digital, inicio"
+        >
+          <span className="marca-icono" aria-hidden="true">
+            PG
+          </span>
+          <span>
+            Punta Gorda<small>Cartelera Digital</small>
+          </span>
         </a>
-        <a href="/admin/">Administración</a>
-      </header>
-
-      <main id="contenido">
-        <section className="presentacion">
-          <p className="etiqueta">CONGREGACIÓN PUNTA GORDA</p>
-          <h1>Una base para nuestra cartelera.</h1>
-          <p className="introduccion">
-            Estamos preparando la nueva Cartelera Digital. Esta primera página
-            permite comprobar la conexión y el acceso administrativo.
-          </p>
-          <button className="boton secundario" disabled={cargando}
-            onClick={() => setRevision((value) => value + 1)}>
-            {cargando ? "Comprobando…" : "Actualizar estado"}
-          </button>
-        </section>
-
-        <section className="servicios" aria-label="Estado de los servicios" aria-busy={cargando}>
-          <EstadoServicio titulo="Página web" estado="correcto"
-            descripcion="La página React se ha cargado correctamente." />
-          <EstadoServicio titulo="Servidor"
-            estado={estado ? "correcto" : cargando ? "pendiente" : "error"}
-            descripcion={estado?.mensaje || "Esperando la respuesta de Django."} />
-          <EstadoServicio titulo="Base de datos"
-            estado={!estado ? "pendiente" : estado.base_de_datos.disponible ? "correcto" : "error"}
-            descripcion={estado?.base_de_datos.disponible
-              ? "La conexión con PostgreSQL responde correctamente."
-              : "La conexión con PostgreSQL todavía no pudo comprobarse."} />
-        </section>
-
-        {errores.length > 0 && (
-          <div className="aviso error" role="alert">
-            {errores.map((error) => <p key={error}>{error}</p>)}
-          </div>
-        )}
-
-        <section className="acceso" aria-labelledby="titulo-acceso">
-          <div>
-            <p className="etiqueta">ACCESO ADMINISTRATIVO</p>
-            <h2 id="titulo-acceso">Sesión de usuario</h2>
-            <p>{sesion?.autenticado
-              ? `Sesión iniciada como ${sesion.usuario?.nombre}.`
-              : sesion ? "Puedes iniciar sesión con tu usuario de Django."
-              : "Esperando información de la sesión."}</p>
-          </div>
-          {sesion && (sesion.autenticado ? (
+        <div className="acciones no-imprimir">
+          {sesion?.autenticado && <a href="#mi-ficha">Mi ficha</a>}
+          {sesion?.usuario?.es_personal && <a href="/panel/">Administración</a>}
+          {sesion?.autenticado ? (
             <form method="post" action="/cuenta/salir/">
-              <input type="hidden" name="csrfmiddlewaretoken" value={leerTokenCsrf()} />
-              <button className="boton secundario" type="submit">Cerrar sesión</button>
+              <input
+                type="hidden"
+                name="csrfmiddlewaretoken"
+                value={leerTokenCsrf()}
+              />
+              <button className="enlace-boton" type="submit">
+                Cerrar sesión
+              </button>
             </form>
           ) : (
-            <a className="boton" href="/cuenta/ingresar/?next=/">Iniciar sesión</a>
-          ))}
-        </section>
-
-        <section className="verificacion" aria-labelledby="titulo-verificacion">
-          <h2 id="titulo-verificacion">Comprobar el acceso</h2>
-          <p>La comprobación requiere un usuario con acceso administrativo.
-            La prueba de escritura guarda únicamente una fecha en su sesión.</p>
-          <div className="acciones">
-            <button className="boton secundario" disabled={cargando || comprobando}
-              onClick={() => void verificar(false)}>Comprobar permisos</button>
-            <button className="boton" disabled={cargando || comprobando || !sesion?.usuario?.es_personal}
-              onClick={() => void verificar(true)}>Comprobar escritura</button>
-          </div>
-          <p className="resultado" role="status" aria-live="polite">{resultado}</p>
-        </section>
+            <a
+              className="acceso-discreto"
+              href={`/cuenta/ingresar/?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`}
+            >
+              Iniciar sesión
+            </a>
+          )}
+        </div>
+      </header>
+      <div className="preferencias no-imprimir">
+        <button
+          className="enlace-boton"
+          aria-pressed={letraGrande}
+          onClick={() => setLetraGrande((v) => !v)}
+        >
+          Letra grande
+        </button>
+        <button
+          className="enlace-boton"
+          aria-pressed={contraste}
+          onClick={() => setContraste((v) => !v)}
+        >
+          Alto contraste
+        </button>
+        {sesion?.autenticado && (
+          <span className="ayuda">{sesion.usuario?.nombre}</span>
+        )}
+      </div>
+      {errorSesion && sesion?.autenticado && (
+        <p className="aviso error" role="alert">
+          {errorSesion}
+        </p>
+      )}
+      <main id="contenido" tabIndex={-1}>
+        {seccion === "inicio" ? (
+          <Portada autenticado={!!sesion?.autenticado} permisos={permisos} />
+        ) : !sesionCargada &&
+          ["panel", "sistema", "conductores", "mi-ficha"].includes(seccion) ? (
+          <p role="status">Cargando página…</p>
+        ) : seccion === "exhibidores" ||
+          (seccion === "panel" && !sesion?.usuario?.es_personal) ||
+          (seccion === "sistema" && !sesion?.usuario?.es_personal) ||
+          (seccion === "conductores" && !permisos?.borradores) ||
+          (seccion === "mi-ficha" && !sesion?.autenticado) ? (
+          <section>
+            <h1>Página no disponible</h1>
+            <a href="#inicio">Volver al inicio</a>
+          </section>
+        ) : seccion === "panel" ? (
+          <Panel />
+        ) : seccion === "sistema" ? (
+          <Sistema />
+        ) : (
+          <Consulta key={seccion} seccion={seccion} permisos={permisos} />
+        )}
       </main>
-
-      <footer>Cartelera Digital · Congregación Punta Gorda</footer>
+      <footer>
+        <span>Cartelera Digital · Congregación Punta Gorda</span>
+        {sesion?.usuario?.es_personal && (
+          <a className="no-imprimir" href="#sistema">
+            Estado del sistema
+          </a>
+        )}
+      </footer>
     </div>
   );
 }
-

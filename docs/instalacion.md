@@ -98,7 +98,7 @@ python manage.py runserver 127.0.0.1:8000
 
 createsuperuser pide las credenciales de tu administrador; no hay un usuario predeterminado ni datos reales precargados.
 
-Las migraciones crean las tablas estándar de Django. Los cuatro módulos no tienen modelos funcionales todavía.
+Las migraciones crean las tablas estándar y los modelos funcionales de los cuatro módulos. Ejecuta también `python manage.py configurar_permisos` para preparar los grupos de permisos; no asigna usuarios automáticamente.
 
 ## 4. Preparar React
 
@@ -119,6 +119,8 @@ Las solicitudes /api/, /cuenta/, /admin/ y /static/ pasan por Vite hacia Django.
 Usa siempre el mismo nombre de equipo: 127.0.0.1 en esta guía. Si eliges localhost, úsalo en todas las páginas. No mezcles ambos al comprobar sesiones.
 
 ## 5. Comprobar el conjunto
+
+Abre «Estado del sistema» desde el pie de página para las tres tarjetas y las comprobaciones técnicas. Para las funciones operativas, sigue [la guía de uso](uso-aplicacion.md).
 
 1. La tarjeta “Página web” debe indicar que React está funcionando.
 2. La tarjeta “Servidor” debe mostrar una respuesta de Django.

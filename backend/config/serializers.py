@@ -1,0 +1,199 @@
+"""Campos públicos explícitos; ningún serializador publica contactos o accesos."""
+
+from rest_framework import serializers
+from django.utils import timezone
+from congregacion.models import Grupo, Precursor
+from organizacion.models import Limpieza, Responsabilidad
+from predicacion.models import Manzana, Salida, Territorio, TurnoExhibidor
+from reuniones.models import Apoyo, Asignacion, Parte, Reunion
+from reuniones.horarios import calcular
+
+
+class SalidaSerializer(serializers.ModelSerializer):
+    telefonos_disponibles = serializers.SerializerMethodField()
+
+    def get_telefonos_disponibles(self, obj):
+        request = self.context.get("request")
+        return bool(
+            request
+            and obj.conductor_id
+            and obj.conductor.usuario_id == request.user.pk
+            and obj.conductor.activo
+            and obj.modalidad == "telefonica"
+            and obj.estado == "publicado"
+            and obj.fecha == timezone.localdate()
+        )
+
+    conductor = serializers.StringRelatedField()
+    auxiliar = serializers.StringRelatedField()
+    lugar = serializers.StringRelatedField()
+    territorios = serializers.SlugRelatedField(
+        many=True, read_only=True, slug_field="codigo"
+    )
+
+    class Meta:
+        model = Salida
+        fields = [
+            "id",
+            "fecha",
+            "hora",
+            "modalidad",
+            "telefonos_disponibles",
+            "lugar",
+            "conductor",
+            "auxiliar",
+            "territorios",
+            "notas",
+            "estado",
+        ]
+
+
+class ExhibidorSerializer(serializers.ModelSerializer):
+    lugar = serializers.StringRelatedField()
+    participantes = serializers.StringRelatedField(many=True)
+
+    class Meta:
+        model = TurnoExhibidor
+        fields = [
+            "id",
+            "fecha",
+            "inicio",
+            "fin",
+            "lugar",
+            "participantes",
+            "notas",
+            "estado",
+        ]
+
+
+class AsignacionSerializer(serializers.ModelSerializer):
+    persona = serializers.StringRelatedField()
+
+    class Meta:
+        model = Asignacion
+        fields = ["rol", "persona"]
+
+
+class ParteSerializer(serializers.ModelSerializer):
+    asignaciones = serializers.SerializerMethodField()
+
+    def get_asignaciones(self, obj):
+        return AsignacionSerializer(
+            [a for a in obj.asignaciones.all() if a.persona_id], many=True
+        ).data
+
+    class Meta:
+        model = Parte
+        fields = [
+            "id",
+            "orden",
+            "seccion",
+            "tipo_actividad",
+            "titulo",
+            "texto",
+            "duracion_minutos",
+            "asignaciones",
+        ]
+
+
+class ApoyoSerializer(serializers.ModelSerializer):
+    persona = serializers.StringRelatedField()
+    funcion = serializers.CharField(source="get_funcion_display")
+
+    class Meta:
+        model = Apoyo
+        fields = ["funcion", "persona"]
+
+
+class ReunionSerializer(serializers.ModelSerializer):
+    partes = serializers.SerializerMethodField()
+    fin_previsto = serializers.SerializerMethodField()
+
+    def get_partes(self, obj):
+        partes = ParteSerializer(obj.partes.all(), many=True).data
+        inicios, _ = calcular(obj.fecha, obj.hora, partes)
+        return [{**p, "hora_prevista": h} for p, h in zip(partes, inicios)]
+
+    def get_fin_previsto(self, obj):
+        _, fin = calcular(
+            obj.fecha,
+            obj.hora,
+            [
+                {
+                    "tipo_actividad": p.tipo_actividad,
+                    "duracion_minutos": p.duracion_minutos,
+                }
+                for p in obj.partes.all()
+            ],
+        )
+        return fin
+
+    apoyos = ApoyoSerializer(many=True)
+
+    class Meta:
+        model = Reunion
+        fields = [
+            "id",
+            "fecha",
+            "hora",
+            "tipo",
+            "titulo",
+            "notas",
+            "usa_imagenes",
+            "fin_previsto",
+            "estado",
+            "partes",
+            "apoyos",
+        ]
+
+
+class GrupoSerializer(serializers.ModelSerializer):
+    superintendente = serializers.StringRelatedField()
+    auxiliar = serializers.StringRelatedField()
+    integrantes = serializers.SerializerMethodField()
+
+    def get_integrantes(self, obj):
+        return [str(m.persona) for m in obj.integrante_set.all() if m.activo]
+
+    class Meta:
+        model = Grupo
+        fields = ["id", "nombre", "superintendente", "auxiliar", "integrantes"]
+
+
+class LimpiezaSerializer(serializers.ModelSerializer):
+    grupo = serializers.StringRelatedField()
+
+    class Meta:
+        model = Limpieza
+        fields = ["id", "inicio", "fin", "grupo", "notas", "estado"]
+
+
+class PrecursorSerializer(serializers.ModelSerializer):
+    persona = serializers.StringRelatedField()
+    tipo = serializers.CharField(source="get_tipo_display")
+
+    class Meta:
+        model = Precursor
+        fields = ["id", "persona", "tipo", "fecha_referencia"]
+
+
+class ResponsabilidadSerializer(serializers.ModelSerializer):
+    persona = serializers.StringRelatedField()
+
+    class Meta:
+        model = Responsabilidad
+        fields = ["id", "titulo", "persona", "notas"]
+
+
+class ManzanaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Manzana
+        fields = ["etiqueta", "longitud", "latitud"]
+
+
+class TerritorioSerializer(serializers.ModelSerializer):
+    manzanas = ManzanaSerializer(many=True)
+
+    class Meta:
+        model = Territorio
+        fields = ["id", "codigo", "geometria", "color", "manzanas"]

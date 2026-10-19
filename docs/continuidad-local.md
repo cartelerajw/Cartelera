@@ -1,84 +1,318 @@
-# Contexto para continuar el proyecto localmente
+# Continuidad del proyecto local
 
-## Proyecto y repositorio
+## Cierre técnico A02 aceptado y preparación de validación humana — 18/10/2026
 
-Cartelera Digital de la Congregación Punta Gorda.
+El usuario considera A02 técnicamente completado para los escenarios evaluados: implementado, migración aplicada, 130 asignaciones conservadas, clasificaciones previas Por definir, reglas verificadas y pruebas automatizadas aprobadas (última suite139/139). **Validación con usuarios reales pendiente; Vida y Ministerio no está aprobado para uso operativo.** No confundir cierre técnico con aceptación de operación.
 
-- Repositorio privado: https://github.com/DavidVaaa/Cartelera
-- Rama publicada: main.
-- Commit de la base de Etapa 2: ab60f980cba21940acaa2cb7533e0c42635a27da.
-- Sitio actual: https://puntagorda.github.io/cartelera/. Debe permanecer intacto.
+Materiales para revisión: [guion, ficha, revisión de identidades, diagnóstico y Git](preparacion-validacion-responsables.md). No se realizó sesión humana ni se dejó entorno de prueba activo en esta tarea. Antes de convocarla debe prepararse y comprobarse una base aislada con datos/cuentas ficticios.
 
-Este documento resume las decisiones y el estado del trabajo. No contiene el historial completo del chat ni credenciales. Se preparó después de publicar la Etapa 2; no forma parte del commit indicado arriba.
+Plan `a02-20261019T012404Z` aprobado únicamente como documento de revisión, NO sus correspondencias. Propuesta con archivos locales y ficha por aparición, sin interfaz nueva ni comando de aplicación. Identidad confirmada no autoriza creación de persona/vínculo ni modificación operativa. 123 casos:76 variantes,37 ambiguos,8 sin candidato,2 marcadores;32 sin destino físico son subconjunto. Ninguna revisión individual o correspondencia aplicada por el agente.
 
-## Instrucciones del usuario
+Consulta nueva READ ONLY:130 puestos únicos,118 VM y12 Pública;55 con persona,75 vacíos,todos Por definir. 11 reuniones borrador,91 actividades con puestos y19 sin puestos. Detalle privado fuera de Git; agregado por tipo/semana/actividad/estado/clasificación en docs/validacion/puestos-pendientes-2026-10-18.md. Las 130 clasificaciones deben revisarse; no se supone que los75 vacíos sean obligatorios ni se estima tiempo sin observación.
 
-Mantener un único repositorio con backend/, frontend/ y docs/. Usar Python, Django, Django REST Framework, Django ORM y autenticación estándar de Django; React, TypeScript y Vite; PostgreSQL como única base, también en pruebas.
+Git revisado antes de editar:último b8611f1,34 archivos seguidos modificados más numerosos nuevos de etapas anteriores,índice vacío. Propuesta de consolidación por entorno/backend+tests/React/preparación Linux/documentación,sin ejecutar commits ni push. Añadida exclusión frontend/output/playwright/ para una captura detectada sin seguimiento; no se borró ni publicó. Sin nuevas funcionalidades/dependencias,datos operativos,Oracle o despliegue. Esperar revisión del usuario de estos materiales antes de avanzar.
 
-La prioridad absoluta es la simplicidad estructural y el mantenimiento por personas con conocimientos básicos de programación. Priorizar Django Admin; reservar interfaces React administrativas para procesos que necesiten una experiencia específica. Mantener reglas de negocio, validaciones y permisos en Django. Usar sesiones y CSRF, con frontend y backend bajo el mismo origen.
+## A02 autorizado, implementado y revalidado — 18/10/2026
 
-Evitar microservicios, JWT sin necesidad concreta, Redis, Celery, Docker obligatorio, capas redundantes y dependencias sin beneficio demostrado. Toda la interfaz debe estar en español, ser responsive y accesible. Tailwind y shadcn/ui forman parte del stack previsto, pero se pospusieron hasta que existan pantallas que los necesiten; esta base utiliza CSS sencillo.
+La aprobación adjunta más reciente autoriza únicamente el campo nullable `Asignacion.requerido`, su migración aditiva tras respaldo restaurado, reglas uniformes de publicación y preparación del plan privado de conciliación sin aplicarlo. Sustituye el estado «A02 pendiente de aprobación» de las entradas históricas inferiores. Informe vigente: [implementación A02 y revalidación](implementacion-a02-validacion.md).
 
-Trabajar de manera incremental, documentar y comprobar resultados. No presentar como completadas verificaciones que no se hayan ejecutado. No incluir credenciales reales ni alterar el sitio desplegado.
+0003 aplicada localmente después de prueba aislada y respaldo restaurado/verificado: 33 tablas coincidentes; 130 asignaciones conservadas y 130 requerido=NULL; participantes y estados originales intactos. Sin otras migraciones. `blank=True` habilita NULL en formularios/full_clean; misma única columna aprobada. No se clasificaron puestos reales ni se publicaron programas operativos.
 
-## Estado y autorizaciones
+Regla única Django: borrador permite los tres estados; publicar/corregir bloquea NULL y True sin persona, permite False vacío. Editor/panel/Admin usan la regla; clasificación exige permisos existentes de edición y deja auditoría anterior/nuevo por asignación, sin datos privados. React y Admin muestran Por definir/Sí/No en la actividad. Guía no infiere obligatoriedad; copia conserva clasificación y limpia personas. C01 y conflictos siguen protegidos.
 
-1. Etapa 1, inventario: aprobada. Documentos de referencia: inventario.md, fuentes-de-datos.md y migracion.md.
-2. Etapa 2, base del proyecto: implementada, verificada localmente y publicada en GitHub.
-3. Etapa 3: todavía no autorizada. Esperar autorización explícita antes de implementar modelos o módulos funcionales, o migrar datos reales.
+139/139 tests Django; 13 nuevos de A02/migración y tres del plan; comprobación ampliada de Admin no autorizado también aprobada. Build TypeScript/Vite, calendario1/1, formularios4/4, makemigrations sin diferencias. Reensayo aislado navegador completo con PDF semana09–15/11, martes10 19:30:16 actividades/15 puestos/7 apoyos; NULL y requerido vacío bloquean; 14 requeridos asignados +uno opcional vacío publican únicamente en base ficticia. Reapertura exacta, previo público conservado durante corrección y al cancelar, sustitución confirmada, 409 sin pérdida, copia clasificada limpia, público anónimo sin privados y secreto conservado por omisión. Errores/foco/teclado/móvil verificados; no constituye prueba humana definitiva.
 
-El usuario confirmó que se utilizan las tres funciones auxiliares: «Borrador para conductores», «Arreglos de exhibidores» y «Datos de publicadores». La migración futura debe conservar todos los datos históricos disponibles. Las fuentes que no pudieron inspeccionarse siguen pendientes; sus modelos deberán considerarse provisionales y no se deben inventar campos.
+Plan privado presentado `a02-20261019T012404Z`, huella `f9380e614c0ac5b2a1ba1d02df5fa5fdf3227fdfe9e8479e062ff89d783b2383`, carpeta `datos-locales/planes-conciliacion/plan-20261019T012404Z/`. 123 apariciones/70 nombres fuente:76 variantes,37 ambiguas,8 sin candidato,2 marcadores,0 exactas;91 destinos existentes y32 localizadores sin fila creada. Cero confirmaciones/aplicaciones. Leer LEEME y plan, completar revision.json por aparición manteniendo plan inmutable. No hay comando de aplicación. Aplicar exige nueva autorización sobre versión/huella y revisión concreta.
 
-## Base implementada
+Próximo paso: revisión humana de clasificaciones y plan, formato definitivo y validación con responsables; decidir posteriormente Pública/Predicación. No producción, Oracle, nuevas cuentas operativas ni conciliación automática. Respaldo local no sustituye copia externa.
 
-- backend/config/: una configuración Django, URLs, vistas de comprobación y pruebas.
-- Cuatro aplicaciones Django sin modelos funcionales: congregacion, reuniones, predicacion y organizacion.
-- Tablas y migraciones estándar de Django para usuarios, permisos, Admin y sesiones.
-- Django Admin en español; LoginView y LogoutView estándar. Logout por POST con CSRF.
-- API mínima: GET /api/estado/, GET /api/sesion/ y GET/POST /api/comprobacion/.
-- Estado y sesión públicos; comprobación restringida a personal administrativo. La escritura guarda únicamente una fecha en la sesión PostgreSQL.
-- /api/estado/ no intenta autenticar ni leer sesiones: puede informar una caída de PostgreSQL con HTTP 503.
-- React muestra el estado de los servicios, el estado de sesión y botones para comprobar permisos y escritura.
-- Vite sirve en 127.0.0.1:5173 y dirige /api/, /cuenta/, /admin/ y /static/ hacia Django en 127.0.0.1:8000, conservando Host/Origin.
-- Django permite comprobar el React compilado en desarrollo, con DEBUG=True.
-- Zona horaria America/Montevideo. No hay registro público ni autenticación personalizada.
-- requirements.txt y package-lock.json registran las versiones verificadas.
+Entorno ficticio retirado: base y cuatro cuentas eliminadas, credencial temporal retirada, navegador y procesos18001/15174 cerrados; Django principal reiniciado en8000. Evidencias privadas conservadas en output/validacion-vm con prefijo a02.
 
-## Verificaciones ya realizadas
+## Correcciones autorizadas y reensayo VM — 18/10/2026
 
-Entorno comprobado: Linux, Python 3.12.14, Node 24.19.0, npm 11.9.0 y PostgreSQL 16.15.
+Usuario aprobó C01, A01 y ajustes menores de foco/barra/etiquetas/catálogo, manteniendo prohibición de datos operativos, publicaciones reales, cuentas definitivas, esquema sin aprobación y producción. A02 solo si se distingue fiablemente requerido/opcional. Esa distinción NO existe en Asignacion: presentar propuesta, no bloquear todos los puestos por suposición. El texto adjunto de aprobación es la instrucción vigente, no una orden de ampliar módulos.
 
-- Django check: sin problemas.
-- 18 migraciones estándar aplicadas.
-- makemigrations --check --dry-run: sin cambios.
-- migrate --check: sin migraciones pendientes.
-- 23/23 pruebas Django aprobadas, con PostgreSQL y enforce_csrf_checks=True.
-- npm ci, TypeScript y compilación de producción aprobados.
-- collectstatic: 164 archivos copiados.
-- Recorrido en Chromium mediante Vite y mediante React compilado servido por Django: API, login, Admin, escritura con CSRF, persistencia y logout.
-- Acceso anónimo y POST autenticado sin CSRF: HTTP 403.
-- Caída real de PostgreSQL con cookie de sesión presente: estado HTTP 503 con JSON correcto.
-- Vista móvil de 390 px sin desbordamiento horizontal.
+C01 implementado para Reunion.acceso_virtual: helper reuniones/privacidad.py usa consultar_acceso_virtual; editor/panel/Admin omiten campo sin permiso, rechazan envío explícito incluso vacío/igual, omisión conserva valor con o sin permiso. Escritura exige además permisos funcionales. Admin protege filtros URL hacia campo privado también desde partes/apoyo; auditoría sin valor/detalle privado. Versiones de reuniones usan HMAC y siguen cubriendo cambios ocultos; un token antiguo puede producir 409 seguro. Sin permisos/grupos/usuarios operativos nuevos; staff por sí solo no autoriza, superusuario mantiene semántica estándar Django. Lectura privada no concede edición.
 
-Consultar verificacion-etapa-2.md para el registro completo. Estos resultados no sustituyen las comprobaciones del entorno local nuevo.
+A01: aviso enfocable recibe foco/desplazamiento al fallar; texto de actividad/campo de Django sin reglas nuevas, conserva documento. Conflictos actualizan catálogo sin reemplazar cambios; regresar actualiza lista. Guardado visible en barra. Historial restaura foco al origen con Escape/Cerrar/elegir; selectores tienen contexto accesible. Barra móvil 390×844 reducida ~288→193px, sin desbordamiento.
 
-## Límites del entorno anterior
+A02 parcial: avisos de apoyo y confirmación, sin exigir siete funciones; duraciones siguen NULL cuando se desconocen. No hay bloqueo por puestos requeridos ni excepción genérica. Propuesta docs/propuesta-puestos-requeridos.md: campo nullable Asignacion.requerido, NULL para anteriores/sugeridos, true requerido, false opcional; migración y bloqueo de NULL/publicación requieren aprobación. No aplicar esquema todavía. Conciliación solo procedimiento docs/procedimiento-conciliacion-nombres.md, ninguna identidad aplicada.
 
-PostgreSQL se compiló y ejecutó temporalmente en /tmp, en el puerto 55432. Los servicios se detuvieron, los usuarios artificiales se retiraron y las credenciales locales de verificación se eliminaron. No se migró información de la congregación.
+Informe actual docs/estabilizacion-vida-y-ministerio.md; informe previo conserva evidencia con enlace al vigente. 15 regresiones C01 nuevas: suite final 123/123 PostgreSQL, build TypeScript/Vite, calendario1/1 y formularios4/4; makemigrations sin cambios. Reensayo real navegador→proxy→Django→PostgreSQL ficticio: PDF semana09–15/11, martes10 19:30,16 actividades/15 puestos/7 apoyos, reapertura exacta, errores escritorio/móvil visibles con foco, lectura/editor/Admin sin permiso no obtienen secreto, guardar/corregir sin campo conserva secreto, vista previa/público anónimo sin privados. Publicación/corrección solo ficticias con confirmación y anterior visible; 409 conserva cambios y refresca catálogo; copia limpia personas/apoyo/fecha/privado.
 
-El .git de /workspace estaba restringido y no era un repositorio válido. Se preparó una copia Git en /tmp y se publicó mediante la conexión GitHub. En la computadora local, clonar el repositorio crea un repositorio Git normal. Las rutas /workspace y /tmp del entorno anterior no son rutas del equipo del usuario.
+Huella de los19 modelos operativos idéntica antes/después; no cuenta M2M autogeneradas. Entorno ficticio18001/15174/base cartelera_validacion_vm_20261018, cuatro cuentas y credencial retirados; Django principal8000 reiniciado con corrección. Sin dependencias nuevas ni cambios de modelos. La validación funcional sigue sin aprobación operativa: pendiente decisión A02, conciliación autorizada y prueba humana. No declarar producción ni continuar Pública/Predicación sin decisión.
 
-No se verificaron Windows/macOS, HTTPS de producción, cookies Secure bajo HTTPS, despliegue WSGI/proxy ni copia/restauración. El alojamiento sigue sin elegirse.
+## Cambio de enfoque: validación y estabilización — 18/10/2026
 
-## Cómo continuar desde otra sesión
+El usuario prioriza validación funcional, calidad de datos y estabilización, empezando únicamente por Vida y Ministerio. No añadir funciones importantes ni avanzar con producción. Cambios funcionales, reglas de publicación, permisos o esquema requieren propuesta/aprobación; solo se permiten correcciones menores sin alterar ese diseño. No modificar datos operativos, publicar programas reales, crear cuentas definitivas ni configurar Oracle. Después de evaluar VM decidir Pública y Predicación.
 
-1. Clonar el repositorio privado con una cuenta que tenga acceso.
-2. Abrir la carpeta en Codex local o en el editor elegido.
-3. Guardar este documento en docs/continuidad-local.md si no está en la copia clonada.
-4. Leer README.md y docs/instalacion.md. Preparar PostgreSQL y un backend/.env local; no hay credenciales predeterminadas.
-5. Verificar el entorno nuevo siguiendo docs/verificacion-etapa-2.md.
-6. Mantener pendiente la Etapa 3 hasta recibir autorización explícita.
+Informe entregado: `docs/validacion-vida-y-ministerio.md`; consultas/resultados reproducibles sin nombres/contactos en `docs/validacion/diagnostico-datos-2026-10-18.ipynb`. Recorrido Chromium real contra PostgreSQL ficticio desde PDF adjunto, semana 09–15/11, martes 10 a las 19:30: 16 actividades, 15 puestos, siete apoyos; guardado/reapertura, vista previa, rechazo de tema vacío/minutos 0, publicación artificial, corrección conservando versión pública y conflicto 409 con cambios locales intactos. Copia limpia participantes/apoyo/privados. No se inventaron duraciones de tres canciones/dos oraciones.
 
-Mensaje sugerido para la nueva sesión:
+Hallazgo crítico C01: con solo los cinco permisos view del conjunto de reuniones/personas, GET editor entrega acceso_virtual aunque consultar_acceso_virtual sea falso y endpoint privado dé 403. Admin de lectura también lo muestra al activar staff en cuenta ficticia. No hubo filtración anónima ni se usaron accesos reales. Requiere acordar política uniforme y corregir lecturas/escrituras/omisión segura, no otorgar permisos privados automáticamente. NO corregido en esta evaluación.
 
-> Continúa la Cartelera Digital de Punta Gorda. Lee docs/continuidad-local.md, README.md y la documentación de docs/. La Etapa 2 está implementada y verificada; la Etapa 3 todavía no está autorizada. Revisa primero el estado del repositorio y ayúdame a preparar y comprobar mi entorno local. Mantén la simplicidad, PostgreSQL como única base, Django Admin y sesiones con CSRF. No migres datos reales ni alteres el sitio actual.
+Otros hallazgos: aviso de error/conflicto fuera de pantalla sin foco; publicación admite puestos NULL y apoyo vacío (regla no definida, requiere decisión); foco BODY al cerrar historial; lista no se refresca tras cambio externo; barra móvil 288px/844 y página larga; residuos de extracción PDF. No se realizaron cambios de componentes/reglas/permisos/esquema. No tratar el ensayo como aprobación de usabilidad humana ni producción.
+
+Datos operativos revisados READ ONLY: 78 personas sin duplicados exactos/normalizados detectados; 123 apariciones pendientes/70 nombres fuente; 75/130 puestos vacíos; 70/110 actividades sin clasificar; 45 duraciones pendientes; 11 reuniones borrador; 25 salidas borrador, 16 sin conductor, cuatro sin territorios y nueve presenciales sin lugar. Full_clean sin errores; fechas/horas confirmadas coherentes. Filtro heurístico de privados sin coincidencias, no certificación semántica completa. Misma huella de los 19 modelos concretos antes/después; no incluye tablas M2M autogeneradas.
+
+108/108 Django, build TypeScript/Vite, calendario 1/1 y formularios 4/4 aprobados. Base aislada `cartelera_validacion_vm_20261018`, tres cuentas, credencial y procesos 18001/15174 retirados. Evidencias locales en output/validacion-vm, ignoradas por Git. No nuevas dependencias ni despliegue. Próximo paso: aprobación de política C01/publicación y priorizar correcciones de feedback/foco antes de repetir VM; no continuar ampliaciones por inercia de instrucciones antiguas.
+
+## Historial al seleccionar personas — 18/10/2026
+
+SelectorPersona incorpora una ventana nativa «Historial de asignaciones» en reuniones, apoyo y predicación, incluso para puestos vacíos. Permite consultar otra persona antes de asignar, filtrar fechas (hasta 366 días) y paginar de 25 en 25. Periodo inicial: 180 días anteriores a la fecha del programa. «Asignar esta persona» cambia únicamente el formulario; consultar/cerrar no marca cambios ni guarda. Escape y foco modal nativos; diseño móvil verificado.
+
+GET /api/personas/<id>/asignaciones/ exige sesión, view_persona y permisos de consulta/edición de la fuente. Reuniones requiere además view_parte/view_asignacion; apoyo view_apoyo. Cada área se filtra por permisos, sin exigir is_staff ni otorgar permisos nuevos. Incluye borradores/publicados/cancelados identificados; son asignaciones registradas, no constancias de realización. Campos explícitos sin contactos, notas, direcciones, enlaces ni teléfonos; no-store. No incluye puestos sin persona ni correspondencias históricas pendientes de conciliar. No reconstruye versiones anteriores de una asignación modificada.
+
+108 pruebas Django aprobadas, TypeScript/Vite aprobado y flujo Chromium → Django → PostgreSQL ficticio verificado (consulta, Escape, puesto vacío, elección explícita, móvil, sin POST). Sin migraciones, dependencias, cambios de datos reales ni despliegue.
+
+## Recorrido de puestos pendientes — 18/10/2026
+
+EditorReunion incorpora «Siguiente puesto pendiente · N» en barra, oculto en vista previa. Recorre puestos con persona NULL en orden actual de actividades/puestos y enfoca directamente el select; después del último vuelve al primero. La posición se actualiza al enfocar cualquier puesto y se reinicia al crear/abrir/importar otro programa. No cuenta apoyo, no crea roles obligatorios, no asigna automáticamente ni guarda. Al completar todos queda desactivado; vaciar uno lo habilita otra vez.
+
+TypeScript/Vite aprobado; Chromium ficticio verificó orden/ciclo, foco en select, navegación sin dirty, actualización del contador, completar/vaciar, conservación de cambios/URL y móvil sin desbordamiento ni barra sobre destino. Captura revisada. Sin backend/esquema/datos/permisos/dependencias nuevos; suite Django anterior 104 no repetida para interfaz.
+
+## Navegación por secciones del programa — 18/10/2026
+
+EditorReunion incorpora selector «Ir a sección» en barra de acciones: datos generales, secciones reales con número de actividades (incluidas excepcionales/sin sección) y apoyo. Abre detalles de datos/apoyo, enfoca destino y desplaza sin hash, sin descartar ni marcar cambios. El margen de salto se calcula a partir de la barra real para evitar tapar el destino, también desde Revisión rápida. Oculto en vista previa.
+
+TypeScript/Vite aprobado; Chromium ficticio verificó navegación de programa guardado sin dirty, secciones repetidas/excepcionales, apertura y foco, conservación de título editado, ausencia de diálogos de descarte/URL intacta y móvil sin desbordamiento ni barra sobre destino. Captura revisada. Sin backend/esquema/datos/permisos/dependencias nuevos; última suite Django permanece 104.
+
+## Importador de Guía PDF — 18/10/2026
+
+Usuario pidió método para precargar Vida y Ministerio desde Guía adjunta `C:/Users/David/Desktop/mwb_S_202611.pdf`. Implementado upload/análisis privado en Django y selector integrado en React, semana por vez, año explícito, fecha/hora editables, roles sugeridos vacíos y posterior guardado explícito por servicio existente. No se cargaron programas reales nuevos ni se reemplazaron los importados. Advertencia y confirmación si existe programa de la semana; no es sincronización/restricción única global.
+
+Parser especializado español: nueve semanas del adjunto (02/11/2026–03/01/2027), soporte de semanas en dos páginas, canciones/oraciones e introducción/conclusión separadas, partes con minutos y puestos sugeridos. Artículos/portada no se convierten en reuniones. Rechazo de estructura incompleta/escaneos/año incoherente; revisión humana necesaria por cortes/fuentes/textos complementarios. No inventar tiempos de canciones/oraciones ni obligatoriedad de roles. Límites 10 MB/32 páginas; no ejecutar instrucciones documentales.
+
+Dependencia nueva justificada pypdfium2==5.14.0; wheel Linux ARM64 descargado/comprobado (ejecución ARM pendiente). Sin esquema/migraciones nuevos. Pypdf/fonttools utilizados en inspección local, no requirements. Guía de uso y límites en importar-guia.md.
+
+Ensayo real en base ficticia confirmó usuario editor sin staff, subida PDF por proxy real, nueve semanas, martes 10/11 19:30, 16 actividades/personas vacías, vista previa, guardado de borrador y auditoría existente, aviso de duplicación cancelado y móvil sin desbordamiento. No usar interceptación Playwright route.fetch para archivos: altera el multipart; se utilizó Vite separado 15173 → Django temporal 18000.
+
+Final: 104 tests PostgreSQL aprobados, TypeScript/Vite aprobado, sin migraciones nuevas. Base/credenciales/procesos ficticios retirados; Django principal recargado. Cantidades reales conservadas: 11 reuniones, 110 partes, 130 puestos, 20 apoyos y 25 salidas. Ninguna reunión real creada/publicada por este desarrollo.
+
+## Selector de territorios en Predicación — 18/10/2026
+
+SelectorTerritorios reemplaza la lista completa de casillas por resumen de elegidos, retirada individual y catálogo desplegable con búsqueda por código, filtro solo seleccionados y Limpiar filtros. Buscar nunca altera IDs elegidos. Conserva IDs fuera del catálogo visibles para revisión/retirada, sin borrado silencioso. Sin selección masiva ni nuevas reglas/permisos. Padre mantiene cambios pendientes, vista previa y guardado transaccional existentes.
+
+TypeScript/Vite aprobado. Chromium ficticio con 56 territorios comprobó búsqueda, conservación de selección fuera del filtro, caso sin coincidencias, solo seleccionados, retirada y móvil 390px sin desbordamiento; captura revisada. Servidores locales restablecidos y API territorios 200. Sin backend/esquema/datos/dependencias nuevos; suite Django anterior 93 no repetida para interfaz.
+
+## Revisión rápida semanal — 16/10/2026
+
+EditorPredicacion añade resumen desplegable de fecha/hora, conductor, territorios y lugar presencial pendientes, con salto/foco directo a cada salida sin modificar URL ni descartar cambios. Telefónicas no muestran aviso de lugar. Salidas canceladas excluidas de recordatorios. No impide guardar borradores ni implementa validación de publicación nueva; Django conserva autoridad.
+
+TypeScript/Vite aprobado. Chromium ficticio verificó salto, cambio de modalidad, actualización/desaparición de recordatorios y móvil sin desbordamiento. Sin backend/esquema/datos/permisos/dependencias nuevos; última suite Django permanece 93.
+
+## Revisión rápida de actividades — 16/10/2026
+
+Editor de reuniones incorpora resumen desplegable de puestos sin persona, tipos sin clasificar y duraciones sin definir (excepto informativas sin tiempo). Avisos orientativos, sin nuevas condiciones de guardado/publicación ni validación de negocio duplicada. Cada actividad tiene un botón que traslada foco y desplazamiento a su tarjeta sin cambiar hash ni disparar descarte. El resumen se recalcula al editar y se oculta si no hay avisos.
+
+TypeScript/Vite aprobado y Chromium con datos ficticios verificó aparición/desaparición de avisos, conservación de cambios, foco en tarjeta, URL intacta y móvil sin desbordamiento. Sin backend/esquema/datos/permisos/dependencias nuevos; última suite Django sigue 93.
+
+## Implementación retomada: búsqueda de programas — 16/10/2026
+
+Usuario pidió continuar implementaciones; no aplicar equivalencias de identidad pendientes. EditorReunion incorpora filtros de título/fecha legible (sin tildes/mayúsculas), estado y rango de fechas en el selector de programas de Vida y Ministerio y Reunión Pública. Contador, aviso sin resultados, periodo inválido y Limpiar filtros. Filtros locales sobre los 100 registros cargados por endpoint existente; no afirmar búsqueda global histórica. Se conservan Editar/Usar como base y opciones de copia.
+
+TypeScript/Vite aprobado. Chromium con respuestas ficticias comprobó los filtros combinados, rechazo de rango invertido, vacío y reinicio, móvil 390 px sin desbordamiento. Sin backend, esquema, datos, permisos ni nuevas dependencias. Última suite Django permanece 93, no repetida para esta interfaz.
+
+## Conciliación preparada, sin aplicar — 16/10/2026
+
+Reunidas 123 apariciones pendientes de identidad: 75 puestos de reuniones, 16 conductores, 17 de organización y 15 de apoyo. Corresponden a 70 nombres fuente distintos; 36 tienen candidato que solo cambia tildes/mayúsculas/espacios y 34 requieren otra revisión (uno sin candidato suficiente). Las sugerencias por similitud textual no son evidencia de identidad y no autorizan fusiones ni cambios automáticos.
+
+Informes privados ignorados por Git en `datos-locales/carga-publica-2026-10-16/`: `conciliacion-nombres.md` (lista completa), `conciliacion-variantes-escritura.md` (36 parejas), `conciliacion-nombres.json` (cada fuente/aparición/candidatos con IDs y decisiones pendientes). Generador privado `datos-locales/preparar-conciliacion-nombres.py`. Comprobadas cobertura 123 y todas las decisiones sin aplicar. Sin cambios en personas/asignaciones/programas. Antes de resolver se requiere evidencia o confirmación de las correspondencias; no tomar sugerencias textuales como autorización para aplicarlas.
+
+## Apoyo de reuniones — 16/10/2026
+
+S14 CSV descargado de nuevo. Cinco fechas/tipos coinciden con reuniones existentes; cargados 20 apoyos por nombre exacto, sin publicar ni crear personas o reuniones históricas vacías. Se preservan funciones video/audio/micrófonos/plataforma/entrada/auditorio. El indicador de imágenes vacío de las cinco fechas no se interpreta como actualización del programa.
+
+Informe privado `apoyo-importado.json` y script `datos-locales/importar-apoyo-publico.py`: 55 filas sin reunión existente, una fecha con día no reconocido («domimgo») y 15 asignaciones sin identidad exacta; 71 incidencias totales. Años ausentes se interpretan como 2026 confirmado por usuario y se comprueba el día semanal; no se corrige la fecha mal escrita automáticamente. Fuente íntegra preservada, no se descarta historia.
+
+Simulación, aplicación transaccional, repetición y conciliación ORM aprobadas: 20 apoyos en borradores, cero reuniones publicadas. No cambios de aplicación/esquema ni nuevas dependencias. Última suite permanece 93 (no repetida para datos). Próximo trabajo: preparar conciliación de identidades y revisión de formatos/pendientes antes de publicar; no asumir que todas las fuentes quedaron totalmente migradas.
+
+## Limpieza, responsabilidades y precursores — 16/10/2026
+
+Usuario confirmó que la lista pública de precursores sigue vigente aunque indique fecha de referencia 01/09/2021. Se conserva fecha de fuente, no se cambia a 2026 ni se inventan altas/bajas. Cargados diez precursores regulares activos por coincidencia exacta; seis nombres pendientes.
+
+Cargadas cinco semanas de limpieza (octubre/noviembre 2026) como borradores por grupo explícito y 18 responsabilidades activas con título «función · Titular/Auxiliar/Supervisor», conservando distinción sin esquema nuevo. Once asignaciones de responsabilidad sin identidad exacta quedan pendientes; total 17 incidencias nuevas. No se crearon personas/cuentas ni se reasignaron superintendentes/auxiliares de grupos a partir de la hoja de limpieza.
+
+Script e informe privados `datos-locales/importar-organizacion-publica.py` y `organizacion-importada.json`. Simulación, transacción, repetición y conciliación ORM/API comprobadas. No cambio de código/esquema; última suite 93 no repetida para datos. Responsabilidades y precursores resueltos aparecen en sus consultas públicas; limpieza permanece oculta hasta publicar. Sigue pendiente apoyo de reuniones y conciliación de identidades/demás incidencias.
+
+## Modalidad unificada — última aclaración del usuario, 16/10/2026
+
+Usuario confirmó que virtual y telefónica son la misma modalidad. Esta decisión sustituye la separación histórica: no mantener Virtual como tercera opción. Migración predicacion0005 convierte todos los virtual a telefonica y reduce choices a presencial/telefonica; aplicada localmente tras copia privada comprobada. Se conservan fechas, horas, participantes, territorios y estados. Revertir la migración no reclasifica automáticamente telefónicas (no hay procedencia suficiente para distinguir todas).
+
+Conciliación: 16 telefónicas y nueve presenciales, todos borradores; cero virtuales/publicación. UI y formularios Django usan solo dos modalidades. Importador/informe privado actualizados conservando modalidad original como procedencia. No se importaron teléfonos ni accesos. Acceso a números sigue solo conductor asignado + publicado + día Montevideo + territorios; sin excepción administrativa. Regresión añadida comprueba conversión y alcance del acceso.
+
+Verificación final: 93 tests PostgreSQL aprobados, TypeScript/Vite aprobado, makemigrations sin cambios y API de salidas 200 tras reiniciar Django local.
+
+## Predicación cargada — 16/10/2026
+
+Fuente S01 vigente descargada de nuevo: 26 filas con fechas explícitas de 2026. Cargados 25 borradores (16 virtuales por referencia Zoom y nueve presenciales), nueve conductores por nombre exacto y 16 pendientes; 25 relaciones con territorios existentes. Una fila sin lugar/modalidad queda excluida pendiente. «Zona 3» no se convierte en territorio sin evidencia. Cero publicación, cuentas/personas nuevas, direcciones, teléfonos o accesos importados. Lugares presenciales quedan sin asignar para revisión privada.
+
+Columna A define fecha; C define hora. Algunas fechas internas de C difieren: se comprobó que su componente horario coincide exactamente con el formato visible HH:MM y se usó A para el día, como en el sitio fuente. Incidencias registradas en informe privado. No convertir Zoom/virtual en telefónica por suposición.
+
+Script `datos-locales/importar-predicacion-publica.py` y fuente/informe en carpeta privada ignorada. Simulación, aplicación transaccional, repetición y conciliación ORM aprobadas. No cambió código de aplicación/esquema; no se repitieron las 92 pruebas previas para esta carga. Siguen pendientes apoyo, limpieza, responsabilidades, precursores, identidades y publicación revisada.
+
+## Reunión Pública cargada — 16/10/2026
+
+Cargados tres borradores de Reunión Pública del 11/18/25 de octubre de 2026 a las 10:00, desde la tabla pública conservada el 16/10. Doce actividades (presidente informativo, canción, discurso con congregación del orador y bloque conductor/lector sin tema inferido), seis puestos con persona por nombre exacto y seis pendientes. Canciones incompletas y duraciones se mantienen como en fuente; no inventar contenido de estudio. Tres accesos virtuales excluidos. Sin personas/cuentas nuevas ni publicación.
+
+Script privado `datos-locales/importar-reunion-publica.py`, original e informe con IDs/filas/hash en la carpeta de carga ignorada. Simulación, aplicación transaccional y repetición comprobadas; conciliación ORM de fechas/10:00/estado/actividades/puestos/acceso vacío aprobada. Totales: 11 borradores, 110 actividades, 55 puestos con persona y 75 pendientes. No hubo cambios de código de la aplicación/esquema. Pendientes apoyo/predicación/limpieza/responsabilidades/precursores y conciliación de identidades. Suite previa permanece 92; no repetida para esta carga de datos.
+
+## Horarios confirmados — 16/10/2026
+
+Usuario confirma entre semana 19:30 y fines de semana 10:00. Actualizados únicamente los ocho borradores importados de Vida y Ministerio, incluido martes excepcional 10/11, a 19:30; retirada la nota del marcador 00:00. Ninguno publicado. Informes privados de importación actualizados. Editor ofrece 19:30 para un nuevo programa entre_semana y 10:00 para publica, ambos editables; especial queda sin hora predeterminada. Reunión Pública no está importada todavía. Esta confirmación sustituye las notas anteriores de hora no relevante/pendiente.
+
+## Primera carga pública autorizada — 16/10/2026
+
+Usuario autorizó usar el sitio actual para comenzar a completar datos locales, revocando para esa carga la prohibición previa de datos reales. No amplía autorización a despliegue, contactos privados ni publicación automática. Confirmó año 2026, martes excepcional 10/11 correcto y hora no relevante.
+
+Cargados 56 territorios, 255 manzanas, 78 personas sin contactos/cuentas, 5 grupos y 78 pertenencias. Vida y Ministerio: 8 borradores, 98 actividades, 49 puestos con coincidencia exacta y 69 pendientes conservados con nombre original en informe privado. Hora 00:00 es marcador por campo obligatorio; nota visible aclara que no es el horario real. Ocho accesos virtuales excluidos. Tipo de reunión se mantiene entre_semana incluso el martes excepcional. No inferir alias ni completar tiempos/roles obligatorios.
+
+Copia privada previa y fuentes/hashes/informes ignorados por Git. Importador de manzanas añadido y verificado; 92 tests PostgreSQL aprobados. API y Chromium verificaron mapa/grupos. Ver `carga-publica-inicial.md` para cantidades, límites y pendientes. Las afirmaciones históricas de «base sin datos operativos» ya no describen el estado vigente.
+
+## Mensajes de validación — 16/10
+
+`errorFormulario` conserva posiciones en respuestas DRF anidadas: «Actividad 2 · Puesto 1 · Participante» y «Salida 3 · Territorios». Omite objetos vacíos sin renumerar los elementos e informa varios problemas en líneas separadas; mensajes generales/detail y conflictos conservan su texto. CSS de alertas en editores respeta saltos de línea. No se duplican reglas de negocio ni se inventan requisitos.
+
+Cuatro regresiones de respuestas representativas en `npm run test:formularios`, aprobadas; TypeScript/Vite comprobados. Solo presentación frontend, sin backend, esquema, datos reales, dependencias ni alojamiento.
+
+## Acciones accesibles en programas largos — 16/10
+
+Reuniones (Vida y Ministerio/Reunión pública) y Predicación mantienen estado de guardado y acciones en una barra sticky dentro del editor. Los mismos botones y handlers existentes; no duplica acciones ni validaciones. Se desactiva sticky con altura de ventana <=35rem para no cubrir el formulario en móvil horizontal. Estilos de alto contraste y margen de desplazamiento para actividades/datos generales.
+
+TypeScript/Vite aprobados. Chromium con respuestas ficticias comprobó desplazamiento en reunión con nueve actividades y semana con ocho salidas, escritorio 1280x900, móvil 390x844 sin desbordamiento y posición estática a 844x390. Captura móvil revisada. Servidores locales reiniciados; API pública de reuniones responde 200 a través de Vite/Django/PostgreSQL. No hubo escrituras operativas, backend, migraciones ni despliegue. Suite Django anterior: 89; no repetida para CSS/agrupación JSX.
+
+## Selección de participantes — refinamiento del 14/10
+
+Componente compartido SelectorPersona en puestos de reuniones, apoyo, conductor y auxiliar de predicación. Sustituye el filtro global de reuniones por búsquedas independientes desplegables junto a cada campo. Ignora mayúsculas y tildes, mantiene la asignación actual aunque no coincida o esté inactiva; las demás personas inactivas no son opciones nuevas. Buscar no modifica el documento; seleccionar sí utiliza el guardado y las validaciones existentes. Cerrar búsqueda restablece las opciones sin alterar el valor.
+
+TypeScript/Vite aprobados; Chromium con respuestas ficticias comprobó búsqueda sin tilde, independencia de puestos, caso sin resultados, conservación de asignación inactiva, apoyo, conductor/auxiliar y móvil de 390 px sin desbordamiento. Captura revisada visualmente. Sin dependencias, backend, esquema, datos reales ni despliegue; última suite Django permanece 89 pruebas, no repetida para este cambio de interfaz.
+
+## Refinamiento de navegación — continuación del 14/10
+
+Protección compartida `useCambiosPendientes` para reuniones, predicación y formularios de Administración/contextuales. App consulta el aviso antes de cambiar de sección, incluidos Atrás/Adelante; cancelar restaura la URL y conserva el editor. El cierre de sesión se confirma antes del POST para evitar terminar la sesión aunque se cancele la navegación. Recargar/abandonar utiliza el aviso nativo del navegador. Sin autoguardado ni recuperación tras cierre forzado.
+
+TypeScript/Vite aprobados. Chromium con respuestas ficticias comprobó Atrás cancelado, enlace cancelado, cierre de sesión sin POST al cancelar, conservación de campos, salida confirmada y protección beforeunload; reuniones, predicación y formulario contextual de limpieza. No se modificó backend/esquema/datos ni se repitió la suite Django (último resultado: 89 pruebas). README y uso-aplicacion actualizados para sustituir instrucciones antiguas del panel separado y de publicación directa desde Admin.
+
+## Corrección de experiencia — última instrucción del 14/10
+
+Usuario rechazó separar cartelera y edición. Implementado un único recorrido: páginas públicas con acciones de edición visibles por permisos tras login, editores/formularios dentro de la misma sección y URL, retorno a consulta actualizada. Entrada de sesión conserva sección. Administración adicional solo para encargados (Es personal); editores no necesitan is_staff, usan permisos/grupos funcionales. No cambiar cuentas reales automáticamente.
+
+Permisos API desacoplados de is_staff para edición autorizada; no personal con view_persona solo para resolver nombres no puede leer contactos en catálogo genérico sin add/change de personas. Mapas operativos por permisos, sin exigir administración. Teléfonos siguen solo conductor telefónico asignado en el día, sin bypass administrativo. Sin cambios de esquema/datos reales/despliegue.
+
+Verificados 89 tests, TypeScript/Vite y navegador con base temporal: público sin controles, editor no staff corrige reunión y limpieza en la propia página, bloqueado en Administración, encargado con panel adicional; predicación contextual y móvil sin desbordamiento. Guía vigente docs/editores-integrados.md; las instrucciones anteriores de comenzar en Panel quedan sustituidas.
+
+## Implementación autorizada — 14/10/2026
+
+Resultado final: 88/88 pruebas PostgreSQL, TypeScript/Vite/calendario y coherencia de migraciones aprobados. Ensayos reales de navegador con base ficticia retirados; base principal 19 modelos de dominio / 0 registros operativos / 1 cuenta. Sin commit/push ni despliegue. Copia previa local privada comprobada. Guía actual y limitaciones en docs/editores-integrados.md.
+
+Usuario dijo «Implementa todo», autorizando las extensiones y desarrollo pendientes localmente. Ya no esperar aprobación técnica de modelos/editores descritos antes. Se mantienen prohibiciones de datos reales/despliegue/Oracle y de inventar reglas obligatorias de formatos. Orden de trabajo: Vida y Ministerio, después Reunión Pública y Predicación.
+
+Implementados editores completos React, servicios transaccionales/versionados, persistencia de tipos/duraciones/puestos vacíos, publicación/corrección/retiro/cancelación explícitos; guardas en panel antiguo/Admin. Telefónica y TelefonoManzana con conductor+territorios+fecha Montevideo, sin excepción de superusuario para lectura. Campania y FK opcional en historial; vista de campaña en mapa. Guía vigente: docs/editores-integrados.md. Migraciones locales aplicadas tras copia privada comprobada; grupos actualizados con permisos acotados, sin nuevos usuarios ni datos operativos.
+
+Ensayo de navegador con base PostgreSQL temporal ficticia verificó creación/reapertura/vista previa/publicación/corrección de reuniones, borrador y publicación semanal, móvil, teléfonos desde Mi ficha y campaña en mapa. Datos operativos originales intactos. Ver resultados finales en la guía; no confundir ensayos con validación humana de formatos definitivos ni producción lista.
+
+## Vigencia de teléfonos confirmada — 14/10/2026
+
+Usuario eligió solo el día de la salida. Regla global según America/Montevideo, 00:00 inclusive hasta día siguiente 00:00 exclusive; comparar fecha local Django con Salida.fecha. Sin campos nuevos de vigencia. Acceso únicamente a conductor/telefónica/territorios asignados; comprobar cada consulta y caducidad de pantalla abierta. Esta respuesta resuelve la pregunta temporal, no aprueba por sí sola el modelo TelefonoManzana ni las migraciones/editor aún pendientes. Documentación actualizada, sin código/esquema/datos.
+
+## Continuación 14/10: propuesta telefónica pendiente
+
+Preparada docs/propuesta-predicacion-telefonica.md, sin implementación: reutilizar Salida/Territorio/Manzana, añadir telefonica conservando virtual sin reclasificación, proponer TelefonoManzana privado y acceso por salida/conductor/territorios. Se identifican cambios necesarios en enlaces antiguos, PDF y mantenimiento/Admin para que permisos generales no permitan consultar números. Pregunta de vigencia enviada al usuario; no asumir respuesta. Modelo, política de acceso detallada y migración siguen pendientes de aprobación; no se modificaron esquema ni datos.
+
+## Aclaración vigente: modalidad telefónica y acceso a números
+
+Usuario precisa: salida/grupo presencial con esquina/dirección y territorios; salida telefónica con territorios y acceso a números únicamente para su conductor asignado. La asignación presencial NO habilita teléfonos. Servidor debe validar cuenta/persona/conductor/modalidad telefónica/territorios/manzanas y vigencia pendiente, sin excepciones por permisos generales o auxiliar. Esquema actual presencial/virtual: telefónica aún no existe; no renombrar virtual ni reclasificar por suposición. Documentado en docs/mapa-territorios.md, sin código ni migraciones en esta aclaración.
+
+## Privacidad de teléfonos por asignación — última decisión
+
+Usuario establece que las listas de teléfonos solo podrán verlas los conductores asignados. Validación obligatoria en Django por cuenta/persona/conductor/territorio; no basta permiso privado general, personal o auxiliar. Pendiente definir ventana temporal antes de implementar, evitando acceso indefinido por historial. Listas futuras aún sin modelo. Revisar también enlaces_telefonos existentes: hoy el permiso privado general no verifica asignación y deberá ajustarse antes de usar esos enlaces conforme a esta regla. Esta entrega registra política, no implementa todavía esa restricción.
+
+## Mapa autorizado — 13/10/2026
+
+Usuario pidió mapa sin Google y vistas por asignaciones/trabajo/campañas. Implementado localmente Leaflet/OpenStreetMap reutilizando Territorio, Manzana, Salida.territorios y TrabajoTerritorial. Colores públicos por territorio; vistas operativas de salidas publicadas por periodo y último trabajo conocido restringidas a personal con los tres permisos de consulta del dominio. Sin esquemas nuevos ni importación de datos reales. Detalle/configuración/límites en docs/mapa-territorios.md.
+
+Usuario propone teléfonos por manzana e historial. Diseño documentado: TelefonoManzana privado a evaluar, historial en TrabajoTerritorial consultado desde territorio/manzana; no duplicarlo en Territorio ni inferir ejecución de planificación. Manzanas actuales tienen puntos, no polígonos; campañas y teléfonos no implementados. Sigue pendiente aprobación de la extensión de actividades/puestos de reuniones: esta autorización del mapa no autoriza sus migraciones ni editores.
+
+## Última tarea: propuesta de persistencia, sin implementación
+
+Usuario aprobó diseño visual flexible de Vida y Ministerio y duraciones positivas/pendientes/información sin tiempo. Exige recuperar tipos, secciones/orden, roles y puestos pendientes sin deducirlos de texto. Autoriza analizar extensión mínima, **no modificar esquema ni aplicar migración ni implementar editor**. Plantilla/roles/canciones/duraciones obligatorias se definirán con referencia real actualizada, sin cargar datos reales.
+
+Entregable: docs/propuesta-persistencia-actividades.md. Recomienda Parte.tipo_actividad explícito, Parte.duracion_minutos nullable positiva (ya aprobada conceptualmente), Asignacion.persona nullable para conservar puestos vacíos; sin nuevos modelos. Compatibilidad: partes anteriores sin_clasificar y duración NULL, asignaciones intactas. Pendiente aprobación del modelo/migración propuesta. Revisar consumidores públicos/Admin/otros endpoints para NULL y conservación de metadatos; no deducir tipos, borrar puestos ni retirar publicados automáticamente.
+
+## Instrucción más reciente: especificación de Vida y Ministerio
+
+Usuario aprobó pantallas específicas, guardado explícito/transaccional, vista previa, validación Django, conflictos del conjunto, duración opcional y conductor opcional para borradores. Aprobó vacío/plantilla/base con limpieza de variables y originales intactos. **No implementar todavía ni modificar esquema:** primero aprobar formato detallado de Vida y Ministerio; después Reunión Pública y Predicación, nunca simultáneamente.
+
+Publicado permanece visible durante edición en navegador; corrección requiere confirmación y guardado atómico. No guardar borrador sobre publicado ni retirarlo automáticamente: retiro separado con permisos/confirmación/auditoría, sin versionado paralelo. Responsables autorizados podrán quitar componentes de borradores, sin borrar personas ni obtener permisos generales de eliminación. Revisar también escrituras existentes/Admin para impedir elusión cuando se implemente.
+
+Preparada docs/especificacion-vida-y-ministerio.md: pantalla, campos, actividades/roles, canciones/oraciones, tiempos, apoyo, validación, estados, copia, excepciones y ejemplo ficticio. Pendientes: formato/obligatoriedad, salas paralelas, semana/referencia, retiro/cancelación y persistencia de tipos/puestos vacíos, inexistentes en modelos actuales. Solo documentación; sin código, migraciones, datos reales ni alojamiento. Esperar aprobación antes de implementar.
+
+## Estado vigente — 12 de octubre de 2026
+
+Cartelera Digital de Punta Gorda. Leer este documento, README.md, etapa-3-implementacion.md y decisiones-alojamiento.md antes de continuar. Esta versión sustituye las instrucciones históricas de esperar autorización para Etapa 3.
+
+## Autorizaciones y límites
+
+- Etapas 1 y 2 aprobadas. El usuario autorizó desarrollar la aplicación completa y reconstruir funciones sin fuentes accesibles. Etapa 3 funcional implementada localmente.
+- Programas y nombres públicos; datos sensibles restringidos por Django. Cada persona consulta su ficha básica, grupo y asignaciones.
+- No se importaron datos operativos. La migración histórica sigue pendiente y no debe iniciarse por la preparación de alojamiento.
+- Oracle Cloud Always Free es la opción principal: una VM Ubuntu ARM64 A1, Nginx, Gunicorn, PostgreSQL local y systemd. **No crear recursos, contratar servicios ni desplegar sin aprobación.**
+- Región, dominio y almacenamiento externo de copias quedan pendientes. Uso principal desde Montevideo; presentar alternativas regionales/capacidad antes de elegir. Mantener independencia de proveedor.
+- Sitio actual https://puntagorda.github.io/cartelera/ intacto. Repositorio privado https://github.com/DavidVaaa/Cartelera, rama main; trabajo local actual sin publicar.
+
+## Arquitectura y prioridad
+
+Un repositorio backend/frontend/docs, Python/Django/DRF/Django ORM, React/TypeScript/Vite, PostgreSQL incluso en pruebas. Sesiones Django y CSRF bajo un origen HTTPS. Zona horaria America/Montevideo.
+
+Prioridad: simplicidad y mantenimiento por personas con conocimientos básicos. El usuario autorizó después un panel React para todas las tareas habituales, con lista, Editar y Crear nuevo, orientado a quienes hoy usan Excel. Django Admin conserva configuración avanzada. Reutilizar formularios y reglas Django; no duplicar lógica de negocio. No microservicios, JWT, Docker obligatorio, Kubernetes, Redis, Celery ni SDK Oracle. La lógica y los permisos viven en Django. Tailwind/shadcn continúan pospuestos; CSS sencillo.
+
+## Estado funcional
+
+Cuatro aplicaciones Django: congregación (personas/grupos/precursores), predicación (salidas/exhibidores/territorios/manzanas/trabajos/restricciones), reuniones (partes/asignaciones/apoyo) y organización (limpieza/responsabilidades). Modelos, migraciones y Admin disponibles. Grupos/permisos se preparan con configurar_permisos; no asignarlos automáticamente a usuarios.
+
+API de consulta paginada, fechas limitadas, campos públicos explícitos y acceso privado por permiso. Ficha vinculada estrictamente a request.user. Programas PDF sin datos privados. Importador GeoJSON con simulación por defecto y aplicación explícita; no se ejecutó con fuentes reales. Mapa SVG de geometrías, sin callejero ni navegación.
+
+/panel/ es funcional dentro del compilado React: 17 tareas con creación/edición, búsquedas, borrador/publicación y campos privados separados. /admin/ conserva cuentas, permisos, vínculos de fichas y geometrías avanzadas. Ver panel-de-trabajo.md.
+
+## Entorno local y credenciales
+
+Windows en C:/Users/David/Desktop/Cartelera. Python 3.13.14 en backend/.venv, Node 22.19.0, PostgreSQL 16.15 en C:/Program Files/PostgreSQL/16. Servicio postgresql-x64-16, localhost:5432.
+
+Usuario personal Administrador creado a solicitud del usuario. Credenciales en backend/.env y archivos backend/.env.administrador y backend/.env.postgres-admin, ignorados por Git. No mostrar sus contenidos ni copiar secretos al alojamiento. No modificar servidores de otros proyectos.
+
+Desarrollo: Vite localhost:5173 y Django localhost:8000. Consultar instalacion.md para iniciar si no están activos. No asumir que los procesos de una sesión anterior siguen ejecutándose.
+
+## Preparación de producción
+
+Consultar despliegue.md, copias-seguridad.md y verificacion-produccion-local.md. deploy contiene build/release/start, cargador privado de env, generador Nginx, plantillas y unidades systemd. Gunicorn escucha localhost; Nginx sirve dist/staticfiles y dirige api/admin/cuenta. El dominio se configura mediante CARTELERA_DOMAIN, DJANGO_ALLOWED_HOSTS y DJANGO_CSRF_TRUSTED_ORIGINS. Plantillas Nginx deben generarse, no instalarse directamente.
+
+Copias: diseño diario, cifrado antes de transferencia, retención configurable y restauración mensual. Script/timer locales preparados; proveedor externo todavía sin integración. **No considerar preparada producción hasta disponer de copia externa automática y al menos una restauración desde ese destino.**
+
+## Verificación realizada
+
+55 pruebas Django aprobadas en Windows y Ubuntu local con PostgreSQL; TypeScript/Vite y collectstatic aprobados. Nginx/Gunicorn local comprobado con HTTPS artificial. Dependencias Python descargadas para Linux ARM64/Python 3.12; ejecución ARM real pendiente.
+
+Copia PostgreSQL, checksum, cifrado GPG con claves artificiales, descifrado y restauración en base temporal de Ubuntu: 31 tablas comparadas y migraciones comprobadas. Artefactos privados en datos-locales ignorado por Git. No confundir estos ensayos con almacenamiento externo operativo ni disponibilidad Oracle verificada.
+
+El 12/10/2026 se comprobó también login/Admin, cookies Secure, CSRF, persistencia y logout por HTTPS Nginx/Gunicorn sobre la base restaurada. Cluster, procesos y claves artificiales retirados; PostgreSQL Windows intacto.
+
+Corrección funcional posterior: Mi ficha muestra cancelación de reuniones en partes/apoyo y las ordena juntas por fecha/hora. Suite de esa corrección 56/56 aprobada; TypeScript/Vite y revisión Chromium móvil con respuestas artificiales aprobados. No hay cambios de esquema ni datos reales.
+
+Calendario React: Hoy y periodo inicial usan America/Montevideo; fechas civiles y navegación de meses independientes de la zona del equipo. Regresión de cuatro zonas, bisiestos y cambios de año en `frontend/tests/calendario.mjs`; comando `npm run test:calendario`. Compilación verificada.
+
+## Siguiente trabajo permitido
+
+Continuar desarrollo y verificaciones locales de etapas aprobadas. Mantener documentación vigente, resolver errores concretos y preservar componentes existentes. No reiniciar arquitectura ni adelantar migración/depliegue. Antes de crear infraestructura presentar región/capacidad, dominio temporal/definitivo, alternativas gratuitas de copias con límites, costos y propuesta concreta para aprobación.
+
+## Panel autorizado e implementado — 12/10/2026
+El usuario pidió todas las tareas, lista/Editar y Crear nuevo para usuarios de Excel. Implementado con ModelForms Django y permisos existentes, CSRF, no-store e historial Admin; sin borrado ni cuentas nuevas automáticas. Conflictos de edición rechazados con 409. Suite actual 68/68 aprobada, pruebas de crear/editar las 17 tareas y recorrido Chromium con base aislada. Base artificial retirada. Falta validar comodidad con responsables y siguen pendientes datos reales y despliegue.
+
+## Diseño y visibilidad — 12/10/2026
+
+Portada adaptada al sitio actual: columna centrada, categorías y tarjetas fotográficas. Nueve imágenes públicas del sitio de referencia se guardan en frontend/src/assets/portada; no hay carga de datos operativos. Visitantes no ven ficha, borradores, panel ni estado técnico; por petición posterior se añadió un pequeño Iniciar sesión en la cabecera. Editores usan el enlace privado /cuenta/ingresar/?next=/panel/; ficha y borradores se muestran según sesión/permisos. Las rutas privadas escritas directamente muestran Página no disponible sin autorización; permisos/CSRF del servidor siguen activos. Chromium verificó visitantes, usuario con ficha y editor con identidades artificiales solo en navegador, sin escrituras; imágenes y móvil 390 px revisados. TypeScript/Vite y calendario aprobados.
+
+## Subpáginas y acceso — 12/10/2026
+Usuario pidió volver a mostrar Iniciar sesión discreto y suspender la subpágina pública de Exhibidores. Portada y acceso directo de Exhibidores ocultos, sin borrar modelos/datos ni la tarea administrativa. Primera adaptación visual de las nueve consultas públicas: colores/cabeceras por sección, programas, asignaciones laterales en escritorio, grupos en columnas y filtros de fechas compactos con Mes/año. Browser con respuestas artificiales verificó nueve consultas en escritorio/móvil, ausencia de desbordamientos/excepciones y periodo mensual correcto. TypeScript/Vite y calendario aprobados. No se migraron datos ni se desplegó. Los accesos virtuales de la referencia no se copiaron a la app y siguen restringidos.
+
+## Programas como base — 12/10/2026
+
+Usuario confirmó conservar formatos con algunos cambios y usar el programa anterior como base. Los cambios exactos de cada formato están pendientes de su respuesta. Implementado Usar como base en reuniones/salidas, con nueva fecha y borrador obligatorio; reuniones copia sus partes/orden/secciones/textos sin personas ni apoyo. El formulario limpia contactos y acceso privado. Original intacto; permisos extra de partes y transacción. Suite actual 73/73 aprobada; TypeScript/Vite y ensayo de botón/formulario Chromium con respuestas artificiales aprobados. Aún no hay editor integrado de todas las partes en una única pantalla; se usan las tareas de partes/asignaciones existentes. No se añadieron modelos/migraciones ni datos reales.

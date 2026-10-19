@@ -3,6 +3,11 @@ Django==5.2.18
 djangorestframework==3.16.1
 psycopg[binary]==3.2.13
 python-dotenv==1.2.4
+reportlab==5.0.1
+pillow==12.3.0
+charset-normalizer==3.5.2
+# Lectura local de PDF; wheel Linux ARM64 comprobado, sin OCR ni servicios externos.
+pypdfium2==5.14.0
 
 # Dependencias indirectas: se fijan para repetir la instalación verificada.
 asgiref==3.12.1

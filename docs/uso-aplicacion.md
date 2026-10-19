@@ -1,0 +1,135 @@
+# Uso de la aplicación local
+
+Estado: Etapa 3 en validación y estabilización local. Existe una carga pública parcial, con programas en borrador y datos por conciliar. No hay despliegue nuevo ni aprobación de uso operativo.
+
+## Acceso y publicación
+
+Abre http://127.0.0.1:5173/. Los programas y nombres publicados son públicos. Pulsa **Iniciar sesión** en la cabecera: al entrar vuelves a la misma sección. Si tienes permisos aparecen **Editar**, **Nuevo programa**, **Preparar semana** o **Agregar**, según la página. La edición se realiza dentro de esa sección, conservando el diseño de la cartelera. Los visitantes no ven estos controles. Los encargados disponen además de **Administración**; la configuración avanzada de cuentas y permisos sigue en Django Admin. Consulta la [guía de editores](editores-integrados.md). Se conserva la cuenta local `Administrador`; su contraseña permanece en el archivo privado local.
+
+Los programas de salidas, reuniones, exhibidores y limpieza empiezan como **Borrador**. Solo **Publicado** y **Cancelado** aparecen en la consulta pública. En los editores integrados puedes guardar un borrador incompleto, consultar la vista previa y publicar cuando Django valide el programa. Una corrección mantiene visible el contenido publicado hasta confirmar y guardar su sustitución. Retirar y cancelar son acciones independientes; cancelar conserva el programa. Exhibidores continúa oculto de la cartelera pública.
+
+Los cambios se guardan explícitamente. Si intentas cambiar de sección, usar Atrás/Adelante, cerrar sesión, recargar o abandonar la página con cambios pendientes, se pide confirmación. Cancelar conserva el formulario. No hay recuperación automática de cambios si se cierra el navegador de forma forzada.
+
+En reuniones, un error de guardado o conflicto lleva el foco al aviso y conserva tus cambios. El aviso identifica actividad/campo cuando Django dispone de ese detalle. Un conflicto actualiza la lista disponible, pero no reemplaza lo que estás preparando: decide si conservarlo o descartar y reabrir la versión nueva. El mensaje de guardado correcto aparece en la barra de acciones.
+
+El acceso virtual de reuniones solo aparece si tu cuenta tiene el permiso privado específico. Si no lo tienes, puedes guardar otros cambios autorizados sin borrar ni modificar ese acceso. La ausencia del campo no significa que la reunión carezca de acceso. El apoyo pendiente muestra avisos; no se exigen automáticamente todas las funciones.
+
+En cada puesto de reuniones elige **Necesario para publicar: Por definir / Sí / No**. Puedes guardar un borrador con cualquier estado y participantes pendientes. Para publicar, todos los puestos deben estar clasificados y los marcados **Sí** deben tener participante; un puesto **No** puede quedar vacío. Django identifica actividad y rol si falta completar algo. Importar una Guía no decide esta clasificación: los puestos nuevos comienzan **Por definir**. Usar un programa anterior conserva sus clasificaciones y limpia participantes por defecto. Consulta la [validación de A02](implementacion-a02-validacion.md).
+
+Si Django rechaza un formulario, los errores anidados indican la posición correspondiente, por ejemplo **Actividad 2 · Puesto 1 · Participante** o **Salida 3 · Territorios**. Varios problemas aparecen en líneas separadas. Corrige los campos y vuelve a guardar; las reglas de validación permanecen en el servidor.
+
+En reuniones y predicación, la barra de acciones mantiene a mano el estado de guardado, la vista previa y los botones de guardar/publicar mientras recorres un programa largo. En ventanas de poca altura vuelve a su posición normal para dejar espacio al formulario. Los botones y confirmaciones conservan el mismo funcionamiento.
+
+Para asignar personas en reuniones, apoyo o predicación, usa el desplegable o pulsa **Buscar por nombre** junto al puesto. La búsqueda ignora mayúsculas y tildes y solo filtra ese campo. Si no hay coincidencias se indica sin borrar lo ya asignado. **Cerrar búsqueda** restaura la lista. Una persona inactiva ya asignada permanece identificada como tal; las otras inactivas no se ofrecen para nuevas asignaciones. Buscar no guarda ni cambia participantes: elige una persona y guarda explícitamente el programa.
+
+Usa los campos marcados **públicos** únicamente para información que puede leer cualquiera. Teléfonos, direcciones, enlaces de ubicación, restricciones y acceso virtual tienen campos privados separados. No pegues claves o direcciones en notas públicas, nombres de lugares o títulos. El nombre público de un lugar debe ser una referencia que no revele su dirección privada.
+
+## Preparación de información
+
+Para precargar Vida y Ministerio, abre **Nuevo programa → Precargar desde la Guía (PDF)**. Analiza el archivo, elige semana/fecha/hora y revisa el contenido antes de llevarlo al editor. No se asignan personas ni se guardan programas automáticamente. Consulta [importación de la Guía](importar-guia.md) para los pasos y limitaciones.
+
+Dentro del editor de reuniones, **Revisión rápida** reúne las actividades con puestos sin asignar, tipo sin clasificar o duración sin definir. Pulsa una actividad para ir directamente a su tarjeta sin abandonar el formulario. Son recordatorios orientativos: no añaden obligaciones de duración o formato y se actualizan mientras editas.
+
+En la barra del editor de reuniones, **Ir a sección** permite saltar a datos generales, a la primera actividad de cada sección del programa y al apoyo. Incluye las secciones excepcionales que añadas. Los bloques plegados se abren al elegirlos; navegar no modifica el programa ni descarta tus cambios. El selector se oculta durante la vista previa.
+
+**Siguiente puesto pendiente** lleva el foco directamente al siguiente participante sin asignar y muestra cuántos puestos de actividades quedan vacíos. Al llegar al final vuelve al primero; al completarlos todos se desactiva. No asigna personas ni guarda automáticamente. El apoyo se prepara por separado en su bloque; el contador no establece roles obligatorios.
+
+En Predicación, **Revisión rápida** permite encontrar salidas con fecha/hora, conductor o territorios pendientes, y lugar de encuentro sin seleccionar si son presenciales. Cada entrada lleva a su salida dentro de la misma semana. Las canceladas no generan estos recordatorios; los borradores se pueden guardar incompletos y Django comprueba la publicación.
+
+Cada salida muestra un resumen de sus territorios elegidos. Abre **Buscar y seleccionar territorios** para buscar por código o ver solo los seleccionados. Filtrar o limpiar filtros no cambia la asignación. Puedes quitar un territorio desde el resumen; los cambios se conservan únicamente al guardar el programa. Un territorio fuera del catálogo permanece visible para revisión, sin retirarse automáticamente.
+
+En **Ver borradores y programas**, de Vida y Ministerio o Reunión Pública, puedes buscar por título o fecha, elegir Borradores/Publicados/Cancelados y acotar desde/hasta. La búsqueda ignora tildes y mayúsculas; **Limpiar filtros** restaura la lista. Los filtros actúan sobre los 100 programas más recientes cargados por el editor; para el histórico completo utiliza Administración. Las opciones Editar y Usar como base conservan su funcionamiento.
+
+En Predicación existen dos modalidades: **Presencial** y **Telefónica**. Los términos anteriores «virtual» y «telefónica» describen la misma modalidad y se unificaron como Telefónica. Esto no cambia los permisos de números ni publica los borradores importados.
+
+Utiliza las acciones de cada sección para el trabajo habitual. Administración y Django Admin quedan disponibles para los encargados según sus permisos; algunas configuraciones avanzadas solo se realizan allí.
+
+1. **Personas:** registra nombres, conserva homónimos como personas distintas y desactiva a quienes ya no están vigentes. Teléfono y correo son privados. No crees cuentas automáticamente para cada persona.
+2. **Grupos:** elige superintendente y auxiliar; añade integrantes. Desactiva una pertenencia anterior en vez de borrarla. Esta lista representa composición actual y pertenencias anteriores conocidas; no inventa fechas de cambios.
+3. **Lugares y territorios:** registra nombre público y dirección/enlace privados por separado. Los códigos de territorio son texto, incluido «Aislado». Las manzanas son puntos identificados por territorio y etiqueta; no son polígonos.
+4. **Salidas y conductores:** completa fecha con año, hora, modalidad, lugar si es presencial, conductor, auxiliar opcional y territorios. Los teléfonos de una salida pueden conservar valores de esa asignación sin sobrescribir la ficha personal. Los editores pueden consultar borradores en la sección de conductores.
+5. **Exhibidores:** crea un turno de un solo día con inicio anterior al fin, lugar y participantes. Publica cuando esté listo.
+6. **Reuniones:** desde Vida y Ministerio o Reunión pública abre **Nuevo programa** o **Editar**. Prepara fecha, hora, partes, duraciones, puestos, participantes y apoyo en una sola pantalla. Los puestos sin persona se conservan en borrador. Usa la vista previa antes de publicar. Puedes comenzar vacío, desde una plantilla flexible o desde otro programa, sin modificar el original.
+7. **Limpieza:** registra grupo y periodo de semana. La consulta incluye semanas que se solapan con las fechas elegidas.
+8. **Precursores y responsabilidades:** registra la información vigente y la fecha de referencia de la lista de precursores. Desactiva registros anteriores sin inventar periodos que no se conocen.
+9. **Trabajo territorial y No llegar:** registra fecha conocida, estado y manzanas del mismo territorio. Las notas, restricciones y enlaces documentales se consultan solo con permiso privado.
+
+Las relaciones con personas, lugares y territorios usados están protegidas frente a borrados. Los grupos de editores creados por el proyecto no reciben permisos de eliminación. El superusuario puede realizar operaciones adicionales; úsalo para administrar cuentas y permisos, no como cuenta habitual de todos los editores.
+
+## Permisos
+
+Desde `backend`, ejecutar después de las migraciones:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py configurar_permisos
+```
+
+El comando puede repetirse: restablece los permisos de estos grupos a su definición. No asigna usuarios ni superusuario.
+
+| Grupo de permisos | Acceso |
+|---|---|
+| Catálogos | Ver, crear y editar personas, grupos, pertenencias, lugares, territorios y puntos de manzana. |
+| Predicación | Ver, crear y editar salidas, exhibidores, trabajo territorial y restricciones. |
+| Reuniones | Ver, crear y editar reuniones, partes, asignaciones y apoyo. |
+| Organización | Ver, crear y editar limpieza, responsabilidades y precursores. |
+| Consulta privada | Consultar direcciones/documentación privada de predicación y acceso virtual de reuniones en React. No habilita edición ni acceso a borradores. |
+
+Los editores trabajan con una cuenta activa y permisos funcionales; no necesitan **Es personal**. La lectura de nombres para seleccionar participantes no concede por sí sola acceso al catálogo completo de contactos. Reserva **Es personal** para encargados con acceso a Administración y Django Admin; ese atributo no concede por sí solo permisos funcionales. Los permisos privados se conceden por separado. Las listas de teléfonos por manzana tienen una regla más estricta: solo el conductor asignado a una salida telefónica publicada puede consultarlas el día de esa salida, según Montevideo, sin excepción por ser administrador.
+
+## Ficha individual
+
+Crea una cuenta Django para quien necesite su ficha. En **Personas**, vincula esa cuenta mediante **Cuenta para su ficha**. Cambiar ese vínculo exige permiso de cambiar usuarios Django; un editor de personas por sí solo no puede reasignar cuentas. Una cuenta se vincula a una sola persona. No hace falta que tenga acceso administrativo.
+
+En **Mi ficha**, la persona ve su nombre, teléfono, correo, grupos activos y asignaciones publicadas del periodo, además de responsabilidades vigentes. El servidor obtiene la identidad desde la sesión. Cambiar un nombre o ID en la URL no permite leer la ficha de otra persona. Si no hay vínculo o la persona está inactiva, se muestra que la ficha no está disponible.
+
+Las asignaciones de partes y apoyo aparecen juntas por fecha y hora. Si la reunión está cancelada, se conserva la asignación con el aviso **Reunión cancelada**; los borradores permanecen ocultos.
+
+## Consulta y accesibilidad
+
+- La portada pública contiene nueve consultas agrupadas; Exhibidores queda oculto temporalmente por decisión del usuario. Ficha personal aparece después de entrar; borradores solo con su permiso. Panel y estado técnico se muestran a personal autenticado, sin accesos visibles para visitantes.
+- Filtra por fechas, hoy, próximos siete días o mes. Las consultas permiten hasta 366 días; para recorrer más historia, consulta periodos sucesivos. Las listas tienen páginas de 50 registros, sin eliminar los anteriores.
+- Las reuniones ofrecen **Siguiente reunión**, omitiendo borradores y canceladas. La hora local de negocio es America/Montevideo.
+- **Hoy**, el periodo inicial y los cambios de mes usan el calendario de Montevideo, incluso si el dispositivo está en otra zona horaria. Las fechas del programa no cambian por viajar o cambiar la configuración del equipo.
+- **Letra grande** y **Alto contraste** guardan solo preferencias visuales en el navegador.
+- Predicación tiene **Descargar PDF** con todo el periodo filtrado, no solo la página visible. El PDF es público y excluye los campos privados. Otras secciones pueden imprimirse desde el navegador; los paneles privados se excluyen de esa impresión.
+- El mapa utiliza Leaflet y OpenStreetMap, con límites y puntos de territorios. Los responsables autorizados disponen de vistas por asignaciones, último trabajo registrado y campañas. Planificar una salida no demuestra que se haya trabajado el territorio; el historial se registra por separado. Consulta [mapa y límites](mapa-territorios.md).
+- Las rutas locales antiguas principales se conservan como entradas a las secciones correspondientes. `datos-publicadores.html?nombre=...` requiere ahora una sesión y siempre muestra la ficha propia.
+
+## Geometrías
+
+En Admin puede introducirse la geometría GeoJSON de cada territorio. Para una colección, existe un comando específico con comprobación sin escritura por defecto:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py importar_territorios ..\datos-locales\territorios.json
+```
+
+Acepta `FeatureCollection` con códigos de texto en `properties.codigo` o `properties.name`, y geometrías `Polygon` o `MultiPolygon` de coordenadas longitud/latitud. Color opcional en `color` o `fill`, como `#163f5c`. Rechaza códigos repetidos y geometrías inválidas. Informa cantidades y SHA-256 del archivo.
+
+Después de revisar el archivo completo, comprobar copia/restauración y contar con autorización de importación real:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py importar_territorios ..\datos-locales\territorios.json --aplicar
+```
+
+Aplica en una transacción, actualiza por código y conserva enlaces privados y estado activo existentes. Repetir el mismo archivo no duplica territorios. No importa hogares, lugares, manzanas, programas ni restricciones. Conserva el original fuera de Git y el informe de la ejecución. **No se ejecutó sobre fuentes reales en esta entrega.**
+
+## Mantenimiento y límites
+
+Para verificar la protección de edición con datos ficticios: abre un programa, modifica un campo y prueba volver a la portada, Atrás y Cerrar sesión. Cancela cada aviso y comprueba que el campo conserva su valor y la sesión permanece abierta. Después confirma salir y verifica que vuelves a consulta. Repite en Predicación y en un formulario de otra sección; comprueba también el aviso al recargar. Los navegadores pueden limitar los avisos nativos, especialmente si se cierra una aplicación móvil de forma forzada: guarda explícitamente antes de salir.
+
+Sigue [instalación](instalacion.md), [mantenimiento](mantenimiento.md) y [despliegue](despliegue.md). La comprobación técnica está en el enlace **Estado del sistema** del pie de página.
+
+Las fuentes históricas todavía necesitan exportaciones completas y conciliación antes de importar. Conductores, exhibidores y ficha personal se diseñaron desde cero con autorización del usuario; no se afirma equivalencia de datos con sus fuentes antiguas. No hay sincronización automática con Sheets, inventario de campañas supuesto, edición GIS avanzada ni estadísticas de actividad personal.
+
+Antes de publicar falta elegir alojamiento/dominio y verificar HTTPS, WSGI, archivos estáticos y permisos en ese entorno. El sitio actual no se ha modificado.
+
+## Subpáginas: primera adaptación visual
+Cabeceras y colores por sección, tarjetas de programas y asignaciones más legibles. Vida y Ministerio presenta las asignaciones en una columna lateral en escritorio y apiladas en móvil. Los grupos distribuyen integrantes en dos columnas en escritorio y una en móvil.
+
+En consultas con fechas, Mes / año permite elegir un mes completo. Hoy, próximos siete días y navegación mensual siguen disponibles; las fechas exactas y el historial están bajo Elegir fechas o consultar el historial. Se mantienen impresión, PDF de predicación y permisos privados. Exhibidores no aparece en portada ni abre su consulta pública; su configuración y datos se conservan para reactivarlo.
+
+## Consultar asignaciones antes de elegir una persona
+
+Junto a cada selector de participantes, apoyo, conductor o auxiliar aparece **Historial de asignaciones**. Abre la ventana, elige una persona y consulta fechas, actividad, función y estado del programa. Puedes cambiar el periodo (máximo 366 días) y recorrer sus páginas. La consulta inicial abarca los 180 días anteriores a la fecha del programa.
+
+**Asignar esta persona** completa el puesto; después debes guardar el programa. **Cerrar** o Escape no cambia la asignación. Solo se muestran áreas autorizadas por tus permisos, sin contactos ni información privada. Incluye borradores y canceladas identificadas; no certifica que la actividad se haya realizado. Los cambios sin guardar y los puestos todavía sin persona no aparecen. Tampoco reconstruye asignaciones anteriores reemplazadas ni nombres históricos pendientes de conciliar.

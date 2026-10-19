@@ -5,6 +5,16 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from . import views
+from . import cartelera
+from . import panel
+from . import mapa
+from . import editor_reuniones
+from . import editor_predicacion
+from . import importar_guia
+from . import historial_asignaciones
+from predicacion.telefonos import consultar as telefonos_salida
+from .permisos import permisos
+from .pdf_programa import programa_predicacion
 
 admin.site.site_header = "Administración de la Cartelera"
 admin.site.site_title = "Cartelera Digital"
@@ -12,6 +22,16 @@ admin.site.index_title = "Administración"
 
 urlpatterns = [
     path("", views.inicio, name="inicio"),
+    path("panel/", views.inicio, name="panel"),
+    path("api/editores/reuniones/", editor_reuniones.lista),
+    path("api/editores/reuniones/guia/", importar_guia.analizar),
+    path("api/personas/<int:pk>/asignaciones/", historial_asignaciones.consultar),
+    path("api/editores/reuniones/previsualizar/", editor_reuniones.previsualizar),
+    path("api/editores/reuniones/<int:pk>/", editor_reuniones.detalle),
+    path("api/editores/predicacion/", editor_predicacion.editor),
+    path("api/panel/", panel.tareas, name="panel_tareas"),
+    path("api/panel/<str:nombre>/", panel.lista, name="panel_lista"),
+    path("api/panel/<str:nombre>/<int:pk>/", panel.editar, name="panel_editar"),
     path("admin/", admin.site.urls),
     path(
         "cuenta/ingresar/",
@@ -22,9 +42,46 @@ urlpatterns = [
     path("api/estado/", views.estado, name="estado"),
     path("api/sesion/", views.sesion, name="sesion"),
     path("api/comprobacion/", views.comprobacion, name="comprobacion"),
+    path("api/salidas/", cartelera.salidas, name="salidas"),
+    path("api/salidas/<int:pk>/telefonos/", telefonos_salida, name="telefonos_salida"),
+    path("api/salidas/pdf/", programa_predicacion, name="programa_pdf"),
+    path("api/borradores/", cartelera.borradores, name="borradores"),
+    path("api/exhibidores/", cartelera.exhibidores, name="exhibidores"),
+    path("api/reuniones/", cartelera.reuniones, name="reuniones"),
+    path(
+        "api/reuniones/siguiente/",
+        cartelera.siguiente_reunion,
+        name="siguiente_reunion",
+    ),
+    path("api/limpieza/", cartelera.limpieza, name="limpieza"),
+    path("api/grupos/", cartelera.grupos, name="grupos"),
+    path("api/precursores/", cartelera.precursores, name="precursores"),
+    path(
+        "api/responsabilidades/", cartelera.responsabilidades, name="responsabilidades"
+    ),
+    path("api/territorios/", cartelera.territorios, name="territorios"),
+    path("api/territorios/actividad/", mapa.actividad, name="mapa_actividad"),
+    path("api/mi-ficha/", cartelera.mi_ficha, name="mi_ficha"),
+    path("api/permisos/", permisos, name="permisos"),
+    path("api/privado/<str:conjunto>/<int:pk>/", cartelera.privado, name="privado"),
 ]
 
 # Solo para probar el compilado localmente. En producción lo sirve el servidor web.
+for pagina in (
+    "predicacion.html",
+    "vida-y-ministerio.html",
+    "reunion-publica.html",
+    "limpieza.html",
+    "publicadores.html",
+    "precursores.html",
+    "responsabilidades.html",
+    "conductores.html",
+    "exhibidores.html",
+    "datos-publicadores.html",
+    "territorios/",
+    "territorios/index.html",
+):
+    urlpatterns.append(path(pagina, views.inicio))
+
 if settings.DEBUG:
     urlpatterns += static("/assets/", document_root=settings.FRONTEND_DIST / "assets")
-

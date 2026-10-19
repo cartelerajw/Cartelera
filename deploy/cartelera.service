@@ -1,0 +1,20 @@
+[Unit]
+Description=Cartelera Django Gunicorn
+After=network.target postgresql.service
+
+[Service]
+User=cartelera
+Group=cartelera
+WorkingDirectory=/srv/cartelera/app/backend
+EnvironmentFile=/etc/cartelera/cartelera.env
+ExecStart=/srv/cartelera/venv/bin/python /srv/cartelera/app/deploy/start.py
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

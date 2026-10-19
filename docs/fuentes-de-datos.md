@@ -2,6 +2,8 @@
 
 Relacionado: [inventario](inventario.md) y [migración](migracion.md). Fecha: 9 de octubre de 2026.
 
+Actualización: varias fuentes se pudieron inspeccionar el 11 de octubre de 2026; consulta [el registro de Etapa 3](etapa-3-implementacion.md). Este diccionario conserva la evidencia del inventario original y no constituye un mapeo completo de importación.
+
 ## Cómo leer este documento
 
 Los endpoints siguientes se obtuvieron del código, no de una exportación comprobada. “Campo consumido” describe cómo el navegador usa una posición; **no acredita el nombre real de la cabecera, su tipo ni que sea el único dato de la hoja**.

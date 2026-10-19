@@ -1,0 +1,660 @@
+"""Panel de trabajo: formularios Django y permisos existentes, sin otro modelo de negocio."""
+
+from django import forms
+from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
+import hashlib
+import json
+from django.core.paginator import Paginator
+from django.db import transaction, connection
+from django.db.models import Q
+from django.forms import modelform_factory
+from django.http import QueryDict
+from django.shortcuts import get_object_or_404
+from django.views.decorators.cache import never_cache
+from django.utils.crypto import salted_hmac
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from congregacion.models import Grupo, Integrante, Persona, Precursor
+from organizacion.models import Limpieza, Responsabilidad
+from predicacion.forms import TrabajoForm, SalidaForm
+from predicacion.models import Campania
+from predicacion.models import (
+    Lugar,
+    Manzana,
+    RestriccionVisita,
+    Salida,
+    Territorio,
+    TrabajoTerritorial,
+    TurnoExhibidor,
+)
+from reuniones.models import Apoyo, Asignacion, Parte, Reunion
+from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
+from reuniones.forms import AsignacionForm
+from reuniones.publicacion import validar_puestos, auditar_clasificacion
+from django.core.exceptions import ValidationError as ErrorDjango
+
+# Campos explícitos. Cuentas/permisos y geometrías avanzadas permanecen en Admin.
+MODULOS = {
+    "campanias": (
+        Campania,
+        "Predicación",
+        "Campañas",
+        "nombre inicio fin territorios activo",
+        "nombre",
+    ),
+    "salidas": (
+        Salida,
+        "Predicación",
+        "Salidas y conductores",
+        "fecha hora modalidad lugar conductor auxiliar territorios notas estado telefono_conductor telefono_auxiliar acceso_virtual notas_privadas",
+        "conductor__nombre lugar__nombre",
+    ),
+    "exhibidores": (
+        TurnoExhibidor,
+        "Predicación",
+        "Turnos de exhibidores",
+        "fecha inicio fin lugar participantes notas estado",
+        "lugar__nombre",
+    ),
+    "reuniones": (
+        Reunion,
+        "Reuniones",
+        "Reuniones",
+        "fecha hora tipo titulo notas acceso_virtual usa_imagenes estado",
+        "titulo",
+    ),
+    "partes": (
+        Parte,
+        "Reuniones",
+        "Partes del programa",
+        "reunion orden seccion tipo_actividad titulo texto duracion_minutos",
+        "titulo reunion__titulo",
+    ),
+    "asignaciones": (
+        Asignacion,
+        "Reuniones",
+        "Personas asignadas a partes",
+        "parte rol persona requerido",
+        "persona__nombre rol parte__reunion__titulo",
+    ),
+    "apoyos": (
+        Apoyo,
+        "Reuniones",
+        "Audio, video y acomodadores",
+        "reunion funcion persona",
+        "persona__nombre reunion__titulo",
+    ),
+    "personas": (
+        Persona,
+        "Personas y grupos",
+        "Personas",
+        "nombre activo telefono email",
+        "nombre",
+    ),
+    "grupos": (
+        Grupo,
+        "Personas y grupos",
+        "Grupos",
+        "nombre superintendente auxiliar activo",
+        "nombre",
+    ),
+    "integrantes": (
+        Integrante,
+        "Personas y grupos",
+        "Integrantes de grupos",
+        "grupo persona activo",
+        "persona__nombre grupo__nombre",
+    ),
+    "limpieza": (
+        Limpieza,
+        "Organización",
+        "Semanas de limpieza",
+        "inicio fin grupo notas estado",
+        "grupo__nombre",
+    ),
+    "precursores": (
+        Precursor,
+        "Organización",
+        "Precursores",
+        "persona tipo fecha_referencia activo",
+        "persona__nombre",
+    ),
+    "responsabilidades": (
+        Responsabilidad,
+        "Organización",
+        "Responsabilidades",
+        "titulo persona activo notas",
+        "titulo persona__nombre",
+    ),
+    "lugares": (
+        Lugar,
+        "Territorios y lugares",
+        "Lugares de encuentro",
+        "nombre activo direccion enlace",
+        "nombre",
+    ),
+    "territorios": (
+        Territorio,
+        "Territorios y lugares",
+        "Territorios",
+        "codigo color activo enlace_casa",
+        "codigo",
+    ),
+    "manzanas": (
+        Manzana,
+        "Territorios y lugares",
+        "Puntos de manzanas",
+        "territorio etiqueta longitud latitud",
+        "territorio__codigo etiqueta",
+    ),
+    "trabajos": (
+        TrabajoTerritorial,
+        "Territorios y lugares",
+        "Trabajo territorial",
+        "territorio fecha terminado manzanas notas campania",
+        "territorio__codigo",
+    ),
+    "restricciones": (
+        RestriccionVisita,
+        "Territorios y lugares",
+        "Direcciones No llegar",
+        "territorio direccion notas activo",
+        "territorio__codigo direccion",
+    ),
+}
+
+
+def bloquear_edicion(model):
+    # Orden común antes de bloquear filas: evita interbloqueos entre ambos paneles.
+    tablas = (
+        [
+            "reuniones_reunion",
+            "reuniones_parte",
+            "reuniones_asignacion",
+            "reuniones_apoyo",
+        ]
+        if model in (Reunion, Parte, Asignacion, Apoyo)
+        else ["predicacion_salida", "predicacion_salida_territorios"]
+        if model is Salida
+        else []
+    )
+    with connection.cursor() as cursor:
+        for tabla in tablas:
+            cursor.execute(f"LOCK TABLE {tabla} IN SHARE ROW EXCLUSIVE MODE")
+
+
+def permitido(user, model, action):
+    return user.is_authenticated and user.has_perm(
+        f"{model._meta.app_label}.{action}_{model._meta.model_name}"
+    )
+
+
+def modulo(request, nombre, action="view"):
+    if nombre not in MODULOS:
+        raise ValidationError("Tarea desconocida.")
+    config = MODULOS[nombre]
+    # view_persona permite resolver nombres para asignaciones, no leer fichas
+    # completas desde el catálogo genérico de una cuenta sin administración.
+    if not request.user.is_staff and not any(
+        permitido(request.user, config[0], a) for a in ("add", "change")
+    ):
+        raise PermissionDenied(
+            "Este catálogo solo está disponible para responsables de su edición."
+        )
+    if not permitido(request.user, config[0], "view") or not permitido(
+        request.user, config[0], action
+    ):
+        raise PermissionDenied("Tu cuenta no tiene permiso para realizar esta tarea.")
+    return config
+
+
+def formulario(config, instance=None, data=None, user=None):
+    model, _, _, fields, _ = config
+    fields = fields.split()
+    if model is Reunion and not puede_consultar_acceso(user):
+        fields.remove("acceso_virtual")
+    base = (
+        TrabajoForm
+        if model is TrabajoTerritorial
+        else SalidaForm
+        if model is Salida
+        else AsignacionForm
+        if model is Asignacion
+        else forms.ModelForm
+    )
+    form_class = modelform_factory(model, form=base, fields=fields)
+    return form_class(data=data, instance=instance)
+
+
+def descripcion(form, user):
+    campos = []
+    for name, field in form.fields.items():
+        tipo = "text"
+        opciones = None
+        if isinstance(field, (forms.ModelChoiceField, forms.ModelMultipleChoiceField)):
+            if field.queryset.model is Campania and not permitido(
+                user, Campania, "view"
+            ):
+                field.queryset = Campania.objects.none()
+                opciones = []
+                tipo = "select"
+                campos.append(
+                    {
+                        "nombre": name,
+                        "etiqueta": str(field.label).capitalize(),
+                        "tipo": tipo,
+                        "obligatorio": False,
+                        "ayuda": "Campaña opcional; requiere permiso de consulta para seleccionarla.",
+                        "privado": False,
+                        "opciones": opciones,
+                    }
+                )
+                continue
+            if not permitido(user, field.queryset.model, "view"):
+                raise PermissionDenied(
+                    "Falta permiso de lectura del catálogo necesario para este formulario."
+                )
+            opciones = [
+                {
+                    "valor": str(obj.pk),
+                    "etiqueta": f"{obj.reunion} — {obj}"
+                    if isinstance(obj, Parte)
+                    else str(obj),
+                }
+                for obj in field.queryset
+            ]
+            tipo = (
+                "multiple"
+                if isinstance(field, forms.ModelMultipleChoiceField)
+                else "select"
+            )
+        elif isinstance(field, forms.ChoiceField):
+            opciones = [
+                {"valor": str(value), "etiqueta": str(label)}
+                for value, label in field.choices
+            ]
+            tipo = "select"
+        elif isinstance(field, forms.NullBooleanField):
+            tipo = "select"
+            opciones = [{"valor": v, "etiqueta": t} for v, t in field.widget.choices]
+        elif isinstance(field, forms.BooleanField):
+            tipo = "checkbox"
+        elif isinstance(field, forms.DateField):
+            tipo = "date"
+        elif isinstance(field, forms.TimeField):
+            tipo = "time"
+        elif isinstance(
+            field, (forms.IntegerField, forms.FloatField, forms.DecimalField)
+        ):
+            tipo = "number"
+        elif isinstance(field, forms.EmailField):
+            tipo = "email"
+        elif isinstance(field, forms.URLField):
+            tipo = "url"
+        elif name == "color":
+            tipo = "color"
+        elif isinstance(field.widget, forms.Textarea):
+            tipo = "textarea"
+        campos.append(
+            {
+                "nombre": name,
+                "etiqueta": str(field.label).capitalize(),
+                "tipo": tipo,
+                "obligatorio": field.required,
+                "ayuda": str(field.help_text),
+                "privado": "privad" in str(field.label).lower(),
+                "opciones": opciones,
+            }
+        )
+    return campos
+
+
+def valor_formulario(form, name):
+    valor = form[name].value()
+    if isinstance(form.fields[name], forms.NullBooleanField):
+        return "unknown" if valor is None else str(valor).lower()
+    return valor
+
+
+def registro(obj, config, user=None):
+    form = formulario(config, instance=obj, user=user)
+    datos = {name: valor_formulario(form, name) for name in form.fields}
+    # Añadir contexto para que nombres repetidos no hagan ambiguas las listas.
+    contexto = [
+        str(getattr(obj, name))
+        for name in ("fecha", "reunion", "parte", "grupo", "territorio")
+        if hasattr(obj, name)
+    ]
+    version = hashlib.sha256(
+        json.dumps(
+            {
+                **datos,
+                **(
+                    {"acceso_virtual": obj.acceso_virtual}
+                    if isinstance(obj, Reunion)
+                    else {}
+                ),
+            },
+            default=str,
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    if isinstance(obj, Reunion):
+        version = salted_hmac(
+            "cartelera.panel.reunion.version", version, algorithm="sha256"
+        ).hexdigest()
+    return {
+        "id": obj.pk,
+        "titulo": str(obj),
+        "contexto": " · ".join(contexto),
+        "datos": datos,
+        "version": version,
+    }
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def tareas(request):
+    disponibles = [
+        {
+            "id": name,
+            "grupo": group,
+            "titulo": title,
+            "crear": permitido(request.user, model, "add"),
+            "editar": permitido(request.user, model, "change"),
+            "reutilizar": permitido(request.user, model, "add")
+            and (
+                model is Salida
+                or model is Reunion
+                and all(
+                    permitido(request.user, Parte, action) for action in ("view", "add")
+                )
+            ),
+        }
+        for name, (model, group, title, _, _) in MODULOS.items()
+        if permitido(request.user, model, "view")
+        and (
+            request.user.is_staff
+            or any(permitido(request.user, model, a) for a in ("add", "change"))
+        )
+    ]
+    return Response({"tareas": disponibles})
+
+
+@never_cache
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def lista(request, nombre):
+    config = modulo(request, nombre, "add" if request.method == "POST" else "view")
+    if request.method == "POST":
+        if "base" in request.query_params:
+            if config[0] not in (Reunion, Salida):
+                raise ValidationError("Esta tarea no admite un programa como base.")
+            try:
+                base_id = int(request.query_params["base"])
+            except ValueError:
+                raise ValidationError("El programa base no es válido.") from None
+            if config[0] is Reunion and not all(
+                permitido(request.user, Parte, action) for action in ("view", "add")
+            ):
+                raise PermissionDenied(
+                    "Faltan permisos para reutilizar las partes del programa."
+                )
+            with transaction.atomic():
+                bloquear_edicion(config[0])
+                base = get_object_or_404(
+                    config[0].objects.select_for_update(), pk=base_id
+                )
+                return guardar(request, config, base=base)
+        return guardar(request, config)
+    # Incluye permisos sobre los catálogos, nunca opciones sin autorización.
+    form = formulario(config, user=request.user)
+    campos = descripcion(form, request.user)
+    qs = config[0].objects.all()
+    if config[0] is Integrante and request.query_params.get("grupo"):
+        try:
+            grupo_id = int(request.query_params["grupo"])
+        except ValueError:
+            raise ValidationError("Grupo inválido.") from None
+        qs = qs.filter(grupo_id=grupo_id)
+        form.initial["grupo"] = grupo_id
+    if request.query_params.get("registro"):
+        try:
+            registro_id = int(request.query_params["registro"])
+        except ValueError:
+            raise ValidationError("Registro inválido.") from None
+        qs = qs.filter(pk=registro_id)
+    search = request.query_params.get("buscar", "").strip()[:150]
+    if search:
+        conditions = Q()
+        for field in config[4].split():
+            conditions |= Q(**{f"{field}__icontains": search})
+        qs = qs.filter(conditions).distinct()
+    qs = qs.order_by("-pk")
+    try:
+        numero = int(request.query_params.get("pagina", "1"))
+        if numero < 1:
+            raise ValueError
+    except ValueError:
+        raise ValidationError("La página debe ser un número positivo.") from None
+    pager = Paginator(qs, 50)
+    page = pager.get_page(numero)
+    return Response(
+        {
+            "campos": campos,
+            "iniciales": {name: valor_formulario(form, name) for name in form.fields},
+            "total": pager.count,
+            "pagina": page.number,
+            "hay_mas": page.has_next(),
+            "registros": [registro(obj, config, request.user) for obj in page],
+        }
+    )
+
+
+@never_cache
+@api_view(["PUT"])
+@permission_classes([IsAuthenticated])
+def editar(request, nombre, pk):
+    config = modulo(request, nombre, "change")
+    with transaction.atomic():
+        bloquear_edicion(config[0])
+        instance = get_object_or_404(config[0].objects.select_for_update(), pk=pk)
+        if request.headers.get("If-Match") != registro(instance, config)["version"]:
+            return Response(
+                {
+                    "errores": {
+                        "__all__": [
+                            "Otro editor modificó este registro. Vuelve a abrirlo antes de guardar."
+                        ]
+                    }
+                },
+                status=409,
+            )
+        return guardar(request, config, instance)
+
+
+def guardar(request, config, instance=None, base=None):
+    requerido_anterior = (
+        instance.requerido if isinstance(instance, Asignacion) else None
+    )
+    if config[0] is Reunion:
+        comprobar_campo_privado(request.user, request.data)
+    if isinstance(instance, Salida) and instance.estado != "borrador":
+        raise ValidationError(
+            "Usa el editor semanal para confirmar correcciones, retiro o cancelación."
+        )
+    if instance is not None:
+        reunion = (
+            instance
+            if isinstance(instance, Reunion)
+            else getattr(instance, "reunion", None)
+        )
+        if isinstance(instance, Asignacion):
+            reunion = instance.parte.reunion
+        if reunion and reunion.estado != "borrador":
+            raise ValidationError(
+                "Usa el editor integrado para confirmar correcciones de un programa publicado."
+            )
+    if not isinstance(request.data, dict):
+        raise ValidationError("Envía los campos de un formulario.")
+    permitted_fields = config[3].split()
+    if set(request.data) - set(permitted_fields):
+        raise ValidationError("El formulario contiene campos no permitidos.")
+    values = QueryDict(mutable=True)
+    if config[0] is Reunion and instance and "acceso_virtual" not in request.data:
+        values["acceso_virtual"] = instance.acceso_virtual
+    if (
+        config[0] is TrabajoTerritorial
+        and "campania" not in request.data
+        and instance
+        and instance.campania_id
+    ):
+        values["campania"] = instance.campania_id
+    if config[0] is Parte and "tipo_actividad" not in request.data:
+        values["tipo_actividad"] = (
+            instance.tipo_actividad if instance else "sin_clasificar"
+        )
+    if (
+        config[0] is Parte
+        and "duracion_minutos" not in request.data
+        and instance
+        and instance.duracion_minutos is not None
+    ):
+        values["duracion_minutos"] = instance.duracion_minutos
+    for name, value in request.data.items():
+        if config[0] is Asignacion and name == "requerido" and value is None:
+            values[name] = "unknown"
+            continue
+        if isinstance(value, list):
+            values.setlist(name, value)
+        elif value is not None:
+            values[name] = value
+    form = formulario(config, instance=instance, data=values, user=request.user)
+    descripcion(form, request.user)
+    if not form.is_valid():
+        return Response(
+            {
+                "errores": {
+                    name: [str(error) for error in errors]
+                    for name, errors in form.errors.items()
+                }
+            },
+            status=400,
+        )
+    destino = form.cleaned_data.get("reunion")
+    if config[0] is Asignacion and form.cleaned_data["requerido"] != requerido_anterior:
+        if not request.user.has_perm("reuniones.change_reunion"):
+            raise PermissionDenied(
+                "Necesitas permiso de edición de la reunión para clasificar puestos."
+            )
+    if (
+        config[0] in (Reunion, Salida)
+        and form.cleaned_data.get("estado") == "cancelado"
+    ):
+        raise ValidationError(
+            "Cancelar requiere la acción explícita del editor integrado y su permiso."
+        )
+    if (
+        config[0] is Reunion
+        and form.cleaned_data.get("estado") == "publicado"
+        and base is None
+    ):
+        if (
+            not instance
+            or not instance.partes.exists()
+            or instance.partes.filter(titulo="", texto="").exists()
+        ):
+            raise ValidationError(
+                "Publicar requiere actividades con tema o texto; usa el editor integrado o guarda borrador."
+            )
+        try:
+            validar_puestos(instance.partes.order_by("orden", "pk"))
+        except ErrorDjango as e:
+            raise ValidationError(e.messages)
+    parte_destino = form.cleaned_data.get("parte")
+    if parte_destino:
+        destino = parte_destino.reunion
+    if destino and destino.estado != "borrador":
+        raise ValidationError(
+            "Prepara los componentes publicados desde el editor integrado."
+        )
+    if base is not None:
+        errores = {}
+        if form.cleaned_data["estado"] != "borrador":
+            errores["estado"] = [
+                "Crea primero el borrador y revisa el programa antes de publicarlo."
+            ]
+        if form.cleaned_data["fecha"] == base.fecha:
+            errores["fecha"] = [
+                "Selecciona la fecha del nuevo programa, distinta a la del programa base."
+            ]
+        if isinstance(base, Reunion) and form.cleaned_data["tipo"] != base.tipo:
+            errores["tipo"] = ["El programa base debe ser del mismo tipo de reunión."]
+        if errores:
+            return Response({"errores": errores}, status=400)
+    with transaction.atomic():
+        bloquear_edicion(config[0])
+        if (
+            destino
+            and not Reunion.objects.filter(pk=destino.pk, estado="borrador").exists()
+        ):
+            raise ValidationError(
+                "La reunión ya no está en borrador. Vuelve a abrir el editor integrado."
+            )
+        obj = form.save()
+        if isinstance(obj, Asignacion):
+            auditar_clasificacion(request.user, obj, requerido_anterior)
+        if isinstance(base, Reunion):
+            if base.partes.filter(asignaciones__isnull=False).exists() and not all(
+                permitido(request.user, Asignacion, a) for a in ("view", "add")
+            ):
+                raise PermissionDenied(
+                    "Falta permiso para reutilizar los puestos de asignación."
+                )
+            for parte in base.partes.select_for_update().order_by("orden", "pk"):
+                nueva = Parte(
+                    reunion=obj,
+                    orden=parte.orden,
+                    seccion=parte.seccion,
+                    titulo="",
+                    texto="",
+                    tipo_actividad=parte.tipo_actividad,
+                    duracion_minutos=parte.duracion_minutos,
+                )
+                nueva.full_clean()
+                nueva.save()
+                for anterior in parte.asignaciones.all():
+                    puesto = Asignacion.objects.create(
+                        parte=nueva,
+                        rol=anterior.rol,
+                        persona=None,
+                        requerido=anterior.requerido,
+                    )
+                    auditar_clasificacion(request.user, puesto, None)
+                    LogEntry.objects.log_actions(
+                        user_id=request.user.pk,
+                        queryset=Asignacion.objects.filter(pk=puesto.pk),
+                        action_flag=ADDITION,
+                        change_message="Puesto pendiente reutilizado sin participante.",
+                    )
+                LogEntry.objects.log_actions(
+                    user_id=request.user.pk,
+                    queryset=Parte.objects.filter(pk=nueva.pk),
+                    action_flag=ADDITION,
+                    change_message="Estructura reutilizada desde un programa anterior.",
+                )
+        LogEntry.objects.log_actions(
+            user_id=request.user.pk,
+            queryset=config[0].objects.filter(pk=obj.pk),
+            action_flag=CHANGE if instance else ADDITION,
+            change_message=f"Programa creado usando como base el registro {base.pk}."
+            if base
+            else "Guardado desde el panel de la Cartelera.",
+        )
+    return Response(
+        {"registro": registro(obj, config, request.user)},
+        status=200 if instance else 201,
+    )

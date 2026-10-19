@@ -5,4 +5,3 @@ class ReunionesConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "reuniones"
     verbose_name = "Reuniones"
-

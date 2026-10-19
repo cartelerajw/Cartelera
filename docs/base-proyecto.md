@@ -1,5 +1,7 @@
 # Etapa 2 — Base del proyecto
 
+Este documento describe la entrega histórica de Etapa 2. La implementación vigente de Etapa 3 está en [etapa-3-implementacion.md](etapa-3-implementacion.md); la autorización posterior reemplaza el límite de no avanzar indicado aquí.
+
 Referencia: [inventario aprobado](inventario.md). El usuario autorizó esta etapa y exigió no avanzar a Etapa 3.
 
 ## Qué se implementó
@@ -104,4 +106,7 @@ La configuración de alojamiento, dominio HTTPS y servidor WSGI requerirá elegi
 El directorio .git provisto por el entorno no es un repositorio Git válido y está restringido. No se inicializó otro repositorio ni se modificaron remotos. Todos los archivos se mantienen en una única raíz de proyecto preparada para versionarse.
 
 No hay una nueva decisión de arquitectura que bloquee esta base. Los criterios de aceptación local se comprobaron; alojamiento, HTTPS y despliegue siguen pendientes. La Etapa 3 requiere nueva autorización.
+
+
+Actualización de alojamiento (11/10/2026): Oracle Cloud Always Free es la opción principal, aún sin recursos ni despliegue autorizado. Consultar docs/despliegue.md. La Etapa 3 ya fue autorizada y desarrollada localmente, como recoge continuidad-local.md.
 

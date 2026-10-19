@@ -4,6 +4,8 @@ Relacionado: [inventario y decisiones](inventario.md), [fuentes y campos](fuente
 
 Estado: planificación de Etapa 1. No se han creado modelos, ejecutado importaciones ni modificado las fuentes.
 
+Actualización del 11 de octubre: ya existen modelos funcionales y un importador específico de geometrías probado con datos artificiales. No se importaron fuentes reales; el procedimiento de conservación y conciliación de este documento sigue siendo requisito para esa futura migración. Ver [implementación](etapa-3-implementacion.md).
+
 ## Alcance confirmado
 
 Conservar todos los datos históricos disponibles, los actuales y los futuros. Incluir las tres funciones auxiliares activas: conductores, exhibidores y datos de publicadores.

@@ -1,4 +1,5 @@
 """Pruebas de integración de la base, con PostgreSQL y CSRF real."""
+
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -21,9 +22,7 @@ class EstadoSinBaseDeDatosTests(SimpleTestCase):
     def test_la_sesion_anonima_entrega_cookie_csrf(self):
         respuesta = self.client.get(reverse("sesion"))
         self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(
-            respuesta.json(), {"autenticado": False, "usuario": None}
-        )
+        self.assertEqual(respuesta.json(), {"autenticado": False, "usuario": None})
         self.assertIn("csrftoken", respuesta.cookies)
 
     def test_estado_no_consulta_sesiones_si_la_base_falla(self):
@@ -250,6 +249,4 @@ class SesionesYPermisosTests(TestCase):
         self.assertRedirects(respuesta, "/", fetch_redirect_response=False)
         self.assertFalse(Session.objects.filter(session_key=clave_sesion).exists())
         self.assertFalse(self.client.get(reverse("sesion")).json()["autenticado"])
-        self.assertEqual(
-            self.client.get(reverse("comprobacion")).status_code, 403
-        )
+        self.assertEqual(self.client.get(reverse("comprobacion")).status_code, 403)

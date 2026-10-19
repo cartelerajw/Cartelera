@@ -1,0 +1,461 @@
+"""Edición completa de reuniones: validación y persistencia atómicas."""
+
+import json
+
+from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
+from django.db import transaction
+from django.forms.models import model_to_dict
+from django.shortcuts import get_object_or_404
+from django.views.decorators.cache import never_cache
+from django.utils.crypto import salted_hmac
+from rest_framework import serializers
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from congregacion.models import Persona
+from reuniones.models import Reunion, Parte, Asignacion, Apoyo
+from reuniones.horarios import calcular
+from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
+from reuniones.publicacion import validar_puestos, auditar_clasificacion
+from django.core.exceptions import ValidationError as ErrorDjango
+from .panel import permitido, bloquear_edicion
+
+
+class Estricto(serializers.Serializer):
+    def to_internal_value(self, data):
+        if not isinstance(data, dict) or set(data) - set(self.fields):
+            raise ValidationError("El formulario contiene campos no permitidos.")
+        return super().to_internal_value(data)
+
+
+class Puesto(Estricto):
+    requerido = serializers.BooleanField(allow_null=True, required=False)
+    id = serializers.IntegerField(required=False, allow_null=True)
+    rol = serializers.CharField(max_length=100)
+    persona = serializers.PrimaryKeyRelatedField(
+        queryset=Persona.objects.all(), allow_null=True
+    )
+
+
+class Actividad(Estricto):
+    id = serializers.IntegerField(required=False, allow_null=True)
+    seccion = serializers.CharField(max_length=150, allow_blank=True)
+    tipo_actividad = serializers.ChoiceField(choices=Parte.TIPOS)
+    titulo = serializers.CharField(max_length=250, allow_blank=True)
+    texto = serializers.CharField(allow_blank=True)
+    duracion_minutos = serializers.IntegerField(
+        min_value=1, max_value=32767, allow_null=True
+    )
+    asignaciones = Puesto(many=True)
+
+    def validate(self, data):
+        if (
+            data["tipo_actividad"] == "informativa"
+            and data["duracion_minutos"] is not None
+        ):
+            raise ValidationError(
+                {"duracion_minutos": "La información sin tiempo no lleva duración."}
+            )
+        pares = [
+            (p["rol"], p["persona"].pk) for p in data["asignaciones"] if p["persona"]
+        ]
+        if len(pares) != len(set(pares)):
+            raise ValidationError("Una persona está duplicada en el mismo rol.")
+        return data
+
+
+class Soporte(Estricto):
+    funcion = serializers.ChoiceField(choices=Apoyo._meta.get_field("funcion").choices)
+    persona = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.all())
+
+
+class Entrada(Estricto):
+    fecha = serializers.DateField()
+    hora = serializers.TimeField()
+    tipo = serializers.ChoiceField(choices=Reunion._meta.get_field("tipo").choices)
+    titulo = serializers.CharField(max_length=200)
+    notas = serializers.CharField(allow_blank=True)
+    acceso_virtual = serializers.CharField(allow_blank=True, required=False)
+    usa_imagenes = serializers.BooleanField()
+    partes = Actividad(many=True)
+    apoyos = Soporte(many=True)
+    accion = serializers.ChoiceField(
+        choices=[
+            "borrador",
+            "publicar",
+            "corregir",
+            "retirar",
+            "cancelar",
+            "previsualizar",
+        ]
+    )
+
+    def validate(self, data):
+        funciones = [a["funcion"] for a in data["apoyos"]]
+        if len(funciones) != len(set(funciones)):
+            raise ValidationError("Una función de apoyo está repetida.")
+        if data["accion"] in ("publicar", "corregir"):
+            if not data["partes"]:
+                raise ValidationError(
+                    "Agrega al menos una actividad antes de publicar."
+                )
+            for i, p in enumerate(data["partes"]):
+                if not p["titulo"] and not p["texto"]:
+                    raise ValidationError(
+                        f"Completa el tema o texto de la actividad {i + 1}."
+                    )
+        return data
+
+
+def acceso(user):
+    for model in (Reunion, Parte, Asignacion, Apoyo, Persona):
+        if not permitido(user, model, "view"):
+            raise PermissionDenied("Faltan permisos para preparar reuniones completas.")
+
+
+def documento(obj, user=None):
+    datos = model_to_dict(
+        obj,
+        fields=[
+            "fecha",
+            "hora",
+            "tipo",
+            "titulo",
+            "notas",
+            "acceso_virtual",
+            "usa_imagenes",
+        ],
+    )
+    datos["partes"] = [
+        dict(
+            model_to_dict(
+                p,
+                fields=[
+                    "id",
+                    "seccion",
+                    "tipo_actividad",
+                    "titulo",
+                    "texto",
+                    "duracion_minutos",
+                ],
+            ),
+            id=p.pk,
+            asignaciones=list(
+                p.asignaciones.order_by("pk").values(
+                    "id", "rol", "persona", "requerido"
+                )
+            ),
+        )
+        for p in obj.partes.order_by("orden", "pk")
+    ]
+    datos["apoyos"] = list(obj.apoyos.order_by("funcion").values("funcion", "persona"))
+    datos["estado"] = obj.estado
+    datos["id"] = obj.pk
+    # La versión cubre el secreto para detectar conflictos, sin ofrecer un hash
+    # que permita probar valores privados de baja entropía fuera del servidor.
+    datos["version"] = salted_hmac(
+        "cartelera.reunion.version",
+        json.dumps(
+            {
+                **datos,
+                "ordenes": list(obj.partes.order_by("pk").values_list("pk", "orden")),
+            },
+            default=str,
+            sort_keys=True,
+        ),
+        algorithm="sha256",
+    ).hexdigest()
+    if not puede_consultar_acceso(user):
+        datos.pop("acceso_virtual", None)
+    return datos
+
+
+def ids_validos(filas, existentes):
+    ids = [r["id"] for r in filas if r.get("id") is not None]
+    if len(ids) != len(set(ids)) or set(ids) - set(existentes):
+        raise ValidationError(
+            "Hay actividades o puestos duplicados o de otro programa."
+        )
+    return set(ids)
+
+
+def vista_publica(datos):
+    inicios, fin = calcular(datos["fecha"], datos["hora"], datos["partes"])
+    partes = []
+    for i, p in enumerate(datos["partes"]):
+        inicio = inicios[i]
+        partes.append(
+            {
+                **{
+                    k: p[k]
+                    for k in (
+                        "seccion",
+                        "tipo_actividad",
+                        "titulo",
+                        "texto",
+                        "duracion_minutos",
+                    )
+                },
+                "id": i + 1,
+                "orden": i + 1,
+                "hora_prevista": inicio,
+                "asignaciones": [
+                    {"rol": a["rol"], "persona": str(a["persona"])}
+                    for a in p["asignaciones"]
+                    if a["persona"]
+                ],
+            }
+        )
+    return {
+        **{
+            k: datos[k]
+            for k in ("fecha", "hora", "tipo", "titulo", "notas", "usa_imagenes")
+        },
+        "id": 0,
+        "estado": "borrador",
+        "partes": partes,
+        "apoyos": [
+            {
+                "funcion": dict(Apoyo._meta.get_field("funcion").choices)[a["funcion"]],
+                "persona": str(a["persona"]),
+            }
+            for a in datos["apoyos"]
+        ],
+        "fin_previsto": fin,
+    }
+
+
+def auditar(user, obj, flag):
+    LogEntry.objects.log_actions(
+        user_id=user.pk,
+        queryset=type(obj).objects.filter(pk=obj.pk),
+        action_flag=flag,
+        change_message="Editor integrado de reunión.",
+    )
+
+
+@never_cache
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def lista(request):
+    acceso(request.user)
+    if request.method == "POST":
+        return guardar(request)
+    tipo = request.query_params.get("tipo", "entre_semana")
+    if tipo not in ("entre_semana", "publica", "especial"):
+        raise ValidationError("Tipo de reunión inválido.")
+    return Response(
+        {
+            "registros": list(
+                Reunion.objects.filter(tipo=tipo)
+                .order_by("-fecha", "-pk")
+                .values("id", "fecha", "hora", "titulo", "estado")[:100]
+            ),
+            "personas": list(
+                Persona.objects.order_by("nombre", "pk").values(
+                    "id", "nombre", "activo"
+                )
+            ),
+            "tipos": Parte.TIPOS,
+            "funciones": Apoyo._meta.get_field("funcion").choices,
+            "puede_acceso_virtual": puede_consultar_acceso(request.user),
+        }
+    )
+
+
+@never_cache
+@api_view(["GET", "PUT"])
+@permission_classes([IsAuthenticated])
+def detalle(request, pk):
+    acceso(request.user)
+    if request.method == "GET":
+        return Response(documento(get_object_or_404(Reunion, pk=pk), request.user))
+    return guardar(request, pk)
+
+
+@never_cache
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def previsualizar(request):
+    acceso(request.user)
+    comprobar_campo_privado(request.user, request.data)
+    serializer = Entrada(data={**request.data, "accion": "previsualizar"})
+    serializer.is_valid(raise_exception=True)
+    return Response(vista_publica(serializer.validated_data))
+
+
+@transaction.atomic
+def guardar(request, pk=None):
+    comprobar_campo_privado(request.user, request.data)
+    bloquear_edicion(Reunion)
+    obj = (
+        get_object_or_404(Reunion.objects.select_for_update(), pk=pk)
+        if pk
+        else Reunion()
+    )
+    if pk:
+        list(obj.partes.select_for_update())
+        list(Asignacion.objects.select_for_update().filter(parte__reunion=obj))
+        list(obj.apoyos.select_for_update())
+    if pk and request.headers.get("If-Match") != documento(obj)["version"]:
+        return Response(
+            {
+                "detail": "Otro editor modificó el programa. Conserva tus cambios y vuelve a abrirlo."
+            },
+            status=409,
+        )
+    serializer = Entrada(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    datos = serializer.validated_data
+    accion = datos.pop("accion")
+    if accion == "previsualizar":
+        raise ValidationError("Usa la vista previa sin escritura.")
+    partes = datos.pop("partes")
+    apoyos = datos.pop("apoyos")
+    if obj.pk and datos["tipo"] != obj.tipo:
+        raise ValidationError("No se puede cambiar el tipo del programa existente.")
+    if not permitido(request.user, Reunion, "change" if pk else "add"):
+        raise PermissionDenied("No puedes guardar este programa.")
+    if obj.estado == "publicado" and accion not in ("corregir", "retirar", "cancelar"):
+        raise ValidationError(
+            "Confirma Publicar corrección; retirar es una acción independiente."
+        )
+    if accion == "corregir" and (not pk or obj.estado != "publicado"):
+        raise ValidationError("Solo se corrige un programa publicado.")
+    if accion in ("retirar", "cancelar"):
+        if not pk or not request.user.has_perm("reuniones.retirar_programa"):
+            raise PermissionDenied(
+                "No tienes permiso para retirar o cancelar programas."
+            )
+        # Estas acciones no deben guardar accidentalmente cambios pendientes.
+        obj.estado = "borrador" if accion == "retirar" else "cancelado"
+        obj.save(update_fields=["estado"])
+        auditar(request.user, obj, CHANGE)
+        return Response(documento(obj, request.user))
+    if obj.estado == "cancelado":
+        raise ValidationError(
+            "Retira explícitamente la cancelación a borrador antes de editar."
+        )
+    anteriores = {p.pk: p for p in obj.partes.select_for_update()} if pk else {}
+    conservadas = ids_validos(partes, anteriores)
+    puestos = (
+        {
+            a.pk: a
+            for a in Asignacion.objects.select_for_update().filter(parte__reunion=obj)
+        }
+        if pk
+        else {}
+    )
+    todos = [a for p in partes for a in p["asignaciones"]]
+    ids_validos(todos, puestos)
+    for a in todos:
+        previo = puestos.get(a.get("id"))
+        a.setdefault("requerido", previo.requerido if previo else None)
+    if accion in ("publicar", "corregir"):
+        try:
+            validar_puestos(partes)
+        except ErrorDjango as e:
+            raise ValidationError(e.messages)
+    nuevos_apoyos = {a["funcion"] for a in apoyos}
+    viejos_apoyos = {a.funcion: a for a in obj.apoyos.select_for_update()} if pk else {}
+    quitados = set(anteriores) - conservadas
+    puestos_quitados = set(puestos) - {a.get("id") for a in todos}
+    apoyo_quitado = set(viejos_apoyos) - nuevos_apoyos
+    if quitados or puestos_quitados or apoyo_quitado:
+        if obj.estado == "publicado":
+            raise ValidationError(
+                "No se pueden quitar componentes publicados. Retira explícitamente a borrador primero."
+            )
+        if not request.user.has_perm("reuniones.quitar_componentes_borrador"):
+            raise PermissionDenied(
+                "No tienes permiso para quitar componentes del borrador."
+            )
+    for p in partes:
+        for a in p["asignaciones"]:
+            viejo = puestos.get(a.get("id"))
+            if viejo and viejo.parte_id != p.get("id"):
+                raise ValidationError("El puesto pertenece a otra actividad.")
+            if (
+                obj.estado == "publicado"
+                and viejo
+                and viejo.persona_id
+                and a["persona"] is None
+            ):
+                raise ValidationError(
+                    "No se puede vaciar un puesto publicado sin retirar primero el programa."
+                )
+    for p in partes:
+        for a in p["asignaciones"]:
+            if (
+                a["persona"]
+                and not a["persona"].activo
+                and (
+                    not puestos.get(a.get("id"))
+                    or puestos[a["id"]].persona_id != a["persona"].pk
+                )
+            ):
+                raise ValidationError(
+                    "Selecciona una persona activa para nuevas asignaciones."
+                )
+    for a in apoyos:
+        if not a["persona"].activo and (
+            a["funcion"] not in viejos_apoyos
+            or viejos_apoyos[a["funcion"]].persona_id != a["persona"].pk
+        ):
+            raise ValidationError("Selecciona una persona activa para apoyo.")
+    for model in (Parte, Asignacion, Apoyo):
+        if not all(
+            permitido(request.user, model, action) for action in ("add", "change")
+        ):
+            raise PermissionDenied(
+                "Faltan permisos para guardar actividades y asignaciones."
+            )
+    for key, value in datos.items():
+        setattr(obj, key, value)
+    obj.estado = "publicado" if accion in ("publicar", "corregir") else "borrador"
+    obj.full_clean()
+    obj.save()
+    # Desplazar temporalmente evita colisiones de orden al intercambiar posiciones.
+    offset = max([p.orden for p in anteriores.values()] + [len(partes)]) + 1
+    for i, p in enumerate(anteriores.values()):
+        Parte.objects.filter(pk=p.pk).update(orden=offset + i)
+    for ident in puestos_quitados:
+        auditar(request.user, puestos[ident], DELETION)
+        puestos[ident].delete()
+    for ident in quitados:
+        auditar(request.user, anteriores[ident], DELETION)
+        anteriores[ident].delete()
+    for i, p in enumerate(partes):
+        asignaciones = p.pop("asignaciones")
+        ident = p.pop("id", None)
+        parte = anteriores.get(ident) or Parte(reunion=obj)
+        for key, value in p.items():
+            setattr(parte, key, value)
+        parte.orden = i + 1
+        parte.full_clean()
+        parte.save()
+        auditar(request.user, parte, CHANGE if ident else ADDITION)
+        # Vaciar primero permite intercambiar personas sin violar unicidad.
+        Asignacion.objects.filter(parte=parte).update(persona=None)
+        for a in asignaciones:
+            ident = a.pop("id", None)
+            puesto = puestos.get(ident) or Asignacion(parte=parte)
+            requerido_anterior = puesto.requerido
+            puesto.rol, puesto.persona = a["rol"], a["persona"]
+            puesto.requerido = a["requerido"]
+            puesto.full_clean()
+            puesto.save()
+            auditar_clasificacion(request.user, puesto, requerido_anterior)
+            auditar(request.user, puesto, CHANGE if ident else ADDITION)
+    for funcion in apoyo_quitado:
+        auditar(request.user, viejos_apoyos[funcion], DELETION)
+        viejos_apoyos[funcion].delete()
+    for a in apoyos:
+        apoyo, creado = Apoyo.objects.update_or_create(
+            reunion=obj, funcion=a["funcion"], defaults={"persona": a["persona"]}
+        )
+        auditar(request.user, apoyo, ADDITION if creado else CHANGE)
+    auditar(request.user, obj, CHANGE if pk else ADDITION)
+    return Response(documento(obj, request.user), status=200 if pk else 201)

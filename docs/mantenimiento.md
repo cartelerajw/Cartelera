@@ -29,7 +29,7 @@ Si modificas .env o las dependencias, reinicia el proceso correspondiente.
 
 ## Migraciones
 
-Ahora solo hay tablas estándar de Django. Cuando se autoricen modelos:
+Hay tablas estándar y modelos funcionales de Etapa 3. Para modificar un modelo:
 
 1. Modifica el modelo del módulo apropiado.
 2. Ejecuta python manage.py makemigrations.
@@ -67,7 +67,7 @@ createdb -h 127.0.0.1 -U cartelera cartelera_restauracion
 pg_restore -h 127.0.0.1 -U cartelera -d cartelera_restauracion cartelera.backup
 ```
 
-El procedimiento de copia/restauración está documentado, pero no se ejecutó en esta etapa. Debe comprobarse antes de alojar información operativa.
+El procedimiento de copia/restauración se comprobó localmente durante Etapa 3, restaurando en bases temporales separadas y comparando las 30 tablas. Consulta [resultados](etapa-3-implementacion.md). Debe volver a verificarse en el alojamiento antes de alojar información operativa.
 
 ## Problemas frecuentes
 
@@ -90,7 +90,7 @@ Nunca resuelvas CSRF desactivando el middleware o añadiendo csrf_exempt a una e
 
 Mantén funciones pequeñas en el módulo que corresponda. No hay capas de servicios/repositorios vacías. Extrae un componente React cuando se reutilice; EstadoServicio es el ejemplo inicial.
 
-La Etapa 3 no está autorizada todavía. No añadas modelos, datos de muestra de la congregación o pantallas CRUD a esta base sin esa autorización.
+La Etapa 3 fue autorizada y tiene administración funcional. Consulta [la guía de uso](uso-aplicacion.md) para roles, publicación, fichas y conservación de registros. La importación de datos reales y el despliegue necesitan alcance concreto y revisión antes de ejecutarse.
 
 Tras una actualización de dependencias, ejecuta las pruebas Django, npm run check y npm run build. Registra versiones verificadas; no actualices una rama mayor sin revisar compatibilidad.
 

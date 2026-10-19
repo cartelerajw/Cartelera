@@ -1,0 +1,333 @@
+"""Consultas de programas. Las escrituras funcionales se realizan en Admin."""
+
+from datetime import date, timedelta
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from congregacion.models import Grupo, Persona, Precursor
+from organizacion.models import Limpieza, Responsabilidad
+from predicacion.models import Salida, Territorio, TurnoExhibidor
+from reuniones.models import Reunion
+from .serializers import (
+    ExhibidorSerializer,
+    GrupoSerializer,
+    LimpiezaSerializer,
+    PrecursorSerializer,
+    ResponsabilidadSerializer,
+    ReunionSerializer,
+    SalidaSerializer,
+    TerritorioSerializer,
+)
+
+
+def periodo(request):
+    today = timezone.localdate()
+    try:
+        start = date.fromisoformat(request.query_params.get("desde", today.isoformat()))
+        end = date.fromisoformat(
+            request.query_params.get("hasta", (today + timedelta(days=42)).isoformat())
+        )
+    except ValueError:
+        raise ValidationError("Utiliza fechas con formato AAAA-MM-DD.")
+    if end < start or (end - start).days > 366:
+        raise ValidationError("El periodo debe ser ordenado y no superar 366 días.")
+    return start, end
+
+
+def paginar(request, queryset, serializer):
+    try:
+        page = int(request.query_params.get("pagina", "1"))
+        if page < 1 or page > 100000:
+            raise ValueError
+    except ValueError:
+        raise ValidationError("La página debe ser un entero positivo.")
+    count = queryset.count()
+    items = queryset[(page - 1) * 50 : page * 50]
+    return Response(
+        {
+            "total": count,
+            "pagina": page,
+            "hay_mas": page * 50 < count,
+            "resultados": serializer(items, many=True).data,
+        }
+    )
+
+
+def salidas_queryset():
+    return Salida.objects.select_related(
+        "lugar", "conductor", "auxiliar"
+    ).prefetch_related("territorios")
+
+
+def reuniones_queryset():
+    return Reunion.objects.prefetch_related(
+        "partes__asignaciones__persona", "apoyos__persona"
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def salidas(request):
+    start, end = periodo(request)
+    return paginar(
+        request,
+        salidas_queryset().exclude(estado="borrador").filter(fecha__range=(start, end)),
+        SalidaSerializer,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def borradores(request):
+    if not request.user.has_perm("predicacion.view_salida"):
+        raise PermissionDenied(
+            "Necesitas permiso para consultar los borradores de salidas."
+        )
+    start, end = periodo(request)
+    return paginar(
+        request,
+        salidas_queryset().filter(estado="borrador", fecha__range=(start, end)),
+        SalidaSerializer,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def exhibidores(request):
+    start, end = periodo(request)
+    qs = (
+        TurnoExhibidor.objects.select_related("lugar")
+        .prefetch_related("participantes")
+        .exclude(estado="borrador")
+        .filter(fecha__range=(start, end))
+    )
+    return paginar(request, qs, ExhibidorSerializer)
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def reuniones(request):
+    start, end = periodo(request)
+    qs = (
+        reuniones_queryset()
+        .exclude(estado="borrador")
+        .filter(fecha__range=(start, end))
+    )
+    kind = request.query_params.get("tipo")
+    if kind:
+        if kind not in {"entre_semana", "publica", "especial"}:
+            raise ValidationError("Tipo de reunión desconocido.")
+        qs = qs.filter(tipo=kind)
+    return paginar(request, qs, ReunionSerializer)
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def siguiente_reunion(request):
+    now = timezone.localtime()
+    qs = (
+        reuniones_queryset()
+        .filter(estado="publicado")
+        .filter(Q(fecha__gt=now.date()) | Q(fecha=now.date(), hora__gte=now.time()))
+    )
+    kind = request.query_params.get("tipo")
+    if kind:
+        if kind not in {"entre_semana", "publica", "especial"}:
+            raise ValidationError("Tipo de reunión desconocido.")
+        qs = qs.filter(tipo=kind)
+    obj = qs.first()
+    return Response({"fecha": obj.fecha if obj else None})
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def limpieza(request):
+    start, end = periodo(request)
+    return paginar(
+        request,
+        Limpieza.objects.select_related("grupo")
+        .exclude(estado="borrador")
+        .filter(inicio__lte=end, fin__gte=start),
+        LimpiezaSerializer,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def grupos(request):
+    return paginar(
+        request,
+        Grupo.objects.filter(activo=True)
+        .select_related("superintendente", "auxiliar")
+        .prefetch_related("integrante_set__persona"),
+        GrupoSerializer,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def precursores(request):
+    return paginar(
+        request,
+        Precursor.objects.filter(activo=True).select_related("persona"),
+        PrecursorSerializer,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def responsabilidades(request):
+    return paginar(
+        request,
+        Responsabilidad.objects.filter(activo=True).select_related("persona"),
+        ResponsabilidadSerializer,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def territorios(request):
+    return paginar(
+        request,
+        Territorio.objects.filter(activo=True).prefetch_related("manzanas"),
+        TerritorioSerializer,
+    )
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def privado(request, conjunto, pk):
+    if conjunto in {"salidas", "territorios", "exhibidores"}:
+        required = "predicacion.consultar_informacion_privada"
+    elif conjunto == "reuniones":
+        required = "reuniones.consultar_acceso_virtual"
+    else:
+        raise ValidationError("Conjunto privado desconocido.")
+    if not request.user.has_perm(required):
+        raise PermissionDenied(
+            "No tienes permiso para consultar esta información privada."
+        )
+    if conjunto == "salidas":
+        qs = Salida.objects.select_related("lugar")
+        if not request.user.has_perm("predicacion.view_salida"):
+            qs = qs.exclude(estado="borrador")
+        obj = get_object_or_404(qs, pk=pk)
+        return Response(
+            {
+                "direccion": obj.lugar.direccion if obj.lugar else "",
+                "enlace": obj.lugar.enlace if obj.lugar else "",
+                "telefono_conductor": obj.telefono_conductor,
+                "telefono_auxiliar": obj.telefono_auxiliar,
+                "acceso_virtual": obj.acceso_virtual,
+                "notas": obj.notas_privadas,
+            }
+        )
+    if conjunto == "exhibidores":
+        obj = get_object_or_404(
+            TurnoExhibidor.objects.select_related("lugar").exclude(estado="borrador"),
+            pk=pk,
+        )
+        return Response({"direccion": obj.lugar.direccion, "enlace": obj.lugar.enlace})
+    if conjunto == "reuniones":
+        qs = Reunion.objects.all()
+        if not request.user.has_perm("reuniones.view_reunion"):
+            qs = qs.exclude(estado="borrador")
+        obj = get_object_or_404(qs, pk=pk)
+        return Response({"acceso_virtual": obj.acceso_virtual})
+    obj = get_object_or_404(Territorio, pk=pk)
+    return Response(
+        {
+            "enlace_casa": obj.enlace_casa,
+            "restricciones": list(
+                obj.restricciones.filter(activo=True).values("direccion", "notas")
+            ),
+            "trabajos": [
+                {
+                    "fecha": t.fecha,
+                    "terminado": t.terminado,
+                    "manzanas": list(t.manzanas.values_list("etiqueta", flat=True)),
+                    "notas": t.notas,
+                    "campania": str(t.campania) if t.campania_id else None,
+                }
+                for t in obj.trabajos.select_related("campania").prefetch_related(
+                    "manzanas"
+                )
+            ],
+        }
+    )
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def mi_ficha(request):
+    # La identidad proviene de la sesión, nunca de un nombre o ID enviado por el cliente.
+    obj = get_object_or_404(Persona, usuario=request.user, activo=True)
+    start, end = periodo(request)
+    return Response(
+        {
+            "nombre": obj.nombre,
+            "telefono": obj.telefono,
+            "email": obj.email,
+            "grupos": GrupoSerializer(
+                obj.grupos.filter(
+                    activo=True, integrante__persona=obj, integrante__activo=True
+                )
+                .select_related("superintendente", "auxiliar")
+                .prefetch_related("integrante_set__persona"),
+                many=True,
+            ).data,
+            "salidas": SalidaSerializer(
+                salidas_queryset()
+                .exclude(estado="borrador")
+                .filter(Q(conductor=obj) | Q(auxiliar=obj), fecha__range=(start, end)),
+                many=True,
+                context={"request": request},
+            ).data,
+            "exhibidores": ExhibidorSerializer(
+                obj.turnos_exhibidor.exclude(estado="borrador")
+                .filter(fecha__range=(start, end))
+                .select_related("lugar")
+                .prefetch_related("participantes"),
+                many=True,
+            ).data,
+            "asignaciones": [
+                {
+                    "fecha": a.parte.reunion.fecha,
+                    "hora": a.parte.reunion.hora,
+                    "reunion": a.parte.reunion.titulo,
+                    "estado": a.parte.reunion.estado,
+                    "parte": a.parte.titulo,
+                    "rol": a.rol,
+                }
+                for a in obj.asignaciones_reunion.exclude(
+                    parte__reunion__estado="borrador"
+                )
+                .filter(parte__reunion__fecha__range=(start, end))
+                .select_related("parte__reunion")
+                .order_by("parte__reunion__fecha", "parte__orden")
+            ],
+            "apoyos": [
+                {
+                    "fecha": a.reunion.fecha,
+                    "hora": a.reunion.hora,
+                    "reunion": a.reunion.titulo,
+                    "estado": a.reunion.estado,
+                    "rol": a.get_funcion_display(),
+                }
+                for a in obj.apoyos_reunion.exclude(reunion__estado="borrador")
+                .filter(reunion__fecha__range=(start, end))
+                .select_related("reunion")
+                .order_by("reunion__fecha")
+            ],
+            "responsabilidades": ResponsabilidadSerializer(
+                obj.responsabilidades.filter(activo=True), many=True
+            ).data,
+        }
+    )
