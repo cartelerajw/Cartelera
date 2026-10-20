@@ -1,6 +1,17 @@
 import { fechaLegible } from "../lib/cartelera";
 import type { Permisos, Registro, Seccion } from "../lib/cartelera";
 import { InformacionPrivada } from "./InformacionPrivada";
+import { PartesReunion } from "./PartesReunion";
+
+function DatosReunion({ registro: r }: { registro: Registro }) {
+  return <>
+    <h2 className="titulo-reunion">{r.titulo}</h2>
+    <p className="hora">{r.hora?.slice(0, 5)}{r.usa_imagenes && " · Usa imágenes"}</p>
+    {"fin_previsto" in r && <p className="fin-programa">Fin previsto: {r.fin_previsto
+      ? `${r.fin_previsto.slice(11, 16)}${r.fin_previsto.slice(0, 10) !== r.fecha ? ` · ${fechaLegible(r.fin_previsto.slice(0, 10))}` : ""}`
+      : "pendiente de completar duraciones"}</p>}
+  </>;
+}
 
 export function Programa({
   registro: r,
@@ -14,6 +25,7 @@ export function Programa({
   const reunion = ["entre-semana", "reunion-publica", "apoyo"].includes(
     seccion,
   );
+  const programaIntegrado = seccion === "entre-semana" || seccion === "reunion-publica";
   return (
     <article
       className={`programa programa-${seccion} ${r.estado === "cancelado" ? "cancelado" : ""}`}
@@ -27,9 +39,11 @@ export function Programa({
             {r.estado === "cancelado" ? "Cancelado" : "Borrador"}
           </span>
         )}
+        {programaIntegrado && <DatosReunion registro={r} />}
       </div>
       {reunion ? (
         <>
+          {!programaIntegrado && <>
           <h3>{r.titulo}</h3>
           <p className="hora">
             {r.hora?.slice(0, 5)}
@@ -43,25 +57,8 @@ export function Programa({
                 : "pendiente de completar duraciones"}
             </p>
           )}
-          {seccion !== "apoyo" &&
-            r.partes?.map((p) => (
-              <section className="parte" key={p.id}>
-                {p.seccion && <p className="etiqueta">{p.seccion}</p>}
-                {p.titulo && <h4>{p.titulo}</h4>}
-                {p.hora_prevista && <p>{p.hora_prevista.slice(11, 16)}</p>}
-                {p.duracion_minutos != null && <p>{p.duracion_minutos} min</p>}
-                {p.texto && <p className="texto-multilinea">{p.texto}</p>}
-                {p.asignaciones.length > 0 && (
-                  <ul>
-                    {p.asignaciones.map((a, i) => (
-                      <li key={i}>
-                        <strong>{a.rol}:</strong> {a.persona}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
+          </>}
+          {programaIntegrado && <PartesReunion partes={r.partes || []} />}
           {(r.apoyos?.length || 0) > 0 && (
             <section className="parte">
               <h4>Apoyo para la reunión</h4>
@@ -93,7 +90,8 @@ export function Programa({
                     ? "Predicación virtual"
                     : r.lugar}
               </h3>
-              <p>
+              <div className="datos-salida">
+              <p className="participantes-salida">
                 <strong>Conductor:</strong> {r.conductor}
                 {r.auxiliar && (
                   <>
@@ -117,6 +115,7 @@ export function Programa({
                   ))}
                 </p>
               )}
+              </div>
               {permisos?.predicacion_privada && (
                 <InformacionPrivada conjunto="salidas" id={r.id} />
               )}

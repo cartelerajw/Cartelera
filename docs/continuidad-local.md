@@ -1,5 +1,13 @@
 # Continuidad del proyecto local
 
+## Entrega 3 implementada tras aprobación — 19/10/2026 Montevideo
+
+Usuario aprobó diseño y ejecución secuencial: consolidación Git, VM, Pública, navegación/responsive, Predicación, editores y ajustes menores. Se crearon seis commits locales de las entregas previas, sin push (`dfff6e8` a `6c4d977`); después se implementaron los bloques visuales. [Informe completo y capturas antes/después](entrega3-implementacion-visual.md).
+
+Componentes existentes mantenidos; nuevo PartesReunion y helper de tramos consecutivos sin mutar DTO. Bandas aprobadas, fecha dorada, excepciones/neutros y asignaciones legibles≥14px; apilado temprano en móvil o nombres muy largos. Pública conserva datos reales sin nuevo campo congregación. Más fechas mantiene todas las consultas. Predicación, permisos y privados sin cambios; portada mantiene nueve fotos/categorías. Editores conservan clasificación/guardado/publicación/conflictos/historial/búsqueda; barra estática en móvil/tablet/ventanas bajas y foco comprobado en escritorio.
+
+164/164 Django,9/9 frontend, TypeScript/Vite, esquema sin diferencias/pendientes en base ficticia. Capturas anónimas320/390/768/1280 sin desborde/privados/edición, texto21px y ampliación CSS200% comprobados; no confundir con zoom nativo200%, cuyo control manual queda pendiente porque los atajos del navegador automatizado no cambiaron escala. Foco, historial/Escape, error400/sin guardar e impresión2páginas/14 actividades verificados. VM390:primera actividad1008→761px; página4043→3199px. Datos operativos intactos; sin permisos/modelos/dependencias nuevos, conciliación, programas reales, Oracle, despliegue ni push. Base/cuentas ficticias retiradas; evidencias ignoradas. Esperar revisión antes de validación con responsables o producción. PROD-01 Nginx/Linux y lector de pantalla siguen pendientes.
+
 ## Entrega 3: diagnóstico y propuesta visual — 19/10/2026
 
 Usuario aceptó cierre técnico API-01/COMP-01/PERF-01; PROD-01 sigue pendiente de Nginx real Linux. Autorizó únicamente análisis y propuesta visual antes de implementar. [Informe de propuesta](entrega3-propuesta-visual.md) y [maqueta independiente](propuestas/entrega3/index.html), sin conexión al producto/API y con DTO ficticios.

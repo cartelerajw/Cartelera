@@ -2,6 +2,23 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorFormulario } from "../src/lib/api.ts";
 import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../src/lib/guia.ts";
+import { tramosDeSeccion, colorSeccion } from "../src/lib/presentacionReunion.ts";
+
+test("los tramos no reordenan ni fusionan secciones separadas y conservan excepciones", () => {
+  const partes = ["Apertura", "Tesoros de la Biblia", "Tesoros de la Biblia", "Excepción", "Tesoros de la Biblia", "", "Cierre"].map((seccion,id)=>Object.freeze({id,seccion}));
+  const tramos = tramosDeSeccion(Object.freeze(partes).slice());
+  assert.deepEqual(tramos.map(t=>t.nombre), ["Apertura","Tesoros de la Biblia","Excepción","Tesoros de la Biblia","Sin sección","Cierre"]);
+  assert.deepEqual(tramos.flatMap(t=>t.partes), partes);
+  assert.equal(tramos[1].partes[0], partes[1]);
+});
+
+test("las secciones desconocidas son neutras y el color no se deduce del título", () => {
+  assert.equal(colorSeccion("Tesoros de la Biblia"), "tesoros");
+  assert.equal(colorSeccion("SEAMOS MEJORES MAESTROS"), "maestros");
+  assert.equal(colorSeccion("Nuestra vida cristiana"), "vida-cristiana");
+  assert.equal(colorSeccion("Actividad excepcional"), "neutral");
+  assert.deepEqual(tramosDeSeccion([]), []);
+});
 
 test("los errores anidados conservan la posición real aunque haya filas válidas", () => {
   assert.equal(errorFormulario({ partes: [{}, { asignaciones: [{ persona: ["Selecciona una persona."] }] }] }),

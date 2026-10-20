@@ -285,7 +285,13 @@ export function Consulta({
             />
           </label>
           <details className="fechas-personalizadas">
-            <summary>Elegir fechas o consultar el historial</summary>
+            <summary>Más fechas</summary>
+            <div className="acciones fechas-secundarias">
+              <button className="enlace-boton" onClick={() => filtrar(hoy, hoy)}>Hoy</button>
+              <button className="enlace-boton" onClick={() => filtrar(hoy, sumarDias(hoy, 6))}>Próximos 7 días</button>
+              <button className="enlace-boton" onClick={() => mes(0)}>Mes seleccionado</button>
+              <button className="enlace-boton" onClick={() => mes(1)}>Mes siguiente</button>
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -316,15 +322,7 @@ export function Consulta({
             </form>
           </details>
           <div className="acciones">
-            <button className="enlace-boton" onClick={() => filtrar(hoy, hoy)}>
-              Hoy
-            </button>
-            <button
-              className="enlace-boton"
-              onClick={() => filtrar(hoy, sumarDias(hoy, 6))}
-            >
-              Próximos 7 días
-            </button>
+            <button className="enlace-boton" onClick={() => mes(-1)}>Mes anterior</button>
             {["entre-semana", "reunion-publica", "apoyo"].includes(seccion) && (
               <button
                 className="enlace-boton"
@@ -333,15 +331,6 @@ export function Consulta({
                 Siguiente reunión
               </button>
             )}
-            <button className="enlace-boton" onClick={() => mes(-1)}>
-              Mes anterior
-            </button>
-            <button className="enlace-boton" onClick={() => mes(0)}>
-              Mes seleccionado
-            </button>
-            <button className="enlace-boton" onClick={() => mes(1)}>
-              Mes siguiente
-            </button>
           </div>
         </div>
       )}

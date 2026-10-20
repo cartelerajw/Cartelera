@@ -1170,3 +1170,83 @@ footer {
   .editor-programa .barra-editor .salto-seccion select { padding: .35rem; min-height: 2.2rem; font-size: .8rem; }
 }
 .editor-programa .aviso.error:focus { outline: 3px solid #922b21; outline-offset: 3px; }
+
+/* Programas: secciones consecutivas, sin modificar el orden ni los datos. */
+.panel-trabajo :is(button, summary, input:not([type="checkbox"]), select, textarea) { min-height: 2.75rem; }
+.panel-trabajo .ayuda, .panel-trabajo .aviso, .panel-trabajo summary { font-size: .875rem; }
+.panel-trabajo :is(input, select, textarea, button) { scroll-margin-block: 2rem; }
+.editor-programa .barra-editor > .enlace-boton { min-height: 2.75rem; }
+.editor-programa .actividad-editor { border-left-color: #9bb0c0; }
+.editor-programa .actividad-editor.seccion-tesoros { border-left-color: #545454; }
+.editor-programa .actividad-editor.seccion-maestros { border-left-color: #b09126; }
+.editor-programa .actividad-editor.seccion-vida-cristiana { border-left-color: #a6252b; }
+.editor-programa .barra-editor > p,
+.editor-programa .barra-editor button,
+.editor-programa .barra-editor .salto-seccion,
+.editor-programa .barra-editor .salto-seccion select,
+.editor-programa .ayuda,
+.selector-persona > .enlace-boton { font-size: .875rem; }
+.editor-programa input:not([type="checkbox"]), .editor-programa select,
+.editor-programa button, .editor-programa summary { min-height: 2.75rem; }
+.editor-programa textarea { font: inherit; }
+.editor-programa :is(input, select, textarea, button, summary) { scroll-margin-block: 16rem 3rem; }
+@media (max-width: 48rem), (max-height: 45rem) {
+  .editor-programa .barra-editor { position: static; }
+  .editor-programa :is(input, select, textarea, button, summary) { scroll-margin-block: 2rem; }
+}
+.programa-predicacion, .programa-conductores { padding: 1rem 1.2rem; }
+.programa-predicacion h3, .programa-conductores h3 { font-size: 1.15rem; }
+.datos-salida { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .4rem 1rem; }
+.datos-salida p { margin: .3rem 0; }
+.datos-salida a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.pagina:not(.pagina-portada) > .cabecera { padding: 1rem 0 .5rem; }
+.preferencias .enlace-boton, .acceso-discreto { min-height: 2.75rem; display: inline-flex; align-items: center; font-size: .875rem; }
+.consulta .encabezado-seccion { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; background: transparent; padding: .75rem 0; margin: .25rem 0; gap: .5rem; }
+.consulta .encabezado-seccion h1 { margin: 0; }
+.consulta .encabezado-seccion p { margin: .4rem 0 0; font-size: .875rem; }
+.consulta > .volver { min-height: 2.75rem; display: inline-flex; align-items: center; margin-bottom: .25rem; }
+.consulta .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem; }
+.consulta .selector-mes { margin: 0; font-size: .875rem; }
+.consulta .filtros > .acciones { order: 1; }
+.consulta .fechas-personalizadas { order: 2; margin: 0; }
+.consulta .fechas-personalizadas[open] { flex-basis: 100%; }
+.consulta .fechas-personalizadas summary { min-height: 2.75rem; padding: .6rem .3rem; font-size: .875rem; }
+.consulta .fechas-secundarias { margin: .5rem 0; }
+.consulta .filtros .enlace-boton { min-height: 2.75rem; font-size: .875rem; }
+.consulta .periodo { font-size: .875rem; margin: .75rem 0; }
+:is(.programa-entre-semana, .programa-reunion-publica) { padding: 0; overflow: hidden; }
+:is(.programa-entre-semana, .programa-reunion-publica) .programa-cabecera {
+  display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline;
+  background: #efe0a1; color: #292616; padding: 1rem 1.2rem; border-radius: 0;
+}
+:is(.programa-entre-semana, .programa-reunion-publica) .fecha-programa { font-size: 1.3rem; font-weight: 750; color: #292616; margin: 0; }
+.titulo-reunion { flex-basis: 100%; font-size: 1rem; margin: 0; }
+.programa .fin-programa, .programa .metadatos-actividad { font-size: .875rem; }
+.programa .fin-programa { margin: 0; }
+.seccion-programa { container-type: inline-size; }
+.programa .titulo-tramo { padding: .6rem 1.2rem; font-size: 1rem; margin: 0; background: #edf0f3; color: #203449; }
+.seccion-tesoros > .titulo-tramo { background: #545454; color: #fff; }
+.seccion-maestros > .titulo-tramo { background: #ead17a; color: #342800; }
+.seccion-vida-cristiana > .titulo-tramo { background: #a6252b; color: #fff; }
+.actividad-programa { padding: .85rem 1.2rem; border-top: 1px solid #e2e9ee; }
+.actividad-programa h4 { margin: 0; font-size: 1rem; }
+.actividad-programa p { margin: .3rem 0 0; }
+.contenido-actividad, .asignaciones-actividad { min-width: 0; overflow-wrap: anywhere; }
+.metadatos-actividad { display: flex; flex-wrap: wrap; gap: .75rem; color: #526879; }
+.asignaciones-actividad { margin: .7rem 0 0; border-left: 2px solid #d9e2e9; padding-left: .8rem; }
+.asignaciones-actividad div + div { margin-top: .5rem; }
+.asignaciones-actividad dt { font-size: .875rem; color: #526879; font-weight: 600; }
+.asignaciones-actividad dd { margin: 0; }
+:is(.programa-entre-semana, .programa-reunion-publica) > .parte { display: block; padding: 1rem 1.2rem; }
+:is(.programa-entre-semana, .programa-reunion-publica) > .notas { padding: 1rem 1.2rem; margin: 0; }
+:is(.programa-entre-semana, .programa-reunion-publica) > .panel-privado { margin: 1rem; }
+@container (min-width: 30rem) {
+  .actividad-programa.con-asignaciones:not(.asignaciones-extendidas) { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1.2rem; }
+  .asignaciones-actividad { margin-top: 0; }
+}
+.alto-contraste .titulo-tramo { background: #fff; color: #000; border-block: 1px solid #000; }
+@media print {
+  :is(.programa-entre-semana, .programa-reunion-publica) { break-inside: auto; }
+  .actividad-programa { break-inside: avoid; }
+  .titulo-tramo { break-after: avoid; }
+}

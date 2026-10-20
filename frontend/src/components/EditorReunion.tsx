@@ -3,6 +3,7 @@ import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import { leerTokenCsrf, errorFormulario } from "../lib/api";
 import { fechaLegible, obtener } from "../lib/cartelera";
 import type { Registro } from "../lib/cartelera";
+import { colorSeccion } from "../lib/presentacionReunion";
 import { Programa } from "./Programa";
 import { SelectorPersona } from "./SelectorPersona";
 import { ImportadorGuia } from "./ImportadorGuia";
@@ -860,7 +861,7 @@ export function EditorReunion({
                 <article
                   id={`actividad-editor-${i}`}
                   tabIndex={-1}
-                  className="programa actividad-editor"
+                  className={`programa actividad-editor seccion-${colorSeccion(p.seccion.trim())}`}
                   key={p.id || `n${i}`}
                 >
                   <h2>
