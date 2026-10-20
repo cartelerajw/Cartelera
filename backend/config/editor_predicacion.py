@@ -4,7 +4,8 @@ import hashlib
 import json
 from datetime import date
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION
-from django.db import connection, transaction
+from django.db import transaction
+from django.db.models import Prefetch
 from django.forms.models import model_to_dict
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -96,13 +97,13 @@ def conjunto(desde, hasta):
 def documento(desde, hasta, user=None):
     filas = [
         {
-            **model_to_dict(s, fields=CAMPOS),
+            **model_to_dict(s, fields=[c for c in CAMPOS if c != "territorios"]),
             "id": s.pk,
-            "territorios": list(
-                s.territorios.order_by("pk").values_list("pk", flat=True)
-            ),
+            "territorios": [t.pk for t in s.territorios.all()],
         }
-        for s in conjunto(desde, hasta)
+        for s in conjunto(desde, hasta).prefetch_related(
+            Prefetch("territorios", queryset=Territorio.objects.order_by("pk"))
+        )
     ]
     version = hashlib.sha256(
         json.dumps(filas, sort_keys=True, default=str).encode()
@@ -142,7 +143,7 @@ def editor(request):
 
 @transaction.atomic
 def guardar(request):
-    if set(request.data) - {
+    if not isinstance(request.data, dict) or set(request.data) - {
         "desde",
         "hasta",
         "filas",
@@ -186,7 +187,7 @@ def guardar(request):
         if (
             not isinstance(objetivos, list)
             or not objetivos
-            or any(i not in actuales for i in objetivos)
+            or any(type(i) is not int or i not in actuales for i in objetivos)
         ):
             raise ValidationError(
                 "Selecciona las salidas de este periodo que deseas retirar o cancelar."
@@ -199,10 +200,14 @@ def guardar(request):
         return Response(documento(desde, hasta, request.user))
     filas, ids = [], set()
     for i, data in enumerate(request.data["filas"]):
+        if not isinstance(data, dict):
+            raise ValidationError(f"La salida {i + 1} debe contener los datos de una salida.")
         data = dict(data)
         comprobar(request.user, data, Salida)
         ident = data.get("id")
-        if ident is not None and (ident not in actuales or ident in ids):
+        if ident is not None and (
+            type(ident) is not int or ident not in actuales or ident in ids
+        ):
             raise ValidationError(
                 f"La salida {i + 1} no pertenece al periodo o está repetida."
             )
@@ -255,7 +260,7 @@ def guardar(request):
         filas.append((anterior, validos))
     eliminar = request.data.get("eliminar", [])
     if not isinstance(eliminar, list) or any(
-        i not in actuales or i in ids for i in eliminar
+        type(i) is not int or i not in actuales or i in ids for i in eliminar
     ):
         raise ValidationError("Solo se pueden quitar salidas explícitas del periodo.")
     if set(actuales) != ids | set(eliminar):

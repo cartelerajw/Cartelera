@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from congregacion.models import Persona
 from predicacion.models import Salida, Territorio
 
@@ -77,3 +79,68 @@ class EditorPredicacionTests(TestCase):
         self.assertNotContains(respuesta, "NO_PUBLICAR")
         self.assertEqual(self.enviar([], eliminar=[fila["id"]]).status_code, 200)
         self.assertEqual(Salida.objects.count(), 0)
+
+    def test_rechaza_filas_nulas_o_de_tipo_incorrecto_sin_escrituras(self):
+        for valor in (None, [], 7, "salida"):
+            with self.subTest(valor=valor):
+                respuesta = self.enviar([self.fila, valor])
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn("salida 2", str(respuesta.json()))
+                self.assertFalse(Salida.objects.exists())
+
+    def test_relaciones_nulas_validas_y_relaciones_invalidas(self):
+        # Lugar, conductor y auxiliar pendientes son válidos en borradores.
+        r = self.enviar([self.fila])
+        self.assertEqual(r.status_code, 200)
+        fila = r.json()["filas"][0]
+        for campo in ("lugar", "conductor", "auxiliar"):
+            self.assertIsNone(fila[campo])
+        for campo, valor in (("territorios", None), ("territorios", [None]),
+                             ("conductor", []), ("id", {}), ("id", True)):
+            with self.subTest(campo=campo, valor=valor):
+                self.assertEqual(self.enviar([{**fila, campo: valor}]).status_code, 400)
+        self.assertEqual(Salida.objects.count(), 1)
+
+    def test_identificadores_de_operaciones_invalidos_y_documento_no_objeto(self):
+        for campo, accion in (("eliminar", "guardar"), ("objetivos", "retirar")):
+            for valor in (None, {}, [], True):
+                with self.subTest(campo=campo, valor=valor):
+                    version = self.client.get("/api/editores/predicacion/", self.periodo).json()["version"]
+                    r = self.client.post("/api/editores/predicacion/",
+                        {**self.periodo, "filas": [], "accion": accion, campo: [valor]},
+                        content_type="application/json", HTTP_IF_MATCH=version)
+                    self.assertEqual(r.status_code, 400)
+        r = self.client.post("/api/editores/predicacion/", [None], content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_consultas_no_crecen_por_salida_y_version_conserva_contrato(self):
+        import hashlib
+        import json
+        from django.forms.models import model_to_dict
+        from django.utils.crypto import salted_hmac
+        from config.editor_predicacion import CAMPOS, conjunto, documento
+
+        otro = Territorio.objects.create(codigo="A-antes-por-codigo")
+        for cantidad in (2, 22, 100):
+            while Salida.objects.count() < cantidad:
+                s = Salida.objects.create(fecha="2026-10-22", hora="10:00", modalidad="telefonica",
+                                           notas_privadas="PRIVADO_FICTICIO")
+                s.territorios.set([otro, self.territorio])
+            with CaptureQueriesContext(connection) as consultas:
+                r = self.client.get("/api/editores/predicacion/", self.periodo)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(len(r.json()["filas"]), cantidad)
+            self.assertEqual(len(consultas), 7)
+        # Comparación contra el DTO/hash previo, incluidos privados y orden por PK.
+        anterior = [{**model_to_dict(s, fields=CAMPOS), "id": s.pk,
+                     "territorios": list(s.territorios.order_by("pk").values_list("pk", flat=True))}
+                    for s in conjunto("2026-10-19", "2026-10-25")]
+        huella = hashlib.sha256(json.dumps(anterior, sort_keys=True, default=str).encode()).hexdigest()
+        version = salted_hmac("cartelera.predicacion.version", huella, algorithm="sha256").hexdigest()
+        with self.assertNumQueries(2):
+            actual = documento("2026-10-19", "2026-10-25", self.user)
+        self.assertEqual(actual["filas"], anterior)
+        self.assertEqual(actual["version"], version)
+        publico = documento("2026-10-19", "2026-10-25")
+        self.assertEqual(publico["version"], version)
+        self.assertTrue(all("notas_privadas" not in fila for fila in publico["filas"]))
