@@ -33,6 +33,11 @@ from reuniones.models import Apoyo, Asignacion, Parte, Reunion
 from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
 from reuniones.forms import AsignacionForm
 from reuniones.publicacion import validar_puestos, auditar_clasificacion
+from predicacion.privacidad import (
+    autorizado as privado_predicacion,
+    campos as campos_privados,
+    comprobar as comprobar_predicacion,
+)
 from django.core.exceptions import ValidationError as ErrorDjango
 
 # Campos explícitos. Cuentas/permisos y geometrías avanzadas permanecen en Admin.
@@ -167,6 +172,9 @@ MODULOS = {
 
 
 def bloquear_edicion(model):
+    # Orden único compartido con Admin: evita validar y guardar sobre snapshots distintos.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(746231, 1)")
     # Orden común antes de bloquear filas: evita interbloqueos entre ambos paneles.
     tablas = (
         [
@@ -195,6 +203,10 @@ def modulo(request, nombre, action="view"):
     if nombre not in MODULOS:
         raise ValidationError("Tarea desconocida.")
     config = MODULOS[nombre]
+    if config[0] is RestriccionVisita and not privado_predicacion(request.user):
+        raise PermissionDenied(
+            "Necesitas permiso privado para consultar restricciones."
+        )
     # view_persona permite resolver nombres para asignaciones, no leer fichas
     # completas desde el catálogo genérico de una cuenta sin administración.
     if not request.user.is_staff and not any(
@@ -213,6 +225,8 @@ def modulo(request, nombre, action="view"):
 def formulario(config, instance=None, data=None, user=None):
     model, _, _, fields, _ = config
     fields = fields.split()
+    if not privado_predicacion(user):
+        fields = [f for f in fields if f not in campos_privados(model)]
     if model is Reunion and not puede_consultar_acceso(user):
         fields.remove("acceso_virtual")
     base = (
@@ -331,6 +345,7 @@ def registro(obj, config, user=None):
         json.dumps(
             {
                 **datos,
+                **{campo: getattr(obj, campo) for campo in campos_privados(type(obj))},
                 **(
                     {"acceso_virtual": obj.acceso_virtual}
                     if isinstance(obj, Reunion)
@@ -341,13 +356,15 @@ def registro(obj, config, user=None):
             sort_keys=True,
         ).encode()
     ).hexdigest()
-    if isinstance(obj, Reunion):
+    if isinstance(obj, Reunion) or campos_privados(type(obj)):
         version = salted_hmac(
             "cartelera.panel.reunion.version", version, algorithm="sha256"
         ).hexdigest()
     return {
         "id": obj.pk,
-        "titulo": str(obj),
+        "titulo": f"Restricción {obj.pk}"
+        if obj._meta.model_name == "restriccionvisita" and not privado_predicacion(user)
+        else str(obj),
         "contexto": " · ".join(contexto),
         "datos": datos,
         "version": version,
@@ -431,6 +448,10 @@ def lista(request, nombre):
     if search:
         conditions = Q()
         for field in config[4].split():
+            if field.split("__")[0] in campos_privados(
+                config[0]
+            ) and not privado_predicacion(request.user):
+                continue
             conditions |= Q(**{f"{field}__icontains": search})
         qs = qs.filter(conditions).distinct()
     qs = qs.order_by("-pk")
@@ -477,6 +498,7 @@ def editar(request, nombre, pk):
 
 
 def guardar(request, config, instance=None, base=None):
+    comprobar_predicacion(request.user, request.data, config[0])
     requerido_anterior = (
         instance.requerido if isinstance(instance, Asignacion) else None
     )

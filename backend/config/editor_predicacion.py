@@ -15,7 +15,9 @@ from rest_framework.response import Response
 from congregacion.models import Persona
 from predicacion.models import Salida, Lugar, Territorio
 from predicacion.forms import validar_territorios_publicacion
-from .panel import permitido
+from predicacion.privacidad import autorizado, comprobar, CAMPOS_SALIDA
+from django.utils.crypto import salted_hmac
+from .panel import permitido, bloquear_edicion
 from .editor_reuniones import auditar
 
 
@@ -91,7 +93,7 @@ def conjunto(desde, hasta):
     )
 
 
-def documento(desde, hasta):
+def documento(desde, hasta, user=None):
     filas = [
         {
             **model_to_dict(s, fields=CAMPOS),
@@ -105,6 +107,13 @@ def documento(desde, hasta):
     version = hashlib.sha256(
         json.dumps(filas, sort_keys=True, default=str).encode()
     ).hexdigest()
+    version = salted_hmac(
+        "cartelera.predicacion.version", version, algorithm="sha256"
+    ).hexdigest()
+    if not autorizado(user):
+        filas = [
+            {k: v for k, v in fila.items() if k not in CAMPOS_SALIDA} for fila in filas
+        ]
     return {"desde": desde, "hasta": hasta, "filas": filas, "version": version}
 
 
@@ -118,7 +127,8 @@ def editor(request):
     desde, hasta = fechas(request.query_params)
     return Response(
         {
-            **documento(desde, hasta),
+            **documento(desde, hasta, request.user),
+            "puede_privado": autorizado(request.user),
             "personas": list(
                 Persona.objects.order_by("nombre").values("id", "nombre", "activo")
             ),
@@ -153,11 +163,7 @@ def guardar(request):
     ):
         raise ValidationError("Acción inválida.")
     # Serializa también escrituras de Admin/panel y cambios M2M sin entidad semanal.
-    with connection.cursor() as cursor:
-        cursor.execute("LOCK TABLE predicacion_salida IN SHARE ROW EXCLUSIVE MODE")
-        cursor.execute(
-            "LOCK TABLE predicacion_salida_territorios IN SHARE ROW EXCLUSIVE MODE"
-        )
+    bloquear_edicion(Salida)
     actuales = {s.pk: s for s in conjunto(desde, hasta)}
     if (
         accion != "previsualizar"
@@ -190,10 +196,11 @@ def guardar(request):
             obj.estado = "borrador" if accion == "retirar" else "cancelado"
             obj.save(update_fields=["estado"])
             auditar(request.user, obj, CHANGE)
-        return Response(documento(desde, hasta))
+        return Response(documento(desde, hasta, request.user))
     filas, ids = [], set()
     for i, data in enumerate(request.data["filas"]):
         data = dict(data)
+        comprobar(request.user, data, Salida)
         ident = data.get("id")
         if ident is not None and (ident not in actuales or ident in ids):
             raise ValidationError(
@@ -202,6 +209,9 @@ def guardar(request):
         if ident:
             ids.add(ident)
         anterior = actuales.get(ident)
+        if anterior:
+            for campo in CAMPOS_SALIDA:
+                data.setdefault(campo, getattr(anterior, campo))
         data.setdefault("estado", anterior.estado if anterior else "borrador")
         if data["estado"] != (anterior.estado if anterior else "borrador"):
             raise ValidationError(
@@ -295,4 +305,4 @@ def guardar(request):
         obj.save()
         obj.territorios.set(territorios)
         auditar(request.user, obj, CHANGE if anterior else ADDITION)
-    return Response(documento(desde, hasta))
+    return Response(documento(desde, hasta, request.user))

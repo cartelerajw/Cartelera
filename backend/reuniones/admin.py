@@ -1,3 +1,4 @@
+from config.admin_integridad import IntegridadAdmin
 from django.contrib import admin
 from django import forms
 from django.forms.models import BaseInlineFormSet
@@ -20,7 +21,7 @@ class ReunionAdminForm(forms.ModelForm):
         return self.cleaned_data["acceso_virtual"]
 
 
-class ProgramaProtegido(admin.ModelAdmin):
+class ProgramaProtegido(IntegridadAdmin, admin.ModelAdmin):
     def lookup_allowed(self, lookup, value, request):
         # Ocultar un campo no basta: los filtros por URL tampoco deben permitir
         # adivinar su contenido contando resultados, ni desde modelos hijos.

@@ -29,6 +29,7 @@ type Documento = {
   filas: Fila[];
 };
 type Catalogos = {
+  puede_privado: boolean;
   personas: { id: number; nombre: string; activo: boolean }[];
   lugares: { id: number; nombre: string }[];
   territorios: { id: number; codigo: string }[];
@@ -183,7 +184,21 @@ export function EditorPredicacion({
         body: JSON.stringify({
           desde: doc.desde,
           hasta: doc.hasta,
-          filas: doc.filas,
+          filas: doc.filas.map((f) =>
+            catalogos?.puede_privado
+              ? f
+              : Object.fromEntries(
+                  Object.entries(f).filter(
+                    ([k]) =>
+                      ![
+                        "notas_privadas",
+                        "telefono_conductor",
+                        "telefono_auxiliar",
+                        "acceso_virtual",
+                      ].includes(k),
+                  ),
+                ),
+          ),
           eliminar,
           accion,
           objetivos,
@@ -462,7 +477,7 @@ export function EditorPredicacion({
                     ficha.
                   </p>
                 )}
-                <details>
+                {catalogos.puede_privado && <details>
                   <summary>Información restringida</summary>
                   {(
                     [
@@ -487,7 +502,7 @@ export function EditorPredicacion({
                       />
                     </label>
                   ))}
-                </details>
+                </details>}
                 <div className="acciones">
                   <button
                     onClick={() =>

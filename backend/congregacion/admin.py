@@ -1,3 +1,4 @@
+from config.admin_integridad import IntegridadAdmin
 from django.contrib import admin
 from .models import Grupo, Integrante, Persona, Precursor
 
@@ -9,7 +10,7 @@ class IntegranteInline(admin.TabularInline):
 
 
 @admin.register(Persona)
-class PersonaAdmin(admin.ModelAdmin):
+class PersonaAdmin(IntegridadAdmin, admin.ModelAdmin):
     list_display = ["nombre", "activo", "usuario"]
     list_filter = ["activo"]
     search_fields = ["nombre"]
@@ -29,7 +30,7 @@ class PersonaAdmin(admin.ModelAdmin):
 
 
 @admin.register(Grupo)
-class GrupoAdmin(admin.ModelAdmin):
+class GrupoAdmin(IntegridadAdmin, admin.ModelAdmin):
     list_display = ["nombre", "superintendente", "auxiliar", "activo"]
     list_filter = ["activo"]
     search_fields = ["nombre"]
@@ -38,9 +39,51 @@ class GrupoAdmin(admin.ModelAdmin):
 
 
 @admin.register(Precursor)
-class PrecursorAdmin(admin.ModelAdmin):
+class PrecursorAdmin(IntegridadAdmin, admin.ModelAdmin):
     list_display = ["persona", "tipo", "fecha_referencia", "activo"]
     list_filter = ["tipo", "activo"]
     search_fields = ["persona__nombre"]
     autocomplete_fields = ["persona"]
     date_hierarchy = "fecha_referencia"
+
+
+# Los formularios de cuentas/grupos también pueden abrirse en dos sesiones.
+# Se conservan UserAdmin/GroupAdmin, sus permisos y sus validaciones originales.
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.contrib.auth.admin import UserAdmin, GroupAdmin
+
+admin.site.unregister(get_user_model())
+admin.site.unregister(Group)
+
+
+@admin.register(get_user_model())
+class CuentasAdmin(IntegridadAdmin, UserAdmin):
+    def user_change_password(self, request, id, form_url=""):
+        from django.db import transaction
+        from config.panel import bloquear_edicion
+        with transaction.atomic():
+            bloquear_edicion(self.model)
+            return super().user_change_password(request, id, form_url)
+
+
+@admin.register(Group)
+class RolesAdmin(IntegridadAdmin, GroupAdmin):
+    pass
+
+
+# La contraseña propia usa una vista del AdminSite, no CuentasAdmin.
+_password_change = admin.site.password_change
+
+
+def password_change_coordinado(request, extra_context=None):
+    from django.db import transaction
+    from config.panel import bloquear_edicion
+    with transaction.atomic():
+        bloquear_edicion(get_user_model())
+        if request.user.is_authenticated:
+            request.user.refresh_from_db()
+        return _password_change(request, extra_context=extra_context)
+
+
+admin.site.password_change = password_change_coordinado

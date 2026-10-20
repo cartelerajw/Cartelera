@@ -189,7 +189,15 @@ class PuestosRequeridosTests(TestCase):
             self.puesto.save()
             r = self.client.post(
                 f"/admin/reuniones/reunion/{self.reunion.pk}/change/",
-                self.admin_datos(),
+                {
+                    **self.admin_datos(),
+                    "version_admin": self.client.get(
+                        f"/admin/reuniones/reunion/{self.reunion.pk}/change/"
+                    )
+                    .context["adminform"]
+                    .form["version_admin"]
+                    .value(),
+                },
             )
             self.assertEqual(r.status_code, 302 if redireccion else 200)
             if not redireccion:
@@ -219,6 +227,12 @@ class PuestosRequeridosTests(TestCase):
             "asignaciones-0-persona": "",
             "asignaciones-0-requerido": "true",
         }
+        datos["version_admin"] = (
+            self.client.get(f"/admin/reuniones/parte/{self.parte.pk}/change/")
+            .context["adminform"]
+            .form["version_admin"]
+            .value()
+        )
         r = self.client.post(f"/admin/reuniones/parte/{self.parte.pk}/change/", datos)
         self.assertEqual(r.status_code, 302)
         self.puesto.refresh_from_db()
@@ -245,6 +259,12 @@ class PuestosRequeridosTests(TestCase):
         )
         self.client.force_login(limitado)
         datos["asignaciones-0-requerido"] = "false"
+        datos["version_admin"] = (
+            self.client.get(f"/admin/reuniones/parte/{self.parte.pk}/change/")
+            .context["adminform"]
+            .form["version_admin"]
+            .value()
+        )
         r = self.client.post(f"/admin/reuniones/parte/{self.parte.pk}/change/", datos)
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Necesitas permiso de edición de la reunión")

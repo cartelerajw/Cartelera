@@ -324,6 +324,8 @@ class PanelTests(TestCase):
             "view_territorio",
         )
         self.permisos("congregacion", "view_persona")
+        # Estos casos ejercitan edición legítima de contactos privados.
+        self.permisos("predicacion", "consultar_informacion_privada")
 
     def datos_salida(self):
         return {
@@ -449,9 +451,12 @@ class PanelTests(TestCase):
         )
 
     def test_formularios_cubren_tareas_y_no_cache(self):
+        from predicacion.privacidad import campos
+
         for config in MODULOS.values():
             form = formulario(config)
             esperados = set(config[3].split())
+            esperados -= campos(config[0])
             if config[0] is Reunion:
                 esperados.remove("acceso_virtual")
             self.assertEqual(set(form.fields), esperados)

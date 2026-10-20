@@ -1,3 +1,5 @@
+from .admin_privacidad import PrivacidadAdmin
+from config.admin_integridad import IntegridadAdmin
 from django.contrib import admin
 from .forms import TrabajoForm, SalidaForm
 from .telefonos import manzanas_autorizadas
@@ -20,14 +22,14 @@ class ManzanaInline(admin.TabularInline):
 
 
 @admin.register(Lugar)
-class LugarAdmin(admin.ModelAdmin):
+class LugarAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["nombre", "activo"]
     list_filter = ["activo"]
     search_fields = ["nombre"]
 
 
 @admin.register(Territorio)
-class TerritorioAdmin(admin.ModelAdmin):
+class TerritorioAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     exclude = ["enlace_telefonos"]
     list_display = ["codigo", "activo"]
     list_filter = ["activo"]
@@ -36,7 +38,7 @@ class TerritorioAdmin(admin.ModelAdmin):
 
 
 @admin.register(Manzana)
-class ManzanaAdmin(admin.ModelAdmin):
+class ManzanaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["territorio", "etiqueta", "longitud", "latitud"]
     list_filter = ["territorio"]
     search_fields = ["territorio__codigo", "etiqueta"]
@@ -44,7 +46,7 @@ class ManzanaAdmin(admin.ModelAdmin):
 
 
 @admin.register(TelefonoManzana)
-class TelefonoAdmin(admin.ModelAdmin):
+class TelefonoAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["manzana", "activo"]
     fields = ["manzana", "numero", "observaciones", "activo"]
 
@@ -62,13 +64,15 @@ class TelefonoAdmin(admin.ModelAdmin):
 
 
 @admin.register(Salida)
-class SalidaAdmin(admin.ModelAdmin):
+class SalidaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     form = SalidaForm
 
     def formfield_for_choice_field(self, db_field, request, **kwargs):
         if db_field.name == "estado":
-            kwargs["choices"] = [(v,t) for v,t in db_field.choices if v != "cancelado"]
-        return super().formfield_for_choice_field(db_field,request,**kwargs)
+            kwargs["choices"] = [
+                (v, t) for v, t in db_field.choices if v != "cancelado"
+            ]
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
 
     def has_change_permission(self, request, obj=None):
         return super().has_change_permission(request, obj) and (
@@ -119,7 +123,7 @@ class SalidaAdmin(admin.ModelAdmin):
 
 
 @admin.register(TurnoExhibidor)
-class TurnoExhibidorAdmin(admin.ModelAdmin):
+class TurnoExhibidorAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["fecha", "inicio", "fin", "lugar", "estado"]
     list_filter = ["estado", "lugar"]
     search_fields = ["lugar__nombre", "participantes__nombre"]
@@ -128,7 +132,7 @@ class TurnoExhibidorAdmin(admin.ModelAdmin):
 
 
 @admin.register(TrabajoTerritorial)
-class TrabajoTerritorialAdmin(admin.ModelAdmin):
+class TrabajoTerritorialAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     form = TrabajoForm
     list_display = ["territorio", "fecha", "terminado"]
     list_filter = ["territorio", "terminado"]
@@ -138,14 +142,29 @@ class TrabajoTerritorialAdmin(admin.ModelAdmin):
 
 
 @admin.register(Campania)
-class CampaniaAdmin(admin.ModelAdmin):
+class CampaniaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["nombre", "inicio", "fin", "activo"]
     search_fields = ["nombre"]
     filter_horizontal = ["territorios"]
 
 
 @admin.register(RestriccionVisita)
-class RestriccionAdmin(admin.ModelAdmin):
+class RestriccionAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
+    def has_view_permission(self, request, obj=None):
+        from .privacidad import autorizado
+
+        return autorizado(request.user) and super().has_view_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        from .privacidad import autorizado
+
+        return autorizado(request.user) and super().has_change_permission(request, obj)
+
+    def has_add_permission(self, request):
+        from .privacidad import autorizado
+
+        return autorizado(request.user) and super().has_add_permission(request)
+
     list_display = ["territorio", "direccion", "activo"]
     list_filter = ["territorio", "activo"]
     search_fields = ["territorio__codigo", "direccion"]

@@ -223,6 +223,12 @@ class CarteleraTests(TestCase):
         response = self.client.post(
             f"/admin/congregacion/persona/{self.otra.pk}/change/",
             {
+                "version_admin": self.client.get(
+                    f"/admin/congregacion/persona/{self.otra.pk}/change/"
+                )
+                .context["adminform"]
+                .form["version_admin"]
+                .value(),
                 "nombre": self.otra.nombre,
                 "activo": "on",
                 "usuario": self.usuario.pk,

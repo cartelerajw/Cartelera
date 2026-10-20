@@ -123,6 +123,10 @@ class PrivacidadReunionesTests(TestCase):
 
     def datos_admin(self):
         return {
+            "version_admin": self.client.get(self.admin_url)
+            .context["adminform"]
+            .form["version_admin"]
+            .value(),
             **self.datos_panel(),
             "_save": "Guardar",
             "partes-TOTAL_FORMS": "1",
