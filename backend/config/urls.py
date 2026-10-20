@@ -80,6 +80,7 @@ for pagina in (
     "datos-publicadores.html",
     "territorios/",
     "territorios/index.html",
+    "territorios/mapa.html",
 ):
     urlpatterns.append(path(pagina, views.inicio))
 

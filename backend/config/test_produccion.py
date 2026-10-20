@@ -15,6 +15,17 @@ from django.test import SimpleTestCase, override_settings
     SECURE_HSTS_SECONDS=3600,
 )
 class ProduccionHTTPTests(SimpleTestCase):
+    def test_alias_mapa_sirve_el_mismo_compilado_sin_redireccion(self):
+        with TemporaryDirectory() as directory:
+            (Path(directory) / "index.html").write_text("shell-cartelera", encoding="utf-8")
+            with override_settings(FRONTEND_DIST=Path(directory)):
+                for ruta in ("/territorios/mapa.html", "/territorios/index.html", "/territorios/"):
+                    r = self.client.get(ruta, {"territorio": "FICTICIO-01", "next": "https://example.invalid"}, secure=True)
+                    self.assertContains(r, "shell-cartelera")
+                    self.assertNotIn("Location", r)
+                    self.assertEqual(r.wsgi_request.GET["territorio"], "FICTICIO-01")
+                self.assertEqual(self.client.post("/territorios/mapa.html", secure=True).status_code, 405)
+
     def test_compilado_actualizado_no_conserva_hashes_anteriores(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "index.html"
