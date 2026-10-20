@@ -1,5 +1,31 @@
 # Continuidad del proyecto local
 
+## Entrega 3: diagnóstico y propuesta visual — 19/10/2026
+
+Usuario aceptó cierre técnico API-01/COMP-01/PERF-01; PROD-01 sigue pendiente de Nginx real Linux. Autorizó únicamente análisis y propuesta visual antes de implementar. [Informe de propuesta](entrega3-propuesta-visual.md) y [maqueta independiente](propuestas/entrega3/index.html), sin conexión al producto/API y con DTO ficticios.
+
+Referencia original y app ficticia comparadas en390×844,768×1024,1280×900 para portada/VM/Pública/Predicación; capturas originales con posibles datos personales permanecen ignoradas. VM14 actividades conserva todo el contenido en maqueta, con cinco encabezados por tramos consecutivos; gris/dorado accesible/rojo, apertura/cierre neutros. Pública presenta los datos existentes, sin nuevo campo congregación ni inferencias. Consulta pública tiene prioridad; propuesta de compactar encabezado/filtros requiere aprobación.
+
+Teclado real: salto al contenido, búsqueda, Escape/restauración del historial y error400 en vista previa con foco/aviso sin guardar, sin guardar/publicar. Sin desbordamiento en vistas actuales ni propuestas; letra20px de maqueta también sin desborde. No valida comodidad humana ni conformidad WCAG completa.149 huellas de backend/frontend/deploy sin diferencias; no cambios de producto, esquema, permisos, datos operativos, estilos, dependencias ni alojamiento. Plan de commits preparado, aún sin materializar; no push. Esperar revisión antes de implementar componentes. Entorno ficticio y credencial temporal retirados al finalizar; prototipo funciona abriendo HTML local.
+
+## Entrega 2 autorizada y verificada — 19/10/2026
+
+El usuario aceptó el cierre técnico de SEC-01/DAT-01 para los escenarios evaluados y autorizó únicamente API-01, COMP-01, PROD-01 y PERF-01. [Informe de Entrega 2](entrega2-robustez-2026-10-19.md).
+
+API-01 devuelve400 contextual para filas nulas/tipos inválidos, conservando relaciones opcionales pendientes. COMP-01 añade el alias GET `/territorios/mapa.html` al shell existente, comprobado en1280×900 y390×844 con consulta/fragmento y sin desbordamiento. PROD-01 conserva archivo máximo10MiB y permite cuerpo multipart12MiB solo en ruta exacta de Guía;413 JSON preparado y respaldo frontend paraHTML. Integración Nginx real pendiente; no servidor externo modificado. PERF-01 elimina doble consulta M2M:2 filas10→7 SQL,22 filas50→7 SQL; mismos datos/DTO/HMAC. Test de presupuesto2/22/100.
+
+164/164 Django y7/7 frontend, TypeScript/Vite aprobados. Migraciones sin diferencias/pendientes en base ficticia. Producción simulada conserva W005/W021 por HSTS subdominios/preload pendientes de dominio. Guía adjunta real: nueve semanas reconocidas, sin guardar programas. Sin cambios operativos, permisos, esquema, CSS, dependencias, conciliación, publicación real, Oracle, despliegue o push. Cambios anteriores preservados. No avanzar estética sin revisión; uso operativo y producción siguen sin aprobar.
+
+## Entrega1 P0: privacidad e integridad — 19/10/2026
+
+Usuario autorizó exclusivamente SEC-01 y DAT-01 antes de continuar validación operativa. Informe [correcciones P0](correcciones-p0-2026-10-19.md). Se confirmó evidencia en informe/matriz/campos de auditoría antes de editar. No avanzar P1/P2 sin nueva aprobación.
+
+Política privada Predicación centralizada por permiso existente consultar_informacion_privada: editor/panel/Admin omiten campos sin permiso, rechazan envío explícito, omisión conserva. Versiones opacas cubren privados; filtros relacionados protegidos. Lugares/territorios/trabajos/restricciones usan misma política; teléfonos mantienen conductor activo asignado+telefónica publicada+hoyMontevideo, sin bypass staff/superusuario. No permisos nuevos ni concesiones operativas. Notas públicas siguen públicas; SEC-02 no modificado.
+
+Admin recibe version_admin HMAC del registro y relaciones; rechaza formularios obsoletos antes de guardar, conserva POST y explica el conflicto. Coordinación transaccional PostgreSQL compartida con panel/editores; prueba real con dos conexiones y pruebas de inlines/M2M/cuentas. Sin columnas nuevas, migraciones, versiones paralelas o fusión. Se mantienen auditoría, C01 y A02.
+
+156/156 tests Django aprobados (17 nuevos), PDF privado ausente con extracción, matriz657/nueve perfiles sin exposición negativa y teléfonos solo conductor del día; TypeScript/Vite y frontend1+4 aprobados. Navegador muestra conflicto y conserva datos enviados/cambio tercero. Esquema sin diferencias en base aislada. No datos/cuentas/permisos operativos, conciliación, publicación real, dependencias, CSS, Oracle, despliegue, commit o push. Reabrir formularios anteriores a la actualización. Validación humana/operativa sigue pendiente.
+
 ## Cierre técnico A02 aceptado y preparación de validación humana — 18/10/2026
 
 El usuario considera A02 técnicamente completado para los escenarios evaluados: implementado, migración aplicada, 130 asignaciones conservadas, clasificaciones previas Por definir, reglas verificadas y pruebas automatizadas aprobadas (última suite139/139). **Validación con usuarios reales pendiente; Vida y Ministerio no está aprobado para uso operativo.** No confundir cierre técnico con aceptación de operación.

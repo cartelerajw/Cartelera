@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Propuesta visual · Cartelera Digital</title><link rel="stylesheet" href="propuesta.css"></head>
+<body>
+<a class="salto" href="#contenido">Saltar al programa</a>
+<aside class="prototipo" aria-label="Controles del prototipo">
+  <strong>Propuesta para revisión</strong><span>Datos ficticios · sin conexión a la aplicación</span>
+  <nav aria-label="Ejemplos"><a href="?programa=vida">Vida y Ministerio</a><a href="?programa=publica">Reunión Pública</a></nav>
+</aside>
+<div class="pagina">
+<header class="cabecera"><a href="?programa=vida" class="marca">Punta Gorda <small>Cartelera Digital</small></a><button type="button" id="sesion">Iniciar sesión</button></header>
+<div class="preferencias"><button id="letra" type="button" aria-pressed="false">Letra grande</button><button id="contraste" type="button" aria-pressed="false">Alto contraste</button></div>
+<button class="volver" type="button" data-ejemplo>← Volver a la cartelera</button>
+<main id="contenido" tabindex="-1">
+  <div class="titulo-pagina"><div><h1 id="titulo"></h1><p>Programa de la congregación</p></div><button type="button" onclick="window.print()">Imprimir</button></div>
+  <nav class="navegacion" aria-label="Consulta del programa"><label>Mes / año<input type="month" value="2026-10" id="mes"></label><button type="button" data-ejemplo>Mes anterior</button><button type="button" data-ejemplo>Siguiente reunión</button><details><summary>Más fechas</summary><p>Se conservarán Hoy, Próximos 7 días, Mes seleccionado, Mes siguiente y el intervalo personalizado. Esta maqueta no consulta fechas.</p></details></nav>
+  <p class="solo-editor" hidden>Sesión de demostración: responsable autorizado. En la aplicación real se mantienen sus permisos.</p>
+  <div class="solo-editor" hidden><button type="button" data-ejemplo>Nuevo programa</button><button type="button" data-ejemplo>Borradores y programas</button></div>
+  <p id="estado" role="status" class="estado">Ejemplo visual: los controles no guardan ni publican datos.</p>
+  <article class="programa" aria-labelledby="fecha-programa">
+    <header class="fecha"><h2 id="fecha-programa"></h2><p id="hora-programa"></p></header>
+    <div id="actividades"></div>
+    <section class="apoyos" id="apoyos"></section>
+    <p class="nota" id="nota"></p>
+  </article>
+  <button class="solo-editor" hidden type="button" data-ejemplo>Editar este programa</button>
+  <details class="ejemplo-formulario"><summary>Muestra de presentación del editor (no funcional)</summary><p>Se conservan los componentes actuales de selección e historial; esta muestra únicamente propone etiquetas y jerarquía.</p><fieldset><legend>Actividad de ejemplo · borrador</legend><label>Tema o título<input type="text" value="Tema de muestra"></label><div class="campos"><label>Duración (minutos)<input type="number" min="1" placeholder="Pendiente"></label><label>Participante<select><option>Pendiente</option><option>Persona Ficticia 01</option></select></label></div><label>Necesario para publicar<select><option>Por definir</option><option>Necesario</option><option>Opcional</option></select></label><p class="mensaje">Ejemplo de mensaje: clasifica este puesto antes de publicar. Los borradores pueden quedar incompletos.</p></fieldset><button type="button" data-ejemplo>Guardar borrador</button><button type="button" data-ejemplo>Vista previa</button></details>
+</main><footer>Cartelera Digital · Prototipo independiente para revisión</footer>
+</div><script src="datos.js"></script><script src="propuesta.js"></script></body></html>
