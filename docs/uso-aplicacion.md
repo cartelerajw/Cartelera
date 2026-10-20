@@ -1,5 +1,7 @@
 # Uso de la aplicación local
 
+Actualización de seguridad19/10: los campos privados de Predicación solo aparecen con el permiso privado específico; su ausencia no significa que estén vacíos. Guardar otros cambios autorizados por omisión los conserva. En Django Admin, un formulario obsoleto no guarda y mantiene lo enviado para revisión: abre la versión actual en otra pestaña antes de reintentar, sin fusionar automáticamente. Ver [Entrega P0](correcciones-p0-2026-10-19.md).
+
 Estado: Etapa 3 en validación y estabilización local. Existe una carga pública parcial, con programas en borrador y datos por conciliar. No hay despliegue nuevo ni aprobación de uso operativo.
 
 ## Acceso y publicación

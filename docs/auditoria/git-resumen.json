@@ -1,0 +1,27 @@
+{
+  "tracked": 188,
+  "nuevos_no_seguidos": 1,
+  "staged": 0,
+  "rutas_sensibles_versionadas": [],
+  "detectadas_claves_privadas": [],
+  "cuadernos": [
+    {
+      "archivo": "docs/validacion/consulta-puestos-pendientes.ipynb",
+      "celdas_con_salida": 0
+    },
+    {
+      "archivo": "docs/validacion/diagnostico-datos-2026-10-18.ipynb",
+      "celdas_con_salida": 1
+    }
+  ],
+  "presentes_locales_ignorados": [
+    "backend/.env",
+    "backend/.env.administrador",
+    "backend/.env.postgres-admin",
+    "backend/.venv",
+    "frontend/node_modules",
+    "frontend/dist",
+    "datos-locales",
+    "output/playwright"
+  ]
+}

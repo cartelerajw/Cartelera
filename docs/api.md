@@ -85,6 +85,8 @@ POST de reuniones/salidas admite `?base=ID`: crea un nuevo borrador para otra fe
 
 # Vistas operativas del mapa — 13/10/2026
 
+Actualización P0 del19/10: los campos privados de Predicación se filtran también en editor semanal, panel y Admin. Ver [correcciones de privacidad y concurrencia](correcciones-p0-2026-10-19.md). El GET semanal devuelve `puede_privado`; sin permiso omite los campos privados. Su envío explícito sin autorización da403; omitirlos conserva valores. La versión opaca cubre los cambios ocultos y conserva If-Match. Los teléfonos por manzana mantienen su autorización independiente por conductor/día.
+
 `GET /api/territorios/actividad/?desde=AAAA-MM-DD&hasta=AAAA-MM-DD`: personal con view_territorio, view_salida y view_trabajoterritorial. Fechas inclusivas y periodo máximo 366 días; respuesta no-store. Devuelve fecha de referencia y por ID de territorio activo: salidas_publicadas, ultimo_trabajo y dias_sin_registro. Excluye salidas borrador/canceladas, fechas de trabajo futuras y campos personales/privados. No modifica el catálogo público. `/api/permisos/` añade mapa_actividad para presentar las opciones; el servidor siempre vuelve a verificar permisos. Detalles en [mapa-territorios.md](mapa-territorios.md).
 
 
