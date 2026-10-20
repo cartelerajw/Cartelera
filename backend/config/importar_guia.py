@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from reuniones.guia import leer_pdf
+from reuniones.guia import leer_pdf, MAX_PDF_BYTES
 from reuniones.models import Reunion, Parte, Asignacion, Apoyo
 from .editor_reuniones import acceso
 from .panel import permitido
@@ -30,8 +30,10 @@ def analizar(request):
     opciones = Opciones(data=request.data)
     opciones.is_valid(raise_exception=True)
     archivo = request.FILES.get("archivo")
-    if archivo is None or archivo.size > 10 * 1024 * 1024:
+    if archivo is None:
         raise ValidationError("Selecciona una Guía en PDF de hasta 10 MB.")
+    if archivo.size > MAX_PDF_BYTES:
+        raise ValidationError("La Guía supera el máximo de 10 MB. Selecciona un PDF más pequeño.")
     try:
         resultado = leer_pdf(archivo.read(), opciones.validated_data["anio"])
     except (ValueError, TypeError, KeyError, OverflowError) as exc:

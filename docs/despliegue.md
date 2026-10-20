@@ -110,6 +110,8 @@ sudo certbot certonly --webroot -w /var/www/letsencrypt -d DOMINIO_REAL
 
 Generar nuevamente con render_nginx.py sin --bootstrap y reemplazar el archivo anterior; las rutas de certificado usan el dominio configurado. Ejecutar `sudo nginx -t`, `sudo systemctl reload nginx`. El proxy sobrescribe X-Forwarded-Proto; Gunicorn debe ser inaccesible externamente. DJANGO_TRUST_PROXY=True solo detrás de este proxy. Cookies Secure y CSRF continúan activos.
 
+La Guía conserva máximo de archivo10MiB. La plantilla admite cuerpo12MiB solo en su ruta exacta, con margen multipart; las demás rutas mantienen2MiB. Django rechaza archivos mayores aunque quepan en ese cuerpo; Nginx devuelve413 JSON si se excede el cuerpo. Antes de desplegar, verificar en Linux aislado `nginx -t`, cargas de3MiB/10MiB/exceso, JSON de error y CSRF real. Esta integración todavía no se ejecutó en Windows; ver [Entrega2](entrega2-robustez-2026-10-19.md).
+
 ```bash
 sudo certbot renew --dry-run
 sudo systemctl list-timers

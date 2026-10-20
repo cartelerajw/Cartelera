@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorFormulario } from "../src/lib/api.ts";
+import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../src/lib/guia.ts";
 
 test("los errores anidados conservan la posición real aunque haya filas válidas", () => {
   assert.equal(errorFormulario({ partes: [{}, { asignaciones: [{ persona: ["Selecciona una persona."] }] }] }),
@@ -21,4 +22,21 @@ test("errores generales y conflictos mantienen el mensaje del servidor", () => {
 test("valores vacíos o inesperados ofrecen una explicación utilizable", () => {
   for (const valor of [null, {}, [], { partes: [{}, {}] }, 7])
     assert.equal(errorFormulario(valor), "No se pudo guardar. Revisa el formulario.");
+});
+
+test("la Guía conserva el límite de 10 MiB y explica un 413 JSON o HTML", async () => {
+  assert.equal(MAX_PDF_BYTES, 10485760);
+  for (const tipo of ["application/json", "text/html"]) {
+    const r = new Response("rechazado por proxy", { status: 413, headers: { "content-type": tipo } });
+    await assert.rejects(leerRespuestaGuia(r), { message: ERROR_TAMANO_GUIA });
+  }
+});
+
+test("la Guía conserva errores JSON y no interpreta HTML como JSON", async () => {
+  await assert.rejects(leerRespuestaGuia(new Response(JSON.stringify(["El archivo no es un PDF."]),
+    { status: 400, headers: { "content-type": "application/json" } })), { message: "El archivo no es un PDF." });
+  await assert.rejects(leerRespuestaGuia(new Response("<html>Error</html>",
+    { status: 502, headers: { "content-type": "text/html" } })), /Comprueba la conexión/);
+  assert.deepEqual(await leerRespuestaGuia(new Response('{"semanas":[]}',
+    { headers: { "content-type": "application/json" } })), { semanas: [] });
 });

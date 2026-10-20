@@ -44,7 +44,7 @@ El año se confirma en pantalla. Se comprueba que cada semana sea de lunes a dom
 - Una dependencia nueva: `pypdfium2==5.14.0`, para lectura local del PDF. Wheel Linux ARM64/manylinux y Windows comprobados; ejecución ARM real sigue pendiente. Actualizar entorno con requirements antes de iniciar Django.
 - No se incorporaron pypdf/fonttools como dependencias del producto; se utilizaron únicamente para comparar extracción durante la inspección. Renderizador de pruebas adicional en carpeta ignorada.
 
-Antes de un futuro despliegue, revisar el límite de subida del proxy: la plantilla Nginx actual limita a 2 MB. Para admitir el máximo de 10 MB de esta función hará falta un margen multipart (por ejemplo 12 MB) en su ruta. No se instaló ni modificó alojamiento por esta tarea.
+El máximo de archivo es10MiB (10.485.760 bytes, anunciado como10MB en pantalla). Django y el lector comparten el límite; el navegador anticipa el exceso. La plantilla Nginx permite un cuerpo multipart de12MiB únicamente en `/api/editores/reuniones/guia/`, con margen para campos/separadores; el límite general sigue en2MiB. Un PDF mayor de10MiB sigue rechazándose en Django. El proxy preparado devuelve413 JSON por exceso de cuerpo, y el importador también explica un413 HTML de otro proxy. Falta verificar Nginx real en Linux aislado antes de producción; no se instaló ni modificó alojamiento. Ver [Entrega2](entrega2-robustez-2026-10-19.md).
 
 ## Verificación
 

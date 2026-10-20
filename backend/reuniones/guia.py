@@ -9,6 +9,7 @@ from datetime import date, timedelta
 import pypdfium2 as pdfium
 
 _pdf_lock = threading.Lock()  # PDFium no permite uso concurrente en hilos.
+MAX_PDF_BYTES = 10 * 1024 * 1024
 MESES = dict(
     zip(
         (
@@ -256,8 +257,10 @@ def analizar_paginas(paginas, anio):
 
 
 def leer_pdf(contenido, anio):
-    if len(contenido) > 10 * 1024 * 1024 or not contenido.startswith(b"%PDF-"):
-        raise ValueError("Selecciona un PDF de hasta 10 MB.")
+    if len(contenido) > MAX_PDF_BYTES:
+        raise ValueError("La Guía supera el máximo de 10 MB. Selecciona un PDF más pequeño.")
+    if not contenido.startswith(b"%PDF-"):
+        raise ValueError("El archivo no es un PDF. Selecciona la Guía en PDF.")
     try:
         with _pdf_lock, pdfium.PdfDocument(contenido) as documento:
             if not 1 <= len(documento) <= 32:

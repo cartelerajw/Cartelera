@@ -57,6 +57,18 @@ class ProduccionHTTPTests(SimpleTestCase):
 
 
 class VariablesProduccionTests(SimpleTestCase):
+    def test_nginx_limite_acotado_a_guia_y_error_json(self):
+        # Verificación estática: no reemplaza nginx -t y multipart real en Linux.
+        contenido = (settings.BASE_DIR.parent / "deploy/nginx.conf").read_text(encoding="utf-8")
+        ruta = re.search(r"location = /api/editores/reuniones/guia/ \{(.*?)\n    \}", contenido, re.S).group(1)
+        self.assertIn("client_max_body_size 12m;", ruta)
+        self.assertIn("error_page 413 = @guia_demasiado_grande;", ruta)
+        self.assertIn("proxy_set_header X-Forwarded-Proto $scheme;", ruta)
+        self.assertEqual(contenido.count("client_max_body_size 12m;"), 1)
+        self.assertIn("client_max_body_size 2m;", contenido)
+        self.assertIn("default_type application/json;", contenido)
+        self.assertIn("return 413", contenido)
+
     def run_settings(self, additions, code):
         env = dict(os.environ)
         for key in (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { errorFormulario, leerTokenCsrf } from "../lib/api";
+import { leerTokenCsrf } from "../lib/api";
+import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../lib/guia";
 import { fechaLegible, fechaLocal, sumarDias } from "../lib/cartelera";
 import type { Documento } from "./EditorReunion";
 
@@ -28,6 +29,9 @@ export function ImportadorGuia({ onPreparado }: { onPreparado: (doc: Documento) 
   }
   async function analizar() {
     if (!archivo) return;
+    if (archivo.size > MAX_PDF_BYTES) {
+      setError(ERROR_TAMANO_GUIA); setResultado(null); return;
+    }
     const controller = new AbortController();
     solicitud.current?.abort(); solicitud.current = controller;
     setOcupado(true); setError(""); setResultado(null);
@@ -37,10 +41,7 @@ export function ImportadorGuia({ onPreparado }: { onPreparado: (doc: Documento) 
         method: "POST", credentials: "same-origin", signal: controller.signal,
         headers: { "X-CSRFToken": leerTokenCsrf() }, body: formulario,
       });
-      if (!respuesta.headers.get("content-type")?.includes("application/json"))
-        throw new Error("No se pudo analizar la Guía. Comprueba la conexión y el tamaño del PDF.");
-      const datos: Resultado = await respuesta.json();
-      if (!respuesta.ok) throw new Error(errorFormulario(datos));
+      const datos = await leerRespuestaGuia<Resultado>(respuesta);
       if (!datos.semanas.length) throw new Error("No se reconocieron semanas.");
       setResultado(datos); elegir(datos.semanas[0], 0);
     } catch (e) {

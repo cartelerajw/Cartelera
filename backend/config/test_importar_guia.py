@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client
 from reuniones.models import Reunion
+from reuniones.guia import MAX_PDF_BYTES, leer_pdf
 
 
 class ImportarGuiaTests(TestCase):
@@ -63,4 +64,29 @@ class ImportarGuiaTests(TestCase):
             {"archivo": self.archivo(), "anio": 2026},
         ):
             self.assertEqual(self.client.post(self.url, datos).status_code, 400)
+        self.assertFalse(Reunion.objects.exists())
+
+    @patch("config.importar_guia.leer_pdf")
+    def test_limite_de_archivo_incluye_maximo_y_excluye_exceso(self, leer):
+        leer.return_value = {"semanas": [], "advertencias": []}
+        for tamano in (3 * 1024 * 1024, MAX_PDF_BYTES, MAX_PDF_BYTES + 1):
+            with self.subTest(tamano=tamano):
+                leer.reset_mock()
+                archivo = SimpleUploadedFile("guia.pdf", b"%PDF-" + b" " * (tamano - 5), content_type="application/pdf")
+                r = self.client.post(self.url, {"archivo": archivo, "anio": 2026})
+                self.assertEqual(r.status_code, 400 if tamano > MAX_PDF_BYTES else 200)
+                if tamano > MAX_PDF_BYTES:
+                    leer.assert_not_called()
+                    self.assertIn("10 MB", str(r.json()))
+                else:
+                    self.assertEqual(len(leer.call_args.args[0]), tamano)
+        self.assertFalse(Reunion.objects.exists())
+
+    def test_tipo_real_no_confia_en_nombre_o_mime_y_lector_limita_tamano(self):
+        falso = SimpleUploadedFile("guia.pdf", b"<html>no es PDF</html>", content_type="application/pdf")
+        r = self.client.post(self.url, {"archivo": falso, "anio": 2026})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("no es un PDF", str(r.json()))
+        with self.assertRaisesMessage(ValueError, "10 MB"):
+            leer_pdf(b"%PDF-" + b" " * MAX_PDF_BYTES, 2026)
         self.assertFalse(Reunion.objects.exists())
