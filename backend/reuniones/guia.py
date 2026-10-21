@@ -58,6 +58,17 @@ def plano(texto):
     ).upper()
 
 
+def detalle_sin_separadores(texto):
+    # La Guía usa líneas largas de guiones bajos como separadores gráficos.
+    # Solo se retiran líneas completas inequívocas, antes de unir el texto.
+    # Los signos sueltos, guiones bajos internos y líneas breves se conservan.
+    lineas = [
+        linea for linea in texto.splitlines()
+        if not re.fullmatch(r"[ \t]*_{20,}[ \t]*", linea)
+    ]
+    return " ".join("\n".join(lineas).split()).strip(" _")
+
+
 def parte(seccion, tipo, titulo, minutos=None, roles=(), texto=""):
     return {
         "seccion": seccion,
@@ -84,7 +95,7 @@ def analizar_semana(texto, inicio, fin, referencia, paginas):
     ):
         raise ValueError("No se reconocieron las tres secciones de una semana.")
     apertura = re.search(
-        r"Canción\s+(\d+)\s+y\s+oración\s+Palabras de introducción\s*\((\d+)\s+min",
+        r"Canción\s+(\d+)\s+y\s+oración\s+Palabras de introducción\s*\((\d+)\s+mins?\.?\)",
         texto,
         re.I,
     )
@@ -136,7 +147,7 @@ def analizar_semana(texto, inicio, fin, referencia, paginas):
                     f"No se reconoce la duración de la actividad {numero}."
                 )
             titulo = " ".join(contenido[: duracion.start()].split()).strip(" _")
-            detalle = " ".join(contenido[duracion.end() :].split()).strip(" _")
+            detalle = detalle_sin_separadores(contenido[duracion.end() :])
             if not titulo or len(titulo) > 245:
                 raise ValueError("Un título no se reconoce con seguridad.")
             tipo, roles = "expositiva", ["Encargado"]

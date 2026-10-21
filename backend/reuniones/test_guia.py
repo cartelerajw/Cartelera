@@ -1,6 +1,6 @@
 from datetime import date
 from django.test import SimpleTestCase
-from .guia import analizar_paginas, leer_pdf
+from .guia import analizar_paginas, leer_pdf, detalle_sin_separadores
 
 
 def pagina(inicio="2-8 DE NOVIEMBRE | TEXTO 49, 50"):
@@ -68,6 +68,36 @@ class GuiaTests(SimpleTestCase):
         estudio = next(p for p in semana["partes"] if p["tipo_actividad"] == "estudio")
         self.assertNotIn("introducción", estudio["texto"])
         self.assertNotIn("Canción 1", estudio["texto"])
+        self.assertEqual(estudio["texto"], "Referencia de estudio.")
+
+    def test_separador_grafico_no_altera_contenido_ni_estructura(self):
+        original = pagina()
+        con_separador = original.replace(
+            "Referencia ficticia 1:2.",
+            "Referencia ficticia\n" + "_" * 82 + "\n1:2.",
+        )
+        self.assertEqual(
+            analizar_paginas([original], 2026),
+            analizar_paginas([con_separador], 2026),
+        )
+
+    def test_conserva_puntuacion_ambigua_y_guiones_bajos_de_texto(self):
+        texto = 'Referencia 1:2; A___B; símbolos :) y .).\n' + '_' * 19 + '\nFin.'
+        self.assertEqual(detalle_sin_separadores(texto), ' '.join(texto.split()))
+        self.assertEqual(detalle_sin_separadores('Texto ___ texto'), 'Texto ___ texto')
+
+    def test_apertura_en_plural_se_retira_completa_del_pie(self):
+        lineas = pagina().replace('(1 min.)', '(2 mins.)').splitlines()
+        encabezado, apertura = lineas[:2]
+        cuerpo = '\n'.join(lineas[2:]).replace(
+            'Palabras de conclusión',
+            encabezado + '\n' + apertura + '\nPalabras de conclusión',
+        )
+        semana = analizar_paginas([cuerpo], 2026)['semanas'][0]
+        estudio = next(p for p in semana['partes'] if p['tipo_actividad'] == 'estudio')
+        self.assertEqual(estudio['texto'], 'Referencia de estudio.')
+        introduccion = next(p for p in semana['partes'] if p['tipo_actividad'] == 'introduccion')
+        self.assertEqual(introduccion['duracion_minutos'], 2)
 
     def test_cruce_de_mes_y_ano(self):
         semana = analizar_paginas(
