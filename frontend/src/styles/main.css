@@ -1249,4 +1249,11 @@ footer {
   :is(.programa-entre-semana, .programa-reunion-publica) { break-inside: auto; }
   .actividad-programa { break-inside: avoid; }
   .titulo-tramo { break-after: avoid; }
+  /* Mantener una nota breve junto al cierre sin impedir partir notas largas. */
+  :is(.programa-entre-semana, .programa-reunion-publica) > .notas {
+    break-before: avoid;
+    break-inside: auto;
+    orphans: 3;
+    widows: 3;
+  }
 }
