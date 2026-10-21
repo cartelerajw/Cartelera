@@ -1,5 +1,7 @@
 # Propuesta de preparación por sesión — 4C no autorizada
 
+**Actualización posterior:** el usuario aprobó la preparación técnica y el restablecimiento condicional concreto. [Resultado de la preparación](informe-preparacion-4c.md) y [guion específico](piloto-4c.md). Convocatoria y ejecución humana siguen sin autorización. El procedimiento siguiente se conserva como propuesta histórica; no autoriza otro reset por sí solo.
+
 **Propuesta para revisión, no ejecutada.** 4B/4B.1 son pruebas técnicas. No hay aceptación de responsables ni autorización de restablecer UAT. Este documento no introduce otro comando destructivo.
 
 ## Organización recomendada

@@ -16,6 +16,7 @@ No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse 
 ## Documentación
 
 - [Entrega 4: protocolo, entorno ficticio y aceptación humana pendiente](docs/validacion-operativa/README.md).
+- [Preparación técnica 4C: respaldo restaurado, semilla y guion piloto](docs/validacion-operativa/informe-preparacion-4c.md).
 - [Entrega 4B: resultados técnicos, corrección CSRF UAT y pendientes antes de 4C](docs/validacion-operativa/informe-4b.md).
 - [Entrega 4B.1: correcciones y comprobaciones complementarias](docs/validacion-operativa/informe-4b1.md).
 - [Preparación de 4C: propuesta pendiente de aprobación](docs/validacion-operativa/preparacion-4c.md).

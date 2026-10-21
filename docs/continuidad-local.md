@@ -1,5 +1,13 @@
 # Continuidad del proyecto local
 
+## Entrega 4C — preparación técnica completada; sesión humana pendiente
+
+4B.1 aprobada. [Informe de preparación](validacion-operativa/informe-preparacion-4c.md): consolidación local2848b17,4fca422,58d4e23,d4d841f,c052d30; árbol limpio c052d30 antes de preservar. Respaldo nuevo de UAT y copia de evidencia4B/4B.1; restauración completa en cartelera_restauracion_4c_20261020 con33 tablas,32 secuencias,100 restricciones y39FK sin huérfanos, contenido e índices idénticos. Destino conservado. Rol mínimo sin ampliaciones; base operativa no abierta.
+
+Tras aprobar puerta de identidad/propietario/cero sesiones/respaldo verificado se ejecutó exclusivamente el restablecimiento autorizado del auxiliar existente. Semilla20/10/2026 Montevideo:6 reuniones,27 partes,54 asignaciones,6 apoyos,5 salidas,8 personas,14 cuentas; contraseñas ficticias regeneradas, anteriores rechazadas y0 sesiones al cierre de comprobaciones. Perfiles, aviso UAT, HTTP real y CSRF403/403/200 aprobados; sin publicar ni preparar el programa piloto. No hubo cambios de producto/modelos/permisos/dependencias.
+
+[Guion piloto](validacion-operativa/piloto-4c.md) y [observación vacía](validacion-operativa/observacion-piloto-4c.md): VM y consulta pública, semana9–15/11/2026, martes10/11 a19:30, títuloUAT-PILOTO-VM-01 aún inexistente. No hay resultados humanos, convocatorias ni sesión autorizada. Teléfono físico no configurado; loopback127.0.0.2:18001 exclusivamente, sin LAN/Internet. Teclado/zoom nativo/lector/papel pendientes de sesión. Esperar revisión y aprobación antes del piloto; no realizar más resets ni conciliaciones, despliegue, Oracle o push. Estados siguientes son antecedentes.
+
 ## Entrega 4B.1 — ejecutada, pendiente de revisión
 
 4B aceptada para los escenarios evaluados. [Informe 4B.1](validacion-operativa/informe-4b1.md): AX03 errores asociados y foco conservado; DAT04 limpieza conservadora de artefactos PDF; PRINT05 notas de impresión sin aislamiento reproducido. Sin cambios de esquema, reglas o permisos. 167/167 Django PostgreSQL independiente, 11/11 extracción, 9/9 frontend, TypeScript/Vite y esquema sin cambios. Nueve semanas de Guía comparadas con estructura intacta; 24 PDF A4/Letter comprobados. GUI de inicios, retirada/cancelación, catálogos, conflicto semanal 200/409 y recuperación de red aprobada. No son resultados humanos.

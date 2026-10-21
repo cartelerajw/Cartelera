@@ -1,6 +1,6 @@
 # Entrega 4: protocolo de aceptación funcional
 
-**Estado vigente:** 4A aprobada, 4B aceptada para los escenarios evaluados y [4B.1 ejecutada, pendiente de revisión](informe-4b1.md). [Propuesta de preparación por sesión 4C](preparacion-4c.md), sin ejecutar. Acceso UAT en127.0.0.2:18001. 4C no autorizada; fichas humanas No ejecutado. Los estados anteriores que siguen son antecedentes.
+**Estado vigente:** 4B.1 aprobada. [Preparación técnica de 4C completada](informe-preparacion-4c.md): cinco commits locales, respaldo nuevo restaurado y verificado en base ficticia independiente, UAT restablecida condicionalmente a semilla conocida y permisos/CSRF comprobados. [Guion piloto VM y consulta pública](piloto-4c.md) y [ficha vacía](observacion-piloto-4c.md) preparados. **Convocatoria y sesión humana no autorizadas ni ejecutadas.** Acceso exclusivo127.0.0.2:18001. Los estados anteriores que siguen son antecedentes.
 
 **Actualización 20/10/2026:** protocolo aprobado; exclusivamente 4A autorizada y preparada. Véase [informe de preparación 4A](preparacion-4a.md). 4B/4C siguen pendientes; resultados de aceptación No ejecutado. El texto original siguiente documenta el antecedente, no el estado posterior a 4A.
 

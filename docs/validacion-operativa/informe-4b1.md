@@ -1,5 +1,7 @@
 # Entrega 4B.1: correcciones acotadas y comprobaciones complementarias
 
+**Actualización posterior:** cierre técnico aprobado por el usuario. [Preparación técnica 4C completada](informe-preparacion-4c.md); sesión humana pendiente de autorización. Los estados y conteos siguientes son los conservados antes de preparar la nueva semilla.
+
 **20/10/2026, America/Montevideo.** Base de código: `29eb985024fa99660e4cf1337ac7785e259d5ab9`, con las modificaciones locales descritas aquí. 4B aceptada por el usuario para los escenarios evaluados; 4B.1 ejecutada y pendiente de revisión. **4C no autorizada ni iniciada. No equivale a aceptación operativa ni a preparación de producción.**
 
 ## Alcance y preservación
