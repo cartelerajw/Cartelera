@@ -171,6 +171,8 @@ export function Panel({
   }
   async function guardar(estado?: string) {
     if (!tarea || !edicion) return;
+    const focoAnterior =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setGuardando(true);
     setErrores({});
     try {
@@ -227,6 +229,11 @@ export function Panel({
       });
     } finally {
       setGuardando(false);
+      // El fieldset deshabilitado durante la petición puede retirar el foco.
+      // Si el formulario sigue abierto, devolverlo sin mover la página.
+      requestAnimationFrame(() => {
+        if (focoAnterior?.isConnected) focoAnterior.focus({ preventScroll: true });
+      });
     }
   }
   if (!tareas)
@@ -575,6 +582,14 @@ function CampoEditor({
   cambiar: (nombre: string, valor: Valor) => void;
 }) {
   const id = `panel-${campo.nombre}`;
+  const idError = errores?.length ? `${id}-error` : undefined;
+  const descripcion = [campo.ayuda ? `${id}-ayuda` : undefined, idError]
+    .filter(Boolean)
+    .join(" ");
+  const accesibilidad = {
+    "aria-invalid": Boolean(errores?.length),
+    "aria-describedby": descripcion || undefined,
+  };
   return (
     <div className="panel-campo">
       <label htmlFor={id}>
@@ -585,15 +600,17 @@ function CampoEditor({
         <input
           id={id}
           type="checkbox"
+          {...accesibilidad}
           checked={Boolean(valor)}
           onChange={(e) => cambiar(campo.nombre, e.target.checked)}
         />
       ) : campo.tipo === "multiple" ? (
-        <div id={id} role="group" aria-label={campo.etiqueta}>
+        <div id={id} role="group" aria-label={campo.etiqueta} {...accesibilidad}>
           {campo.opciones?.map((opcion) => (
             <label className="panel-opcion" key={opcion.valor}>
               <input
                 type="checkbox"
+                {...accesibilidad}
                 checked={
                   Array.isArray(valor) &&
                   valor.map(String).includes(opcion.valor)
@@ -619,6 +636,7 @@ function CampoEditor({
           id={id}
           value={valor == null ? "" : String(valor)}
           required={campo.obligatorio}
+          {...accesibilidad}
           onChange={(e) => cambiar(campo.nombre, e.target.value)}
         >
           <option value="">Seleccionar…</option>
@@ -634,6 +652,7 @@ function CampoEditor({
         <textarea
           id={id}
           rows={4}
+          {...accesibilidad}
           value={String(valor ?? "")}
           onChange={(e) => cambiar(campo.nombre, e.target.value)}
         />
@@ -644,12 +663,12 @@ function CampoEditor({
           step={campo.tipo === "number" ? "any" : undefined}
           value={String(valor ?? "")}
           required={campo.obligatorio}
-          aria-invalid={!!errores}
+          {...accesibilidad}
           onChange={(e) => cambiar(campo.nombre, e.target.value)}
         />
       )}
-      {campo.ayuda && <p className="ayuda">{campo.ayuda}</p>}
-      {errores && <p className="error">{errores.join(" ")}</p>}
+      {campo.ayuda && <p className="ayuda" id={`${id}-ayuda`}>{campo.ayuda}</p>}
+      {idError && <p className="error" id={idError}>{errores?.join(" ")}</p>}
     </div>
   );
 }
