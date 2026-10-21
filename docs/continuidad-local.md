@@ -1,5 +1,31 @@
 # Continuidad del proyecto local
 
+## Entrega 4B.1 — ejecutada, pendiente de revisión
+
+4B aceptada para los escenarios evaluados. [Informe 4B.1](validacion-operativa/informe-4b1.md): AX03 errores asociados y foco conservado; DAT04 limpieza conservadora de artefactos PDF; PRINT05 notas de impresión sin aislamiento reproducido. Sin cambios de esquema, reglas o permisos. 167/167 Django PostgreSQL independiente, 11/11 extracción, 9/9 frontend, TypeScript/Vite y esquema sin cambios. Nueve semanas de Guía comparadas con estructura intacta; 24 PDF A4/Letter comprobados. GUI de inicios, retirada/cancelación, catálogos, conflicto semanal 200/409 y recuperación de red aprobada. No son resultados humanos.
+
+4B preservada antes de editar mediante respaldo custom, preimágenes y copia de evidencias. UAT no restablecida: conserva 11 reuniones,71 partes,96 asignaciones,9 salidas,8 personas,14 cuentas y controles privados. Base operativa no abierta. Producto con cuatro archivos modificados localmente; sin commits/push. [Propuesta de preparación por sesión 4C](validacion-operativa/preparacion-4c.md) entregada sin ejecutar. Esperar revisión: 4C no autorizada, sin convocatorias ni reset. Lector, zoom nativo, móvil humano e impresión física pendientes; mensaje de red contiene Failed to fetch. Hojas humanas intactas. Sin despliegue, Oracle, conciliación o dependencias nuevas. El estado 4B siguiente es antecedente.
+
+## Entrega 4B — técnica ejecutada, pendiente de revisión
+
+[Informe y evidencia](validacion-operativa/informe-4b.md). 4A aprobada; usuario autorizó4B y después corrección CSRF mínima. Se rotó la única clave UAT expuesta, anterior rechazada, sin reset ni cambios de cuentas reales. Corrección exclusiva de herramientas/configuración UAT: `csrftoken` estándar, sesión propia, host loopback127.0.0.2:18001 para evitar colisiones con127.0.0.1/localhost; CSRF/permisos activos. Producto sigue29eb985 sin modificaciones de backend/frontend/deploy. Base operativa no utilizada.
+
+16 comprobaciones técnicas del guion HTTP/ORM/documentos aprobadas,162 eventos HTTP; recorridos React de Guía VM16 actividades/15puestos, borrador/reapertura/A02/publicación/corrección, Pública4 actividades, dos modalidades de Predicación, recuperación de formulario y conflicto visible entre dos navegadores. Privados omitidos conservados, control positivo fuera de API/PDF, token/origen inválidos403, carrera200/409 y rollback incluyendo M2M/auditoría. Consulta y editores320/390/768/1280, teclado/Escape/foco e impresión virtual comprobados. No equivalen a aceptación humana ni a repetición de toda la auditoría.
+
+Pendientes: errores del panel sin aria-describedby (Medio), residuos de extracción PDF (Medio), nota huérfana en impresión (Bajo); no se implementaron cambios del producto. Zoom nativo200% no verificable con atajos y lector no ejecutado. Subcasos no ejecutados y límites explícitos en informe. Estado conservado:11 reuniones,9 salidas,8 personas,14 cuentas; evidencia/estado/auditoría privados ignorados. Sin restablecer, conciliaciones, despliegue, Oracle, dependencias ni push. Hojas humanas intactas. Esperar revisión antes de4C y antes de corregir pendientes del producto.
+
+## Entrega 4A — entorno ficticio preparado, 20/10/2026
+
+Protocolo aprobado y exclusivamente 4A autorizada. [Informe reproducible](validacion-operativa/preparacion-4a.md): PostgreSQL cartelera_validacion_operativa / cartelera_validacion sin privilegios administrativos ni membresías; 14 cuentas temporales, 8 personas y controles ficticios. Configuración/credenciales ignoradas con ACL David/SYSTEM; Django loopback18001, aviso por settings de ensayo, cookies propias y correo dummy. Comprobaciones GET/perfiles/catálogos, restablecimiento y compilación TypeScript/Vite aprobados. No equivalen a aceptación; hojas No ejecutado intactas. Datos operativos sin modificaciones ni conexión a su base. Sin producto, modelos, estilos, permisos operativos o dependencias modificados; sin conciliación, despliegue o push. Esperar revisión antes de 4B/4C.
+
+## Entrega 4: protocolo preparado, pendiente de aprobación
+
+Usuario aceptó el cierre técnico de Entrega3 para escenarios verificados y autorizó únicamente preparar validación operativa con responsables. [Protocolo y materiales](validacion-operativa/README.md): matriz de recorridos/críticos, guion, hoja vacía de resultados/observación, registro vacío de incidencias, preparación/limpieza y puertas de producción. Basado en implementación29eb985 y permisos/modelos actuales, sin nuevas pruebas ejecutadas ni resultados humanos atribuidos.
+
+Propuesta futura de base `cartelera_validacion_operativa`, rol propio sin privilegios administrativos, configuración separada ignorada y guardia SQL de nombre/rol antes de migrar/escribir. Compilado servido por Django local para evitar proxy al entorno operativo; perfiles de navegador separados por cookies. No usar sonda de auditoría automáticamente. Datos, cuentas, programas y publicaciones solo ficticios tras aprobar ejecución. No se ha creado/levantado ese entorno en esta preparación.
+
+Todos los resultados observados: No ejecutado/Pendiente. Se cubren publicación/A02, borradores, correcciones, conflictos, conservación ante errores, privacidad/CSRF/rutas, teléfonos del conductor únicamente el día Montevideo, móvil/zoom nativo/lector e impresión. Catálogos activos y panel de Organización conservan su ciclo propio; no inventar borrador o corrección diferida donde no existe. Sin cambios de funcionalidades, estilos, datos, permisos, dependencias o infraestructura. Sin sesiones, invitaciones, conciliaciones, cuentas nuevas ni push. Esperar aprobación del protocolo antes de preparar entorno o ejecutar validación. PROD-01, zoom nativo, lector, revisión de datos y copia externa/restauración siguen pendientes.
+
 ## Entrega 3 implementada tras aprobación — 19/10/2026 Montevideo
 
 Usuario aprobó diseño y ejecución secuencial: consolidación Git, VM, Pública, navegación/responsive, Predicación, editores y ajustes menores. Se crearon seis commits locales de las entregas previas, sin push (`dfff6e8` a `6c4d977`); después se implementaron los bloques visuales. [Informe completo y capturas antes/después](entrega3-implementacion-visual.md).
