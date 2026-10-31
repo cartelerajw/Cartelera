@@ -152,21 +152,27 @@ export function Consulta({
           <h1 id="titulo-seccion">{descriptor.titulo}</h1>
           <p>{descriptor.descripcion}</p>
         </div>
-        {seccion !== "mi-ficha" && (
-          <div className="acciones no-imprimir">
-            <button className="boton secundario" onClick={() => window.print()}>
-              Imprimir
-            </button>
-            {seccion === "predicacion" && (
-              <a
-                className="boton"
-                href={`/api/salidas/pdf/?desde=${periodo.desde}&hasta=${periodo.hasta}`}
+        {seccion !== "mi-ficha" &&
+          !(
+            edicion?.tarea === "reuniones" && edicion.tipo === "entre_semana"
+          ) && (
+            <div className="acciones no-imprimir">
+              <button
+                className="boton secundario"
+                onClick={() => window.print()}
               >
-                Descargar PDF
-              </a>
-            )}
-          </div>
-        )}
+                Imprimir
+              </button>
+              {seccion === "predicacion" && (
+                <a
+                  className="boton"
+                  href={`/api/salidas/pdf/?desde=${periodo.desde}&hasta=${periodo.hasta}`}
+                >
+                  Descargar PDF
+                </a>
+              )}
+            </div>
+          )}
       </div>
       <a href="#inicio" className="volver no-imprimir">
         ← Volver a la cartelera
@@ -287,10 +293,24 @@ export function Consulta({
           <details className="fechas-personalizadas">
             <summary>Más fechas</summary>
             <div className="acciones fechas-secundarias">
-              <button className="enlace-boton" onClick={() => filtrar(hoy, hoy)}>Hoy</button>
-              <button className="enlace-boton" onClick={() => filtrar(hoy, sumarDias(hoy, 6))}>Próximos 7 días</button>
-              <button className="enlace-boton" onClick={() => mes(0)}>Mes seleccionado</button>
-              <button className="enlace-boton" onClick={() => mes(1)}>Mes siguiente</button>
+              <button
+                className="enlace-boton"
+                onClick={() => filtrar(hoy, hoy)}
+              >
+                Hoy
+              </button>
+              <button
+                className="enlace-boton"
+                onClick={() => filtrar(hoy, sumarDias(hoy, 6))}
+              >
+                Próximos 7 días
+              </button>
+              <button className="enlace-boton" onClick={() => mes(0)}>
+                Mes seleccionado
+              </button>
+              <button className="enlace-boton" onClick={() => mes(1)}>
+                Mes siguiente
+              </button>
             </div>
             <form
               onSubmit={(e) => {
@@ -322,7 +342,9 @@ export function Consulta({
             </form>
           </details>
           <div className="acciones">
-            <button className="enlace-boton" onClick={() => mes(-1)}>Mes anterior</button>
+            <button className="enlace-boton" onClick={() => mes(-1)}>
+              Mes anterior
+            </button>
             {["entre-semana", "reunion-publica", "apoyo"].includes(seccion) && (
               <button
                 className="enlace-boton"

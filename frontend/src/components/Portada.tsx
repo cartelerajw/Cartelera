@@ -46,6 +46,16 @@ const titulos: Partial<Record<Seccion, string>> = {
   grupos: "Grupos de Publicadores",
   apoyo: "Audio · Video · Acomodadores",
 };
+const descripciones: Partial<Record<Seccion, string>> = {
+  predicacion: "Salidas y puntos de encuentro",
+  territorios: "Límites y zonas",
+  "entre-semana": "Asignaciones entre semana",
+  "reunion-publica": "Discursos y Atalaya",
+  apoyo: "Micrófonos · Plataforma",
+  limpieza: "Mantenimiento del Salón",
+  grupos: "Información por grupos",
+  responsabilidades: "Tareas de servicio",
+};
 
 export function Portada({
   autenticado,
@@ -86,7 +96,7 @@ export function Portada({
                     />
                     <div className="texto-tarjeta">
                       <h3>{titulos[id] || item.titulo}</h3>
-                      <p>{item.descripcion}</p>
+                      <p>{descripciones[id] || item.descripcion}</p>
                     </div>
                   </a>
                 );
