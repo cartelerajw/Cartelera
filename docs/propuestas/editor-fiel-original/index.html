@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Propuesta visual · Editor de Vida y Ministerio</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: light; --bg:#f6f4ef; --paper:#fff; --text:#171717; --muted:#6f6f6f; --line:#0000001a; --beige:#efe0a1; --gold:#c89b00; --gray:#4b4b4b; --red:#b30000; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:linear-gradient(180deg,#efe0a138,transparent 150px),linear-gradient(180deg,#fbfaf6,var(--bg)); color:var(--text); font:16px/1.4 "Noto Sans",system-ui,sans-serif; padding:18px 16px 36px; }
+    .page { max-width:1000px; margin:auto; }
+    .demo { text-align:center; font-size:12px; color:#665719; margin:0 0 16px; }
+    header { text-align:center; margin-bottom:20px; }
+    h1 { font-size:clamp(26px,4vw,38px); line-height:1.12; letter-spacing:-.02em; margin:0 0 6px; }
+    header p { color:var(--muted); margin:0; font-size:14px; }
+    .toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+    .toolbar p { margin:0; color:var(--muted); font-size:13px; }
+    .buttons { display:flex; flex-wrap:wrap; gap:8px; }
+    button { font:inherit; font-size:13px; font-weight:700; line-height:1.3; border:1px solid var(--line); border-radius:999px; padding:9px 16px; background:white; color:#333; }
+    button.primary { background:var(--beige); color:#29230e; }
+    button:disabled { cursor:default; }
+    .shell { background:var(--paper); border:1px solid var(--line); border-radius:18px; overflow:hidden; box-shadow:0 6px 16px #0000000a; }
+    .ribbon { height:14px; background:linear-gradient(90deg,var(--beige),#cdbb79 45%,#111); }
+    .week { background:linear-gradient(180deg,#efe4b5,var(--beige)); padding:14px 18px; }
+    .week h2 { margin:0 0 8px; font-size:clamp(20px,3vw,27px); }
+    .header-fields { display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+    .header-fields label { display:flex; align-items:center; gap:6px; font-size:13px; }
+    .header-fields input { background:#fff9; border:1px solid #b8a963; border-radius:6px; padding:6px; font:inherit; min-width:0; }
+    .hint { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 18px; border-bottom:1px solid var(--line); color:#65562a; font-size:13px; }
+    .hint p { margin:0; }
+    .row { display:grid; grid-template-columns:minmax(0,1.35fr) 72px minmax(215px,.8fr); gap:12px; align-items:center; padding:11px 18px; border-bottom:1px solid #00000009; }
+    .col-head { font-size:11px; text-transform:uppercase; color:var(--muted); letter-spacing:.07em; padding-top:10px; padding-bottom:8px; }
+    .topic { min-width:0; }
+    .topic input, .topic textarea { width:100%; color:#171717; font:700 15px/1.4 "Noto Sans",system-ui,sans-serif; }
+    .cell { border:1px solid transparent; border-bottom:1px solid #d8cfa9; background:#fffdf6; border-radius:4px; padding:6px; }
+    .cell:hover { border-color:#c4b16e; }
+    :focus-visible { outline:3px solid #765b00; outline-offset:2px; }
+    .topic textarea { display:block; resize:vertical; min-height:50px; }
+    .topic small { display:block; color:var(--muted); font-size:12px; padding:4px 6px 0; }
+    .duration { width:64px; font:inherit; }
+    .people { border-left:3px solid #d6d6d6; padding-left:10px; min-width:0; }
+    .people label { display:block; color:#666; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; }
+    .people select { display:block; width:100%; min-width:0; color:#222; font:14px "Noto Sans",system-ui,sans-serif; margin:3px 0 6px; }
+    .band { margin:0; padding:10px 18px; font-size:17px; font-weight:800; text-transform:uppercase; background:var(--gray); color:#fff; }
+    .band.gold { background:var(--gold); color:#1c190b; }
+    .band.red { background:var(--red); }
+    .neutral { background:#f5f3eb; color:#45413a; font-size:14px; text-transform:none; }
+    .support { padding:12px 18px; }
+    .support h3 { margin:0 0 10px; font-size:15px; }
+    .support-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .support label { display:block; font-size:12px; color:#666; }
+    .support select { font:inherit; width:100%; margin-top:4px; }
+    details { margin:0; padding:12px 18px; border-top:1px solid var(--line); }
+    summary { cursor:pointer; font-size:13px; font-weight:700; }
+    details p { color:#555; font-size:13px; }
+    .review { background:#fff8dc; }
+    .review label { display:block; font-size:13px; margin-top:8px; }
+    .review select { font:inherit; margin-left:8px; }
+    .note { color:var(--muted); font-size:12px; margin:14px 4px; }
+    .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    @media(max-width:640px) {
+      body { padding:14px 6px 28px; }
+      header { margin-bottom:14px; }
+      .toolbar { padding:0 8px; }
+      .row { grid-template-columns:minmax(0,1fr) 60px; padding:11px 12px; gap:8px; }
+      .row .people { grid-column:1/-1; margin-left:6px; }
+      .col-head span:last-child { display:none; }
+      .duration { width:56px; }
+      .support-grid { grid-template-columns:1fr; gap:10px; }
+      .week,.support,.hint,details { padding-left:12px; padding-right:12px; }
+      .band { padding-left:12px; font-size:15px; }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <p class="demo">MAQUETA INDEPENDIENTE · DATOS FICTICIOS · SIN CONEXIÓN A LA APLICACIÓN</p>
+  <header><h1>Vida y Ministerio</h1><p>Preparar el programa sobre su propia hoja</p></header>
+  <div class="toolbar"><p>Borrador · Ejemplo sin guardar</p><div class="buttons"><button disabled>Guardar borrador</button><button class="primary" disabled>Revisar y publicar</button></div></div>
+  <article class="shell">
+    <div class="ribbon"></div>
+    <div class="week"><h2>Semana del 9 al 15 de noviembre</h2><div class="header-fields"><label>Reunión <input type="date" value="2026-11-10"></label><label>Hora <input type="time" value="19:30"></label><label>Referencia <input value="Referencia ficticia" size="21"></label></div></div>
+    <div class="hint"><p>Modifica directamente el tema, los minutos y las personas.</p><p>2 puestos por revisar ↓</p></div>
+    <div class="row col-head" aria-hidden="true"><span>Actividad</span><span>Minutos</span><span>Participantes</span></div>
+    <h3 class="band neutral">Apertura</h3>
+    <div class="row"><div class="topic"><label class="sr" for="apertura">Tema de apertura</label><textarea id="apertura" class="cell" rows="2">Apertura de ejemplo</textarea><small>Contenido ficticio; no reproduce la Guía oficial.</small></div><label><span class="sr">Minutos de apertura</span><input class="cell duration" type="number" min="1" placeholder="—"></label><div class="people"><label for="presidente">Presidente</label><select class="cell" id="presidente"><option>Persona ficticia A</option><option>Persona ficticia B</option><option>Sin asignar</option></select></div></div>
+    <h3 class="band">Tesoros de la Biblia</h3>
+    <div class="row"><div class="topic"><label class="sr" for="tema1">Tema de actividad uno</label><textarea id="tema1" class="cell" rows="2">Tema ficticio de la primera actividad</textarea><small>Referencia de ejemplo · Detalle secundario</small></div><label><span class="sr">Minutos de actividad uno</span><input class="cell duration" type="number" min="1" value="10"></label><div class="people"><label for="encargado">Encargado</label><select class="cell" id="encargado"><option>Persona ficticia B</option><option>Persona ficticia A</option><option>Sin asignar</option></select></div></div>
+    <h3 class="band gold">Seamos mejores maestros</h3>
+    <div class="row"><div class="topic"><label class="sr" for="tema2">Tema de actividad dos</label><textarea id="tema2" class="cell" rows="2">Demostración ficticia</textarea><small>Dos participantes, en la misma fila</small></div><label><span class="sr">Minutos de actividad dos</span><input class="cell duration" type="number" min="1" value="4"></label><div class="people"><label for="estudiante">Estudiante</label><select class="cell" id="estudiante"><option>Persona ficticia A</option><option>Persona ficticia B</option><option>Sin asignar</option></select><label for="ayudante">Ayudante</label><select class="cell" id="ayudante"><option>Sin asignar</option><option>Persona ficticia B</option><option>Persona ficticia A</option></select></div></div>
+    <h3 class="band red">Nuestra vida cristiana</h3>
+    <div class="row"><div class="topic"><label class="sr" for="tema3">Tema de actividad tres</label><textarea id="tema3" class="cell" rows="2">Tema ficticio de otra actividad</textarea><small>Los datos habituales quedan a la vista</small></div><label><span class="sr">Minutos de actividad tres</span><input class="cell duration" type="number" min="1" value="15"></label><div class="people"><label for="conductor">Conductor</label><select class="cell" id="conductor"><option>Persona ficticia B</option><option>Persona ficticia A</option><option>Sin asignar</option></select></div></div>
+    <h3 class="band neutral">Cierre</h3>
+    <div class="row"><div class="topic"><label class="sr" for="cierre">Tema de cierre</label><textarea id="cierre" class="cell" rows="2">Cierre de ejemplo</textarea></div><label><span class="sr">Minutos de cierre</span><input class="cell duration" type="number" min="1" placeholder="—"></label><div class="people"><label for="oracion">Oración</label><select class="cell" id="oracion"><option>Persona ficticia A</option><option>Persona ficticia B</option><option>Sin asignar</option></select></div></div>
+    <section class="support"><h3>Apoyo</h3><div class="support-grid"><label>Audio<select class="cell"><option>Persona ficticia A</option><option>Persona ficticia B</option><option>Sin asignar</option></select></label><label>Micrófonos<select class="cell"><option>Persona ficticia B</option><option>Persona ficticia A</option><option>Sin asignar</option></select></label></div></section>
+    <details class="review"><summary>Revisar puestos · 2 pendientes</summary><p>La clasificación se conserva y sigue siendo necesaria. Estos son ejemplos visuales, sin nuevas reglas automáticas.</p><label>Ayudante · Demostración ficticia<select><option>Por definir</option><option>Necesario</option><option>Opcional</option></select></label><label>Encargado · Primera actividad<select><option>Por definir</option><option>Necesario</option><option>Opcional</option></select></label></details>
+    <details><summary>Ajustar estructura, roles y actividades</summary><p>Aquí se propone reunir las opciones excepcionales. Esta maqueta no implementa altas, bajas, reordenación ni validaciones.</p></details>
+  </article>
+  <p class="note">Propuesta visual, no editor terminado. Puedes probar los campos: los cambios solo viven en esta página y se pierden al cerrarla. Guardado y publicación están deshabilitados. Las cantidades, puestos y minutos son ficticios; no establecen un formato obligatorio.</p>
+</main>
+</body>
+</html>
