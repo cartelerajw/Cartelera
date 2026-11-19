@@ -4,13 +4,23 @@ import { InformacionPrivada } from "./InformacionPrivada";
 import { PartesReunion } from "./PartesReunion";
 
 function DatosReunion({ registro: r }: { registro: Registro }) {
-  return <>
-    <h2 className="titulo-reunion">{r.titulo}</h2>
-    <p className="hora">{r.hora?.slice(0, 5)}{r.usa_imagenes && " · Usa imágenes"}</p>
-    {"fin_previsto" in r && <p className="fin-programa">Fin previsto: {r.fin_previsto
-      ? `${r.fin_previsto.slice(11, 16)}${r.fin_previsto.slice(0, 10) !== r.fecha ? ` · ${fechaLegible(r.fin_previsto.slice(0, 10))}` : ""}`
-      : "pendiente de completar duraciones"}</p>}
-  </>;
+  return (
+    <>
+      <h2 className="titulo-reunion">{r.titulo}</h2>
+      <p className="hora">
+        {r.hora?.slice(0, 5)}
+        {r.usa_imagenes && " · Usa imágenes"}
+      </p>
+      {"fin_previsto" in r && (
+        <p className="fin-programa">
+          Fin previsto:{" "}
+          {r.fin_previsto
+            ? `${r.fin_previsto.slice(11, 16)}${r.fin_previsto.slice(0, 10) !== r.fecha ? ` · ${fechaLegible(r.fin_previsto.slice(0, 10))}` : ""}`
+            : "pendiente de completar duraciones"}
+        </p>
+      )}
+    </>
+  );
 }
 
 export function Programa({
@@ -25,7 +35,8 @@ export function Programa({
   const reunion = ["entre-semana", "reunion-publica", "apoyo"].includes(
     seccion,
   );
-  const programaIntegrado = seccion === "entre-semana" || seccion === "reunion-publica";
+  const programaIntegrado =
+    seccion === "entre-semana" || seccion === "reunion-publica";
   return (
     <article
       className={`programa programa-${seccion} ${r.estado === "cancelado" ? "cancelado" : ""}`}
@@ -43,21 +54,23 @@ export function Programa({
       </div>
       {reunion ? (
         <>
-          {!programaIntegrado && <>
-          <h3>{r.titulo}</h3>
-          <p className="hora">
-            {r.hora?.slice(0, 5)}
-            {r.usa_imagenes && " · Usa imágenes"}
-          </p>
-          {"fin_previsto" in r && (
-            <p>
-              Fin previsto:{" "}
-              {r.fin_previsto
-                ? `${r.fin_previsto.slice(11, 16)}${r.fin_previsto.slice(0, 10) !== r.fecha ? ` · ${fechaLegible(r.fin_previsto.slice(0, 10))}` : ""}`
-                : "pendiente de completar duraciones"}
-            </p>
+          {!programaIntegrado && (
+            <>
+              <h3>{r.titulo}</h3>
+              <p className="hora">
+                {r.hora?.slice(0, 5)}
+                {r.usa_imagenes && " · Usa imágenes"}
+              </p>
+              {"fin_previsto" in r && (
+                <p>
+                  Fin previsto:{" "}
+                  {r.fin_previsto
+                    ? `${r.fin_previsto.slice(11, 16)}${r.fin_previsto.slice(0, 10) !== r.fecha ? ` · ${fechaLegible(r.fin_previsto.slice(0, 10))}` : ""}`
+                    : "pendiente de completar duraciones"}
+                </p>
+              )}
+            </>
           )}
-          </>}
           {programaIntegrado && <PartesReunion partes={r.partes || []} />}
           {(r.apoyos?.length || 0) > 0 && (
             <section className="parte">
@@ -90,31 +103,34 @@ export function Programa({
                     ? "Predicación virtual"
                     : r.lugar}
               </h3>
-              <div className="datos-salida">
-              <p className="participantes-salida">
-                <strong>Conductor:</strong> {r.conductor}
-                {r.auxiliar && (
-                  <>
-                    <br />
-                    <strong>Auxiliar:</strong> {r.auxiliar}
-                  </>
-                )}
-              </p>
-              {!!r.territorios?.length && (
-                <p>
-                  Territorios:{" "}
-                  {r.territorios.map((t, i) => (
-                    <span key={t}>
-                      {i > 0 && ", "}
-                      <a
-                        href={`#territorios?territorio=${encodeURIComponent(t)}`}
-                      >
-                        {t}
-                      </a>
-                    </span>
-                  ))}
-                </p>
+              {r.modalidad === "presencial" && r.direccion && (
+                <p className="direccion-encuentro">Dirección: {r.direccion}</p>
               )}
+              <div className="datos-salida">
+                <p className="participantes-salida">
+                  <strong>Conductor:</strong> {r.conductor}
+                  {r.auxiliar && (
+                    <>
+                      <br />
+                      <strong>Auxiliar:</strong> {r.auxiliar}
+                    </>
+                  )}
+                </p>
+                {!!r.territorios?.length && (
+                  <p>
+                    Territorios:{" "}
+                    {r.territorios.map((t, i) => (
+                      <span key={t}>
+                        {i > 0 && ", "}
+                        <a
+                          href={`#territorios?territorio=${encodeURIComponent(t)}`}
+                        >
+                          {t}
+                        </a>
+                      </span>
+                    ))}
+                  </p>
+                )}
               </div>
               {permisos?.predicacion_privada && (
                 <InformacionPrivada conjunto="salidas" id={r.id} />
@@ -126,6 +142,7 @@ export function Programa({
               <h3>
                 {r.inicio?.slice(0, 5)}–{r.fin?.slice(0, 5)} · {r.lugar}
               </h3>
+              {r.direccion && <p>Dirección: {r.direccion}</p>}
               <p>
                 {r.participantes?.length
                   ? r.participantes.join(", ")
@@ -151,11 +168,7 @@ export function Programa({
                 <br />
                 <strong>Auxiliar:</strong> {r.auxiliar || "Por asignar"}
               </p>
-              <ul>
-                {r.integrantes?.map((n, i) => (
-                  <li key={i}>{n}</li>
-                ))}
-              </ul>
+              <ul>{r.integrantes?.map((n, i) => <li key={i}>{n}</li>)}</ul>
             </>
           )}
           {seccion === "precursores" && (

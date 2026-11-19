@@ -127,6 +127,7 @@ export interface Registro {
   fin?: string;
   modalidad?: string;
   lugar?: string | null;
+  direccion?: string;
   conductor?: string;
   auxiliar?: string | null;
   territorios?: string[];

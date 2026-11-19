@@ -42,7 +42,7 @@ class CarteleraTests(TestCase):
         )
         cls.lugar = Lugar.objects.create(
             nombre="Punto de prueba",
-            direccion="DIRECCION_PRIVADA",
+            direccion="ESQUINA_PUBLICA_FICTICIA",
             enlace="https://example.com/privado",
         )
         cls.territorio = Territorio.objects.create(
@@ -111,7 +111,7 @@ class CarteleraTests(TestCase):
             Permission.objects.get(content_type__app_label=app, codename=codename)
         )
 
-    def test_publico_no_expone_contactos_direcciones_o_accesos(self):
+    def test_publico_no_expone_contactos_domicilios_restringidos_o_accesos(self):
         for path in (
             "salidas",
             "exhibidores",
@@ -126,7 +126,6 @@ class CarteleraTests(TestCase):
             self.assertEqual(r.status_code, 200)
             for secret in (
                 "CONTACTO_PRIVADO",
-                "DIRECCION_PRIVADA",
                 "TELEFONO_PRIVADO",
                 "ACCESO_PRIVADO",
                 "NOTA_PRIVADA",
@@ -135,6 +134,36 @@ class CarteleraTests(TestCase):
                 "example.com",
             ):
                 self.assertNotContains(r, secret)
+
+    def test_direccion_encuentro_es_publica_pero_borrador_y_enlace_no(self):
+        data = self.client.get("/api/salidas/").json()["resultados"]
+        self.assertEqual(data[0]["direccion"], "ESQUINA_PUBLICA_FICTICIA")
+        self.assertNotIn(self.borrador.pk, [r["id"] for r in data])
+        self.assertNotIn("enlace", data[0])
+        exhibidores = self.client.get("/api/exhibidores/").json()["resultados"]
+        self.assertEqual(exhibidores[0]["direccion"], "ESQUINA_PUBLICA_FICTICIA")
+
+    def test_telefonica_y_sin_lugar_no_muestran_direccion_presencial(self):
+        self.salida.modalidad = "telefonica"
+        self.salida.save()
+        self.assertEqual(self.client.get("/api/salidas/").json()["resultados"][0]["direccion"], "")
+        self.salida.modalidad = "presencial"
+        self.salida.lugar = None
+        self.salida.save()
+        self.assertEqual(self.client.get("/api/salidas/").json()["resultados"][0]["direccion"], "")
+
+    def test_pdf_direccion_publica_es_texto_y_no_marcado(self):
+        import pypdfium2 as pdfium
+
+        direccion = "Calle Ficticia & Otra <b>esquina</b>"
+        self.lugar.direccion = direccion
+        self.lugar.save(update_fields=["direccion"])
+        respuesta = self.client.get("/api/salidas/pdf/")
+        self.assertEqual(respuesta.status_code, 200)
+        with pdfium.PdfDocument(respuesta.content) as documento:
+            texto = "".join(p.get_textpage().get_text_range() for p in documento)
+        self.assertIn(direccion, texto)
+        self.assertNotIn("TELEFONO_PRIVADO", texto)
 
     def test_borradores_ocultos_y_cancelacion_visible(self):
         self.salida.estado = "cancelado"
@@ -162,7 +191,8 @@ class CarteleraTests(TestCase):
         self.dar_permiso(self.usuario, "predicacion", "consultar_informacion_privada")
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["direccion"], "DIRECCION_PRIVADA")
+        self.assertNotIn("direccion", response.json())
+        self.assertEqual(response.json()["acceso_virtual"], "ACCESO_PRIVADO")
         self.assertEqual(
             self.client.get(f"/api/privado/salidas/{self.borrador.pk}/").status_code,
             404,

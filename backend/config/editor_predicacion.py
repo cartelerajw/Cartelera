@@ -288,6 +288,11 @@ def guardar(request):
                         for k in ("fecha", "hora", "modalidad", "estado")
                     },
                     "lugar": str(data.get("lugar") or ""),
+                      "direccion": (
+                          data["lugar"].direccion
+                          if data.get("lugar") and data["modalidad"] == "presencial"
+                          else ""
+                      ),
                     "conductor": str(data.get("conductor") or ""),
                     "auxiliar": str(data.get("auxiliar") or ""),
                     "territorios": [t.codigo for t in territorios],

@@ -10,6 +10,14 @@ from reuniones.horarios import calcular
 
 
 class SalidaSerializer(serializers.ModelSerializer):
+    direccion = serializers.SerializerMethodField()
+
+    def get_direccion(self, obj):
+        return (
+            obj.lugar.direccion
+            if obj.modalidad == "presencial" and obj.lugar
+            else ""
+        )
     telefonos_disponibles = serializers.SerializerMethodField()
 
     def get_telefonos_disponibles(self, obj):
@@ -40,6 +48,7 @@ class SalidaSerializer(serializers.ModelSerializer):
             "modalidad",
             "telefonos_disponibles",
             "lugar",
+            "direccion",
             "conductor",
             "auxiliar",
             "territorios",
@@ -49,6 +58,7 @@ class SalidaSerializer(serializers.ModelSerializer):
 
 
 class ExhibidorSerializer(serializers.ModelSerializer):
+    direccion = serializers.CharField(source="lugar.direccion", read_only=True)
     lugar = serializers.StringRelatedField()
     participantes = serializers.StringRelatedField(many=True)
 
@@ -60,6 +70,7 @@ class ExhibidorSerializer(serializers.ModelSerializer):
             "inicio",
             "fin",
             "lugar",
+            "direccion",
             "participantes",
             "notas",
             "estado",

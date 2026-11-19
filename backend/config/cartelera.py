@@ -220,7 +220,6 @@ def privado(request, conjunto, pk):
         obj = get_object_or_404(qs, pk=pk)
         return Response(
             {
-                "direccion": obj.lugar.direccion if obj.lugar else "",
                 "enlace": obj.lugar.enlace if obj.lugar else "",
                 "telefono_conductor": obj.telefono_conductor,
                 "telefono_auxiliar": obj.telefono_auxiliar,
@@ -233,7 +232,7 @@ def privado(request, conjunto, pk):
             TurnoExhibidor.objects.select_related("lugar").exclude(estado="borrador"),
             pk=pk,
         )
-        return Response({"direccion": obj.lugar.direccion, "enlace": obj.lugar.enlace})
+        return Response({"enlace": obj.lugar.enlace})
     if conjunto == "reuniones":
         qs = Reunion.objects.all()
         if not request.user.has_perm("reuniones.view_reunion"):

@@ -10,7 +10,7 @@ CAMPOS_SALIDA = {
 }
 CAMPOS = {
     "salida": CAMPOS_SALIDA,
-    "lugar": {"direccion", "enlace"},
+    "lugar": {"enlace"},
     "territorio": {"enlace_casa", "enlace_telefonos"},
     "trabajoterritorial": {"notas"},
     "restriccionvisita": {"direccion", "notas"},

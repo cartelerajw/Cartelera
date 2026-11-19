@@ -52,7 +52,7 @@ class PrivacidadPredicacionP0Tests(TestCase):
         self.client.force_login(self.user)
         self.persona = Persona.objects.create(nombre="Persona ficticia")
         self.lugar = Lugar.objects.create(
-            nombre="Punto ficticio", direccion="SECRETO_DIRECCION"
+            nombre="Punto ficticio", direccion="DIRECCION_PUBLICA_FICTICIA", enlace="https://example.invalid/SECRETO_ENLACE"
         )
         self.territorio = Territorio.objects.create(codigo="FICTICIO")
         self.salida = Salida.objects.create(
@@ -184,6 +184,13 @@ class PrivacidadPredicacionP0Tests(TestCase):
         r = self.enviar(d, "previsualizar")
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, "OTRO_SECRETO")
+        self.assertEqual(r.json()["resultados"][0]["direccion"], "")
+        Salida.objects.filter(pk=self.salida.pk).update(modalidad="presencial", lugar=self.lugar)
+        d = self.client.get(self.url).json()
+        presencial = self.enviar(d, "previsualizar")
+        self.assertEqual(presencial.status_code, 200)
+        self.assertEqual(presencial.json()["resultados"][0]["direccion"], "DIRECCION_PUBLICA_FICTICIA")
+        self.assertNotContains(presencial, "OTRO_SECRETO")
 
     def test_admin_omision_conserva_privado_y_catalogos_no_filtran(self):
         datos = formulario_admin(self.client, self.admin)
@@ -193,9 +200,10 @@ class PrivacidadPredicacionP0Tests(TestCase):
         self.assertEqual(self.salida.acceso_virtual, "SECRETO_ACCESO")
         url = f"/admin/predicacion/lugar/{self.lugar.pk}/change/"
         r = self.client.get(url)
-        self.assertNotContains(r, "SECRETO_DIRECCION")
-        self.assertNotContains(
-            self.client.get("/api/panel/lugares/"), "SECRETO_DIRECCION"
+        self.assertContains(r, "DIRECCION_PUBLICA_FICTICIA")
+        self.assertNotContains(r, "SECRETO_ENLACE")
+        self.assertContains(
+            self.client.get("/api/panel/lugares/"), "DIRECCION_PUBLICA_FICTICIA"
         )
 
     def test_publico_y_pdf_no_contienen_privados(self):
@@ -218,7 +226,14 @@ class PrivacidadPredicacionP0Tests(TestCase):
         with pdfium.PdfDocument(pdf.content) as documento:
             texto = "".join(p.get_textpage().get_text_range() for p in documento)
         self.assertIn("NOTA_PUBLICA_FICTICIA", texto)
+        self.assertNotIn("DIRECCION_PUBLICA_FICTICIA", texto)
         self.assertNotIn("SECRETO_", texto)
+        Salida.objects.filter(pk=self.salida.pk).update(modalidad="presencial", lugar=self.lugar)
+        presencial = self.client.get(f"/api/salidas/pdf/?desde={fecha}&hasta={fecha}")
+        with pdfium.PdfDocument(presencial.content) as documento:
+            texto_presencial = "".join(p.get_textpage().get_text_range() for p in documento)
+        self.assertIn("DIRECCION_PUBLICA_FICTICIA", texto_presencial)
+        self.assertNotIn("SECRETO_", texto_presencial)
 
     def test_lectura_sin_staff_y_otro_modulo(self):
         self.user.is_staff = False

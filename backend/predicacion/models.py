@@ -58,9 +58,11 @@ class Lugar(models.Model):
     nombre = models.CharField(
         "nombre público",
         max_length=150,
-        help_text="Usa una referencia que no revele una dirección privada.",
+        help_text="Nombre del punto de encuentro del grupo.",
     )
-    direccion = models.CharField("dirección privada", max_length=250, blank=True)
+    direccion = models.CharField(
+        "dirección del punto de encuentro (pública)", max_length=250, blank=True
+    )
     enlace = models.URLField("enlace privado", max_length=1000, blank=True)
     activo = models.BooleanField("activo", default=True)
 
