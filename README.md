@@ -15,6 +15,9 @@ No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse 
 
 ## Documentación
 
+- [Estado y próximos pasos — revisión del 18/11/2026](docs/estado-actual-2026-11-18.md).
+- [Dirección de encuentro pública y mapa a pantalla completa](docs/implementacion/mapa-direccion-publica.md).
+- [Cierre de verificación funcional local: resultados actuales y pendientes operativos](docs/cierre-funcional-local.md).
 - [Entrega 4: protocolo, entorno ficticio y aceptación humana pendiente](docs/validacion-operativa/README.md).
 - [Preparación técnica 4C: respaldo restaurado, semilla y guion piloto](docs/validacion-operativa/informe-preparacion-4c.md).
 - [Entrega 4B: resultados técnicos, corrección CSRF UAT y pendientes antes de 4C](docs/validacion-operativa/informe-4b.md).

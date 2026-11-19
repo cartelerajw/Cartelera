@@ -1,5 +1,9 @@
 # Mapa de territorios y vistas operativas
 
+Carga técnica posterior: [56 territorios públicos y navegación regional](implementacion/territorios-publicos-region.md). Los límites del repositorio original ya están disponibles en el entorno `.4`; UAT y base operativa no se modificaron.
+
+Actualización del 02/11/2026: [mapa a pantalla completa y dirección de encuentro pública](implementacion/mapa-direccion-publica.md). La ficha y herramientas ahora se superponen al mapa; las descripciones de lista/pantalla de la entrega histórica siguiente quedan actualizadas por ese informe.
+
 13/10/2026. Implementación local, sin Google Maps, despliegue, migración de datos reales ni cambios de esquema. Los editores integrados y su migración siguen pendientes de aprobación.
 
 ## Entidades existentes
