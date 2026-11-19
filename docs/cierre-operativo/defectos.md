@@ -1,0 +1,21 @@
+# Registro de hallazgos y decisiones
+
+P0: seguridad/integridad/recuperación crítica. P1: bloqueo operativo. P2: usabilidad relevante. P3: mejora posterior. La ausencia de un defecto reproducido en la muestra no demuestra ausencia de defectos.
+
+| ID | Tipo / prioridad | Evidencia y reproducción | Corrección / estado | Regresión |
+|---|---|---|---|---|
+| CIERRE-SEC-01 | Riesgo de dependencias / P1 | DRF 3.16.1: avisos OSV, entre ellos consumo de recursos por Accept/charset y límites de JSON; no todos los avisos son aplicables a funciones habilitadas | Fijado 3.18.2; sin avisos OSV devueltos; instalación privada, sin alterar UAT | 174 tests finales; petición real sobredimensionada y charset no textual rechazados |
+| CIERRE-SEC-02 | Riesgo de dependencias / P1 | Pillow 12.3.0: avisos de decodificadores de imágenes; no se afirmó explotación de la aplicación | Fijado 13.0.0, sin añadir dependencias; wheels Windows y ARM64 descargados | Suite completa, PDF renderizado y avisos consultados de nuevo |
+| CIERRE-PDF-01 | Defecto confirmado / P2 | PDF de noviembre ficticio: hora de 19/11 en página 1, conductor/lugar en página 2. La prueba con 12 salidas breves reproduce el corte de 13:00 | `backend/config/pdf_programa.py`: bloque `KeepTogether` por salida; notas extensas pueden dividirse | `config.test_cierre_operativo.PaginacionPDFTests`: salida breve y notas de 160 líneas; PNG final revisado |
+| CIERRE-USO-01 | Riesgo de comodidad / P2 | Preparación completa importada: 17 intentos de persistencia/publicación, uno rechazado a propósito; se guarda el documento completo para pasar de un renglón a otro | Sin cambio de diseño: medir sesión humana. No introducir guardado implícito o versiones paralelas | Sesiones A01/A02; registrar ayudas y pasos repetidos |
+| CIERRE-RED-01 | Limitación conocida / P2 | Si se pierde la respuesta tras COMMIT, el usuario no sabe aún si guardó. Reintento con versión vieja produce 409 | Conserva valores y evita sobrescritura; manual: reabrir y comparar antes de reintentar. Sin idempotencia nueva | `frontend/tests/cierre-operativo.js` |
+| CIERRE-LOCAL-01 | Limitación conocida / P2 | Borrador solo en navegador mientras no se guarda; confirmar salida/refresco puede descartarlo | Avisos existentes; no hay autoguardado ni recuperación garantizada tras cierre | Pruebas de pendientes y vista previa; aceptación A12 |
+| CIERRE-TEST-01 | Defecto del corredor / P2, cerrado | Tras Enter, llenaba otro control antes del retorno de foco del campo contextual | Esperar el foco previsto antes de llenar el selector; sin cambio de producto | `frontend/tests/programas-integrados.js`, 20 controles aprobados el 19/11, incluida selección de otra persona en prueba alternativa |
+| CIERRE-MAPA-01 | Limitación externa / P3 | Pruebas usan teselas simuladas para no sobrecargar proveedor | Condiciones/disponibilidad del proveedor siguen vigentes; errores conservan polígonos y reintento | 18 controles mapa/dirección y 17 región |
+| CIERRE-BUNDLE-01 | Mejora opcional / P3 | Vite avisa por fragmento >500 kB | No se cambió arquitectura ni umbral para ocultarlo | Build y consulta en tamaños ensayados |
+| CIERRE-DATOS-01 | Bloqueo de aceptación operativa | Identidades/A02/fechas operativas solo con evidencia histórica; sin autorización nueva de aplicación | Revisión humana y lectura operativa identificada pendientes; no es un defecto nuevo de esquema | Instrumento de revisión en `datos.md` |
+| CIERRE-PROD-01 | Condición previa de producción | No hay copia externa automática cifrada ni restauración desde destino externo | No recomendar producción; prueba local de 33 tablas no sustituye ese requisito | `recuperacion.md` |
+
+Referencias primarias de las actualizaciones: [DRF 3.18.2](https://github.com/encode/django-rest-framework/releases/tag/3.18.2), [Pillow 13.0.0](https://github.com/python-pillow/Pillow/releases/tag/13.0.0). Consulta de avisos conservada localmente; no se prometen versiones libres de riesgos futuros.
+
+No quedan P0/P1 de producto reproducidos sin corregir **en los escenarios ejecutados**. Continúan pendientes la aceptación humana, la revisión operativa de datos y los requisitos externos. Las limitaciones de prueba se describen expresamente en `pruebas.md`.

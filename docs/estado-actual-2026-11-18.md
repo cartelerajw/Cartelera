@@ -1,5 +1,7 @@
 # Avance y estado actual de Cartelera Digital
 
+Este documento conserva la revisión inicial del 18/11. La recuperación del entorno, consolidación Git y regresión posteriores se documentan en el [cierre integral del 18–19/11](cierre-operativo/README.md); no interpretar el estado inicial como el actual de los servidores.
+
 **Fecha de revisión: 18/11/2026 — America/Montevideo.** Última implementación documentada: 02/11/2026. Revisión del código local, Git, documentación y evidencias conservadas; comprobaciones frontend actuales y consulta HTTP al entorno técnico. No se ejecutó una nueva auditoría completa ni se consultó la base operativa.
 
 ## 1. Conclusión
