@@ -1,0 +1,204 @@
+/* Vista cartográfica: ocupa el espacio bajo la cabecera; controles sobre el mapa. */
+.etiqueta-territorio {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #122638;
+  font-weight: 750;
+  font-size: 0.75rem;
+  text-shadow:
+    0 0 3px white,
+    0 0 3px white;
+}
+.etiqueta-territorio::before {
+  display: none;
+}
+body:has(.pagina-mapa) {
+  height: 100dvh;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body:has(.pagina-mapa) > #root {
+  flex: 1;
+  min-height: 0;
+}
+.pagina.pagina-mapa {
+  height: 100%;
+  max-width: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pagina.pagina-mapa > .cabecera {
+  flex: none;
+  padding: 0.5rem 1rem;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #ccd5dc;
+}
+.pagina-mapa > main {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.consulta.consulta-mapa,
+.territorios-visor,
+.consulta-mapa .mapa-panel {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  max-width: none;
+  min-height: 0;
+}
+.consulta-mapa .mapa-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  position: relative;
+}
+.consulta-mapa .mapa-calles {
+  height: 100%;
+  border-radius: 0;
+}
+.mapa-controles,
+.mapa-ficha,
+.mapa-aviso,
+.mapa-editor-lateral {
+  position: absolute;
+  z-index: 1000;
+  background: #fff;
+  border: 1px solid #becbd5;
+  box-shadow: 0 3px 15px #0002;
+  border-radius: 0.5rem;
+}
+.mapa-controles {
+  z-index: 1050;
+  top: 0.75rem;
+  right: 0.75rem;
+  max-width: min(25rem, calc(100% - 4.5rem));
+}
+.mapa-controles > summary {
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+  font-weight: 650;
+}
+.mapa-controles-contenido {
+  padding: 0 0.75rem 0.75rem;
+  max-height: 65dvh;
+  overflow: auto;
+}
+.mapa-controles .filtros {
+  border: 0;
+  padding: 0.25rem 0;
+  margin: 0.25rem 0;
+  background: transparent;
+}
+.mapa-controles label {
+  min-width: 0;
+  max-width: 100%;
+}
+.mapa-controles select,
+.mapa-controles input {
+  max-width: 100%;
+}
+.consulta-mapa .mapa-panel > .acciones {
+  position: absolute;
+  z-index: 900;
+  bottom: 1.8rem;
+  left: 0.75rem;
+  padding: 0.3rem 0.6rem;
+  background: #fffffff2;
+  border: 1px solid #becbd5;
+  border-radius: 0.4rem;
+  gap: 0.5rem;
+}
+.consulta-mapa .mapa-panel > .acciones label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.consulta-mapa .mapa-panel > .acciones input {
+  width: auto;
+}
+.consulta-mapa .mapa-panel > [role="status"] {
+  position: absolute;
+  z-index: 950;
+  bottom: 5rem;
+  left: 0.75rem;
+  max-width: min(28rem, calc(100% - 1.5rem));
+  padding: 0.5rem;
+  background: #fff6dc;
+}
+.mapa-ficha {
+  bottom: 5.5rem;
+  right: 0.75rem;
+  max-width: min(24rem, calc(100% - 1.5rem));
+  max-height: 42dvh;
+  overflow: auto;
+  padding: 0.75rem;
+}
+.mapa-ficha .programa {
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  padding: 0.4rem 0;
+}
+.mapa-aviso {
+  top: 1rem;
+  left: 1rem;
+  padding: 1rem;
+}
+.mapa-editor-lateral {
+  inset: 0.5rem 0.5rem 0.5rem auto;
+  width: min(42rem, calc(100% - 1rem));
+  overflow: auto;
+  padding: 1rem;
+  z-index: 1100;
+}
+.mapa-editor-lateral .edicion-contextual {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.mapa-accesibilidad {
+  position: relative;
+}
+.mapa-accesibilidad > summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+.mapa-accesibilidad .preferencias {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 14rem;
+  background: white;
+  padding: 0.75rem;
+  border: 1px solid #becbd5;
+  z-index: 1200;
+}
+.alto-contraste .mapa-controles,
+.alto-contraste .mapa-ficha,
+.alto-contraste .mapa-editor-lateral,
+.alto-contraste .mapa-accesibilidad .preferencias {
+  background: black;
+  color: white;
+}
+@media (max-width: 32rem) {
+  .pagina-mapa .marca {
+    font-size: 1rem;
+  }
+  .pagina-mapa .marca-icono {
+    display: none;
+  }
+  .pagina-mapa .cabecera > .acciones {
+    gap: 0.5rem;
+    font-size: 0.8rem;
+  }
+  .mapa-ficha {
+    bottom: 5rem;
+    max-height: 35dvh;
+  }
+}

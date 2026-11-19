@@ -16,6 +16,7 @@ import { FichaPersonal } from "./FichaPersonal";
 import { EditorReunion } from "./EditorReunion";
 import { EditorPredicacion } from "./EditorPredicacion";
 import { Panel } from "./Panel";
+import { devolverFocoEdicion } from "../lib/focoEdicion";
 export function Consulta({
   seccion,
   permisos,
@@ -76,7 +77,13 @@ export function Consulta({
   function cerrarEdicion() {
     setEdicion(null);
     setRevision((r) => r + 1);
+    if (seccion === "territorios")
+      devolverFocoEdicion(".mapa-controles > summary");
   }
+  useEffect(() => {
+    if (seccion === "territorios" && edicion)
+      devolverFocoEdicion(".mapa-editor-lateral");
+  }, [seccion, edicion]);
   const calendario = [
     "predicacion",
     "entre-semana",
@@ -98,7 +105,8 @@ export function Consulta({
   useEffect(() => {
     if (!endpoint) return;
     const controller = new AbortController();
-    setDatos(null);
+    // Mantener la cartografía y su vista al refrescar tras cerrar una edición.
+    if (seccion !== "territorios") setDatos(null);
     setError("");
     const query = new URLSearchParams({
       ...periodo,
@@ -142,6 +150,77 @@ export function Consulta({
       );
     }
   }
+  if (seccion === "territorios")
+    return (
+      <section
+        className="consulta consulta-territorios consulta-mapa"
+        aria-labelledby="titulo-seccion"
+      >
+        <h1 id="titulo-seccion" className="solo-lectores">
+          Territorios
+        </h1>
+        {error && (
+          <div className="mapa-aviso aviso error" role="alert">
+            {error}{" "}
+            <button onClick={() => setRevision((r) => r + 1)}>
+              Reintentar
+            </button>
+          </div>
+        )}
+        {!datos && !error && (
+          <p className="mapa-aviso" role="status">
+            Cargando territorios…
+          </p>
+        )}
+        {datos && (
+          <MapaTerritorios
+            registros={datos.resultados}
+            permisos={permisos}
+            onEditar={puedeEditar ? (r) => editar(r) : undefined}
+            acciones={
+              <div className="acciones">
+                {puedeCrear && (
+                  <button type="button" onClick={() => editar()}>
+                    Agregar territorio
+                  </button>
+                )}
+                {[
+                  ["manzanas", "Manzanas"],
+                  ["trabajos", "Historial de trabajo"],
+                  ["campanias", "Campañas"],
+                ]
+                  .filter(
+                    ([t]) => permisos?.edicion?.[t] || permisos?.creacion?.[t],
+                  )
+                  .map(([tarea, texto]) => (
+                    <button
+                      type="button"
+                      key={tarea}
+                      onClick={() => setEdicion({ tarea })}
+                    >
+                      {texto}
+                    </button>
+                  ))}
+              </div>
+            }
+          />
+        )}
+        {edicion && (
+          <div
+            className="mapa-editor-lateral"
+            tabIndex={-1}
+            role="region"
+            aria-label="Editar datos territoriales"
+          >
+            <Panel
+              contexto={edicion}
+              onCerrar={cerrarEdicion}
+              onGuardado={() => setRevision((r) => r + 1)}
+            />
+          </div>
+        )}
+      </section>
+    );
   return (
     <section
       className={`consulta consulta-${seccion}`}
@@ -217,25 +296,6 @@ export function Consulta({
         >
           Gestionar personas
         </button>
-      )}
-      {!edicion && seccion === "territorios" && (
-        <div className="acciones no-imprimir">
-          {[
-            ["manzanas", "Manzanas"],
-            ["trabajos", "Historial de trabajo"],
-            ["campanias", "Campañas"],
-          ]
-            .filter(([t]) => permisos?.edicion?.[t] || permisos?.creacion?.[t])
-            .map(([tarea, texto]) => (
-              <button
-                className="enlace-boton"
-                key={tarea}
-                onClick={() => setEdicion({ tarea })}
-              >
-                {texto}
-              </button>
-            ))}
-        </div>
       )}
       {edicion && (
         <div className="edicion-en-cartelera">
@@ -382,21 +442,12 @@ export function Consulta({
               <>
                 <p className="ayuda">
                   {datos.total} {datos.total === 1 ? "registro" : "registros"}
-                  {datos.total > 50 &&
-                    seccion !== "territorios" &&
-                    ` · Página ${datos.pagina}`}
+                  {datos.total > 50 && ` · Página ${datos.pagina}`}
                 </p>
                 {datos.resultados.length === 0 ? (
                   <p className="vacio">
                     No hay información publicada para esta consulta.
                   </p>
-                ) : seccion === "territorios" ? (
-                  <MapaTerritorios
-                    key={pagina}
-                    registros={datos.resultados}
-                    permisos={permisos}
-                    onEditar={puedeEditar ? (r) => editar(r) : undefined}
-                  />
                 ) : (
                   <div className="lista-programas">
                     {datos.resultados.map((r) => (

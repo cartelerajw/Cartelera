@@ -7,6 +7,8 @@ import type { Permisos, Registro } from "../lib/cartelera";
 import { colorTerritorio, leyendas } from "../lib/mapa";
 import type { ActividadTerritorio, VistaMapa } from "../lib/mapa";
 import { InformacionPrivada } from "./InformacionPrivada";
+import { devolverFocoEdicion } from "../lib/focoEdicion";
+import type { ReactNode } from "react";
 
 interface Resumen {
   campanias?: {
@@ -26,10 +28,12 @@ export function MapaTerritorios({
   registros,
   permisos,
   onEditar,
+  acciones,
 }: {
   registros: Registro[];
   permisos: Permisos | null;
   onEditar?: (registro: Registro) => void;
+  acciones?: ReactNode;
 }) {
   const [seleccion, setSeleccion] = useState(
     () =>
@@ -89,173 +93,212 @@ export function MapaTerritorios({
     );
   }, []);
   return (
-    <>
-      <div className="filtros no-imprimir">
-        <label>
-          Vista del mapa
-          <select
-            value={vistaVisible}
-            onChange={(e) => setVista(e.target.value as VistaMapa)}
-          >
-            <option value="territorios">Territorios</option>
-            {permisos?.mapa_actividad && (
-              <>
-                <option value="asignaciones">
-                  Salidas publicadas por periodo
-                </option>
-                <option value="ultimo_trabajo">
-                  Último trabajo registrado
-                </option>
-                <option value="campania">Campañas especiales</option>
-              </>
-            )}
-          </select>
-        </label>
-        <label>
-          Seleccionar territorio
-          <select
-            value={selected ? seleccion : ""}
-            onChange={(e) => elegir(e.target.value)}
-          >
-            <option value="">Todos los territorios</option>
-            {registros.map((r) => (
-              <option value={r.codigo} key={r.id}>
-                {r.codigo}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {operativa && vista === "asignaciones" && (
-        <form
-          className="filtros no-imprimir"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPeriodo({ desde, hasta });
-          }}
-        >
-          <label>
-            Desde
-            <input
-              type="date"
-              required
-              value={desde}
-              onChange={(e) => setDesde(e.target.value)}
-            />
-          </label>
-          <label>
-            Hasta
-            <input
-              type="date"
-              required
-              value={hasta}
-              onChange={(e) => setHasta(e.target.value)}
-            />
-          </label>
-          <button className="boton">Aplicar periodo</button>
-        </form>
-      )}
-      {operativa && vista === "campania" && resumen && (
-        <label>
-          Campaña
-          <select
-            value={campania}
-            onChange={(e) => setCampania(e.target.value)}
-          >
-            <option value="">Selecciona una campaña</option>
-            {resumen.campanias?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre} · {c.inicio} a {c.fin}
-              </option>
-            ))}
-          </select>
-          {!resumen.campanias?.length && (
-            <span>No hay campañas activas disponibles con tus permisos.</span>
+    <div className="territorios-visor">
+      <details className="mapa-controles no-imprimir">
+        <summary>Opciones del mapa</summary>
+        <div className="mapa-controles-contenido">
+          <div className="filtros no-imprimir">
+            <label>
+              Vista del mapa
+              <select
+                aria-label="Vista del mapa"
+                value={vistaVisible}
+                onChange={(e) => setVista(e.target.value as VistaMapa)}
+              >
+                <option value="territorios">Territorios</option>
+                {permisos?.mapa_actividad && (
+                  <>
+                    <option value="asignaciones">
+                      Salidas publicadas por periodo
+                    </option>
+                    <option value="ultimo_trabajo">
+                      Último trabajo registrado
+                    </option>
+                    <option value="campania">Campañas especiales</option>
+                  </>
+                )}
+              </select>
+            </label>
+            <label>
+              Seleccionar territorio
+              <select
+                aria-label="Seleccionar territorio"
+                value={selected ? seleccion : ""}
+                onChange={(e) => elegir(e.target.value)}
+              >
+                <option value="">Todos los territorios</option>
+                {registros.map((r) => (
+                  <option value={r.codigo} key={r.id}>
+                    {r.codigo}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {operativa && vista === "asignaciones" && (
+            <form
+              className="filtros no-imprimir"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setPeriodo({ desde, hasta });
+              }}
+            >
+              <label>
+                Desde
+                <input
+                  type="date"
+                  required
+                  value={desde}
+                  onChange={(e) => setDesde(e.target.value)}
+                />
+              </label>
+              <label>
+                Hasta
+                <input
+                  type="date"
+                  required
+                  value={hasta}
+                  onChange={(e) => setHasta(e.target.value)}
+                />
+              </label>
+              <button className="boton">Aplicar periodo</button>
+            </form>
           )}
-        </label>
-      )}
-      {operativa && !resumen && !error && (
-        <p role="status">Cargando actividad de los territorios…</p>
-      )}
-      {error && operativa && (
-        <p role="alert">
-          {error}{" "}
-          <button onClick={() => setRevision((r) => r + 1)}>Reintentar</button>
-        </p>
-      )}
-      {operativa && resumen && (
-        <>
-          <p>
-            {vista === "asignaciones"
-              ? `Salidas publicadas del ${fechaLegible(resumen.desde)} al ${fechaLegible(resumen.hasta)}. No indica exclusividad ni disponibilidad.`
-              : vista === "campania"
-                ? "Territorios incluidos en la campaña seleccionada. No implica que ya se hayan trabajado."
-                : `Días desde el último trabajo registrado, al ${fechaLegible(resumen.referencia)}. Un registro no implica que se haya terminado el territorio.`}
+          {operativa && vista === "campania" && resumen && (
+            <label>
+              Campaña
+              <select
+                value={campania}
+                onChange={(e) => setCampania(e.target.value)}
+              >
+                <option value="">Selecciona una campaña</option>
+                {resumen.campanias?.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre} · {c.inicio} a {c.fin}
+                  </option>
+                ))}
+              </select>
+              {!resumen.campanias?.length && (
+                <span>
+                  No hay campañas activas disponibles con tus permisos.
+                </span>
+              )}
+            </label>
+          )}
+          {operativa && !resumen && !error && (
+            <p role="status">Cargando actividad de los territorios…</p>
+          )}
+          {error && operativa && (
+            <p role="alert">
+              {error}{" "}
+              <button onClick={() => setRevision((r) => r + 1)}>
+                Reintentar
+              </button>
+            </p>
+          )}
+          {operativa && resumen && (
+            <>
+              <p>
+                {vista === "asignaciones"
+                  ? `Salidas publicadas del ${fechaLegible(resumen.desde)} al ${fechaLegible(resumen.hasta)}. No indica exclusividad ni disponibilidad.`
+                  : vista === "campania"
+                    ? "Territorios incluidos en la campaña seleccionada. No implica que ya se hayan trabajado."
+                    : `Días desde el último trabajo registrado, al ${fechaLegible(resumen.referencia)}. Un registro no implica que se haya terminado el territorio.`}
+              </p>
+              <ul className="mapa-leyenda" aria-label="Leyenda de colores">
+                {leyendas[
+                  vista as "asignaciones" | "ultimo_trabajo" | "campania"
+                ].map(([color, label]) => (
+                  <li key={color}>
+                    <span
+                      style={{ backgroundColor: color }}
+                      aria-hidden="true"
+                    />
+                    {label}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {acciones}
+          {seleccion && !selected && (
+            <p role="status">
+              El territorio solicitado no está disponible en este mapa.
+            </p>
+          )}
+          <p className="ayuda">
+            Selecciona un territorio en el mapa o en la lista desplegable para
+            consultar sus manzanas. Las calles proceden de un servicio externo.
           </p>
-          <ul className="mapa-leyenda" aria-label="Leyenda de colores">
-            {leyendas[
-              vista as "asignaciones" | "ultimo_trabajo" | "campania"
-            ].map(([color, label]) => (
-              <li key={color}>
-                <span style={{ backgroundColor: color }} aria-hidden="true" />
-                {label}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+        </div>
+      </details>
       <Cartografia
         registros={registros}
-        seleccion={seleccion}
+        seleccion={selected?.codigo || ""}
         elegir={elegir}
         vista={resumen && operativa ? vista : "territorios"}
         datos={datos}
       />
-      <div className="lista-programas">
-        {(selected ? [selected] : registros).map((r) => {
-          const dato = datos.get(r.id);
-          return (
-            <article className="programa" key={r.id}>
-              {onEditar && (
-                <button
-                  className="enlace-boton no-imprimir"
-                  onClick={() => onEditar(r)}
-                >
-                  Editar territorio
-                </button>
-              )}
-              <h3>
-                <button
-                  className="enlace-boton"
-                  onClick={() => elegir(r.codigo || "")}
-                >
-                  Territorio {r.codigo}
-                </button>
-              </h3>
-              <p>
-                {r.manzanas?.length
-                  ? `Manzanas: ${r.manzanas.map((m) => m.etiqueta).join(", ")}`
-                  : "Sin puntos de manzana registrados."}
-              </p>
-              {dato && (
+      {selected && (
+        <aside
+          className="mapa-ficha"
+          aria-label={`Territorio ${selected.codigo}`}
+        >
+          <button
+            type="button"
+            className="enlace-boton"
+            onClick={() => {
+              elegir("");
+              devolverFocoEdicion(".mapa-controles > summary");
+            }}
+          >
+            Cerrar ficha
+          </button>
+          {[selected].map((r) => {
+            const dato = datos.get(r.id);
+            return (
+              <article className="programa" key={r.id}>
+                {onEditar && (
+                  <button
+                    className="enlace-boton no-imprimir"
+                    onClick={() => onEditar(r)}
+                  >
+                    Editar territorio
+                  </button>
+                )}
+                <h3>
+                  <button
+                    className="enlace-boton"
+                    onClick={() => elegir(r.codigo || "")}
+                  >
+                    Territorio {r.codigo}
+                  </button>
+                </h3>
                 <p>
-                  {vista === "asignaciones"
-                    ? `Salidas publicadas en el periodo: ${dato.salidas_publicadas}`
-                    : vista === "campania"
-                      ? dato.en_campania
-                        ? "Incluido en campaña"
-                        : "No incluido en la campaña seleccionada"
-                      : `Último trabajo registrado: ${dato.ultimo_trabajo ? fechaLegible(dato.ultimo_trabajo) : "Sin registro conocido"}`}
+                  {r.manzanas?.length
+                    ? `Manzanas: ${r.manzanas.map((m) => m.etiqueta).join(", ")}`
+                    : "Sin puntos de manzana registrados."}
                 </p>
-              )}
-              {permisos?.predicacion_privada && (
-                <InformacionPrivada conjunto="territorios" id={r.id} />
-              )}
-            </article>
-          );
-        })}
-      </div>
-    </>
+                {dato && (
+                  <p>
+                    {vista === "asignaciones"
+                      ? `Salidas publicadas en el periodo: ${dato.salidas_publicadas}`
+                      : vista === "campania"
+                        ? dato.en_campania
+                          ? "Incluido en campaña"
+                          : "No incluido en la campaña seleccionada"
+                        : `Último trabajo registrado: ${dato.ultimo_trabajo ? fechaLegible(dato.ultimo_trabajo) : "Sin registro conocido"}`}
+                  </p>
+                )}
+                {permisos?.predicacion_privada && (
+                  <InformacionPrivada conjunto="territorios" id={r.id} />
+                )}
+              </article>
+            );
+          })}
+        </aside>
+      )}
+    </div>
   );
 }
 
@@ -275,23 +318,30 @@ function Cartografia({
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layers = useRef<L.FeatureGroup | null>(null);
+  const region = useRef<L.LatLngBounds | null>(null);
   const [calles, setCalles] = useState(true);
   const [falloCalles, setFalloCalles] = useState(false);
+  const [revisionCalles, setRevisionCalles] = useState(0);
   const conLimites = registros.some((r) => r.geometria?.type);
   useEffect(() => {
     if (!container.current || !conLimites) return;
     const mapa = L.map(container.current, {
-      scrollWheelZoom: false,
+      scrollWheelZoom: true,
       maxZoom: 19,
+      maxBoundsViscosity: 1,
     });
     mapRef.current = mapa;
     L.control.scale({ imperial: false }).addTo(mapa);
-    const resize = new ResizeObserver(() => mapa.invalidateSize());
+    const resize = new ResizeObserver(() => {
+      mapa.invalidateSize();
+      if (region.current) ajustarRegion(mapa, region.current);
+    });
     resize.observe(container.current);
     return () => {
       resize.disconnect();
       mapa.remove();
       mapRef.current = null;
+      region.current = null;
     };
   }, [conLimites]);
   useEffect(() => {
@@ -303,16 +353,20 @@ function Cartografia({
         "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       {
         maxZoom: 19,
+        referrerPolicy: "origin",
         attribution:
           import.meta.env.VITE_MAP_ATTRIBUTION ||
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       },
     ).addTo(mapa);
-    tile.on("tileerror", () => setFalloCalles(true));
+    tile.on("tileerror", () => {
+      setFalloCalles(true);
+      tile.remove();
+    });
     return () => {
       tile.remove();
     };
-  }, [calles, conLimites]);
+  }, [calles, conLimites, revisionCalles]);
   useEffect(() => {
     const mapa = mapRef.current;
     if (!mapa) return;
@@ -329,8 +383,12 @@ function Cartografia({
         },
       });
       const label = document.createElement("span");
-      label.textContent = `Territorio ${r.codigo}`;
-      poligono.bindTooltip(label);
+      label.textContent = r.codigo || "";
+      poligono.bindTooltip(label, {
+        permanent: true,
+        direction: "center",
+        className: "etiqueta-territorio",
+      });
       poligono.on("click", () => elegir(r.codigo || ""));
       poligono.addTo(group);
       if (r.codigo === seleccion)
@@ -354,13 +412,19 @@ function Cartografia({
   }, [registros, seleccion, vista, datos, elegir, conLimites]);
   useEffect(() => {
     const mapa = mapRef.current;
-    const bounds = layers.current?.getBounds();
-    if (mapa && bounds?.isValid())
+    const bounds = L.latLngBounds([]);
+    for (const r of registros)
+      if (r.geometria?.type)
+        bounds.extend(L.geoJSON(r.geometria as Geometry).getBounds());
+    if (mapa && bounds.isValid()) {
+      region.current = bounds.pad(0.12);
+      ajustarRegion(mapa, region.current);
       mapa.fitBounds(bounds, {
         padding: [24, 24],
         maxZoom: 16,
         animate: false,
       });
+    }
   }, [registros, conLimites]);
   function centrar() {
     const mapa = mapRef.current;
@@ -389,23 +453,30 @@ function Cartografia({
       <div
         ref={container}
         className="mapa-calles"
-        aria-label="Mapa de territorios. Usa también el selector o la lista para consultar un territorio."
+        aria-label="Mapa de territorios. Usa también el selector de Opciones del mapa para consultar un territorio."
       />
       {calles && falloCalles && (
         <p role="status">
-          No se pudieron cargar algunas calles. Puedes seguir consultando los
-          límites o desactivar Mostrar calles.
+          El fondo de calles no está disponible. Los territorios siguen
+          visibles.{" "}
+          <button type="button" onClick={() => setRevisionCalles((r) => r + 1)}>
+            Reintentar calles
+          </button>
         </p>
       )}
-      <p className="ayuda">
-        Selecciona un territorio para ver sus manzanas. El fondo de calles se
-        consulta a un proveedor externo; no se envían fichas ni datos privados.
-      </p>
     </div>
   ) : (
     <p className="vacio">
-      Aún no hay límites geográficos registrados. Los territorios disponibles
-      aparecen en la lista.
+      Aún no hay límites geográficos registrados. Puedes consultar los
+      territorios desde Opciones del mapa.
     </p>
   );
+}
+
+/** Límite derivado de los territorios; reajusta el zoom mínimo al tamaño de pantalla. */
+function ajustarRegion(mapa: L.Map, limites: L.LatLngBounds) {
+  mapa.setMinZoom(0);
+  const minimo = Math.min(16, mapa.getBoundsZoom(limites));
+  mapa.setMinZoom(Math.max(0, minimo));
+  mapa.setMaxBounds(limites);
 }

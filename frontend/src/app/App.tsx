@@ -106,8 +106,32 @@ export function App() {
     document.documentElement.classList.toggle("letra-grande", letraGrande);
     document.documentElement.classList.toggle("alto-contraste", contraste);
   }, [letraGrande, contraste]);
+  const mapa = seccion === "territorios";
+  const preferencias = (
+    <div className="preferencias no-imprimir">
+      <button
+        className="enlace-boton"
+        aria-pressed={letraGrande}
+        onClick={() => setLetraGrande((v) => !v)}
+      >
+        Letra grande
+      </button>
+      <button
+        className="enlace-boton"
+        aria-pressed={contraste}
+        onClick={() => setContraste((v) => !v)}
+      >
+        Alto contraste
+      </button>
+      {sesion?.autenticado && (
+        <span className="ayuda">{sesion.usuario?.nombre}</span>
+      )}
+    </div>
+  );
   return (
-    <div className={`pagina ${seccion === "inicio" ? "pagina-portada" : ""}`}>
+    <div
+      className={`pagina ${seccion === "inicio" ? "pagina-portada" : ""} ${mapa ? "pagina-mapa" : ""}`}
+    >
       <a href="#contenido" className="saltar no-imprimir">
         Saltar al contenido
       </a>
@@ -147,26 +171,14 @@ export function App() {
             </a>
           )}
         </div>
-      </header>
-      <div className="preferencias no-imprimir">
-        <button
-          className="enlace-boton"
-          aria-pressed={letraGrande}
-          onClick={() => setLetraGrande((v) => !v)}
-        >
-          Letra grande
-        </button>
-        <button
-          className="enlace-boton"
-          aria-pressed={contraste}
-          onClick={() => setContraste((v) => !v)}
-        >
-          Alto contraste
-        </button>
-        {sesion?.autenticado && (
-          <span className="ayuda">{sesion.usuario?.nombre}</span>
+        {mapa && (
+          <details className="mapa-accesibilidad">
+            <summary>Accesibilidad</summary>
+            {preferencias}
+          </details>
         )}
-      </div>
+      </header>
+      {!mapa && preferencias}
       {errorSesion && sesion?.autenticado && (
         <p className="aviso error" role="alert">
           {errorSesion}
@@ -195,14 +207,16 @@ export function App() {
           <Consulta key={seccion} seccion={seccion} permisos={permisos} />
         )}
       </main>
-      <footer>
-        <span>Cartelera Digital · Congregación Punta Gorda</span>
-        {sesion?.usuario?.es_personal && (
-          <a className="no-imprimir" href="#sistema">
-            Estado del sistema
-          </a>
-        )}
-      </footer>
+      {!mapa && (
+        <footer>
+          <span>Cartelera Digital · Congregación Punta Gorda</span>
+          {sesion?.usuario?.es_personal && (
+            <a className="no-imprimir" href="#sistema">
+              Estado del sistema
+            </a>
+          )}
+        </footer>
+      )}
     </div>
   );
 }
