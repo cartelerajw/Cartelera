@@ -1,8 +1,148 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { errorFormulario } from "../src/lib/api.ts";
+import { errorFormulario, comprobarRespuestaEdicion, mensajeErrorEdicion } from "../src/lib/api.ts";
 import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../src/lib/guia.ts";
 import { tramosDeSeccion, colorSeccion } from "../src/lib/presentacionReunion.ts";
+import { firmaFormulario, firmaReunion, firmaSalidas, horaComparable } from "../src/lib/cambiosEdicion.ts";
+import { obtener } from "../src/lib/cartelera.ts";
+
+test("las lecturas explican un fallo de conexión sin mostrar el error técnico", async () => {
+  const anterior = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+    await assert.rejects(obtener("/prueba"), /No se pudo conectar con el servidor/);
+  } finally { globalThis.fetch = anterior; }
+});
+test("las lecturas explican JSON inválido y conservan los datos válidos", async () => {
+  const anterior = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response("{", {headers:{"content-type":"application/json"}});
+    await assert.rejects(obtener("/prueba"), /información esperada/);
+    globalThis.fetch = async () => Response.json({correcto:true});
+    assert.deepEqual(await obtener("/prueba"), {correcto:true});
+  } finally { globalThis.fetch = anterior; }
+});
+test("las lecturas conservan la cancelación y los errores de permisos", async () => {
+  const anterior = globalThis.fetch;
+  const cancelado = new DOMException("Cancelado", "AbortError");
+  try {
+    globalThis.fetch = async () => { throw cancelado; };
+    await assert.rejects(obtener("/prueba"), e => e === cancelado);
+    globalThis.fetch = async () => new Response("", {status:403});
+    await assert.rejects(obtener("/prueba"), /cuenta que tenga permiso/);
+  } finally { globalThis.fetch = anterior; }
+});
+
+test("la comparación del formulario no depende del orden de las claves ni del tipo del valor visible", () => {
+  const campos = [{nombre:"orden",tipo:"number"},{nombre:"persona",tipo:"select"}];
+  assert.equal(firmaFormulario({orden:2,persona:7},campos),firmaFormulario({persona:"7",orden:"2"},campos));
+});
+
+test("las horas solo omiten segundos y fracciones exactamente cero", () => {
+  for (const hora of ["10:00","10:00:00","10:00:00.000000"]) assert.equal(horaComparable(hora),"10:00");
+  assert.equal(horaComparable("10:00:01"),"10:00:01");
+  assert.equal(horaComparable("10:00:00.000001"),"10:00:00.000001");
+  const campos=[{nombre:"hora",tipo:"time"}];
+  assert.notEqual(firmaFormulario({hora:"10:00:00.000001"},campos),firmaFormulario({hora:"10:00"},campos));
+});
+
+test("las selecciones múltiples comparan sus valores sin mutar ni eliminar duplicados", () => {
+  const campos=[{nombre:"territorios",tipo:"multiple"}];
+  const ids=Object.freeze([2,1]);
+  assert.equal(firmaFormulario({territorios:ids},campos),firmaFormulario({territorios:["1","2"]},campos));
+  assert.deepEqual(ids,[2,1]);
+  assert.notEqual(firmaFormulario({territorios:[1,1]},campos),firmaFormulario({territorios:[1]},campos));
+});
+
+test("los textos conservan espacios y los números no pierden precisión en la comparación", () => {
+  const campos=[{nombre:"notas",tipo:"textarea"},{nombre:"coordenada",tipo:"number"}];
+  assert.notEqual(firmaFormulario({notas:"Tema"},campos),firmaFormulario({notas:"Tema "},campos));
+  assert.notEqual(firmaFormulario({coordenada:"1.00000000000000001"},campos),firmaFormulario({coordenada:"1.00000000000000002"},campos));
+});
+
+test("las clasificaciones Por definir, Opcional y Necesario no se confunden", () => {
+  const campos=[{nombre:"requerido",tipo:"select"}];
+  const firmas=["unknown","false","true"].map(requerido=>firmaFormulario({requerido},campos));
+  assert.equal(new Set(firmas).size,3);
+});
+
+test("los campos no descritos en los metadatos tampoco se ignoran", () => {
+  assert.notEqual(firmaFormulario({extra:"a"},[]),firmaFormulario({extra:"b"},[]));
+  assert.notEqual(firmaFormulario({extra:null},[]),firmaFormulario({extra:undefined},[]));
+});
+
+test("los controles vacíos y casillas comparan el estado que presentan al usuario", () => {
+  const campos=[{nombre:"nombre",tipo:"text"},{nombre:"activo",tipo:"checkbox"},{nombre:"territorios",tipo:"multiple"}];
+  assert.equal(firmaFormulario({},campos),firmaFormulario({nombre:"",activo:false,territorios:[]},campos));
+  assert.notEqual(firmaFormulario({activo:false},campos),firmaFormulario({activo:true},campos));
+});
+
+test("las salidas conservan su orden pero no dependen del orden de territorios o claves", () => {
+  const fila=Object.freeze({id:1,hora:"10:00:00",territorios:Object.freeze([2,1]),conductor:4,notas:"Nota"});
+  assert.equal(firmaSalidas([fila]),firmaSalidas([{notas:"Nota",conductor:4,territorios:[1,2],hora:"10:00",id:1}]));
+  assert.deepEqual(fila.territorios,[2,1]);
+  const otra={...fila,id:2};
+  assert.notEqual(firmaSalidas([fila,otra]),firmaSalidas([otra,fila]));
+});
+
+test("los cambios reales de participantes, notas privadas y territorios siguen detectándose", () => {
+  const fila={id:1,hora:"10:00",territorios:[1],conductor:4,notas_privadas:"PRUEBA FICTICIA"};
+  for (const cambio of [{conductor:5},{notas_privadas:"OTRA PRUEBA"},{territorios:[2]},{hora:"10:01"}])
+    assert.notEqual(firmaSalidas([fila]),firmaSalidas([{...fila,...cambio}]));
+});
+
+test("las reuniones conservan diferencias de duración, clasificación y orden", () => {
+  const parte={titulo:"Parte",duracion_minutos:5,asignaciones:[{requerido:null,persona:null}]};
+  const doc={hora:"19:30:00",partes:[parte,{...parte,titulo:"Otra"}]};
+  assert.equal(firmaReunion(doc),firmaReunion({...doc,hora:"19:30"}));
+  for(const partes of [[{...parte,duracion_minutos:null},doc.partes[1]],
+    [{...parte,asignaciones:[{requerido:false,persona:null}]},doc.partes[1]], [...doc.partes].reverse()])
+    assert.notEqual(firmaReunion(doc),firmaReunion({...doc,partes}));
+});
+
+test("fallos de conexión conservan una advertencia comprensible sin afirmar que no se guardó", () => {
+  const texto = mensajeErrorEdicion(new TypeError("Failed to fetch"));
+  assert.match(texto, /No se pudo confirmar el guardado/);
+  assert.match(texto, /Tus cambios siguen en esta pantalla/);
+  assert.match(texto, /revisa si se guardaron/);
+  assert.doesNotMatch(texto, /Failed to fetch/);
+});
+
+test("JSON malformado no muestra fragmentos de respuesta ni excepciones técnicas", () => {
+  const texto = mensajeErrorEdicion(new SyntaxError("Unexpected token < PRIVADO_FICTICIO"));
+  assert.match(texto, /No se pudo confirmar/);
+  assert.doesNotMatch(texto, /PRIVADO_FICTICIO|Unexpected token/);
+});
+
+test("respuestas HTML de sesión se explican sin mostrar su contenido", () => {
+  for (const status of [401, 403]) {
+    assert.throws(() => comprobarRespuestaEdicion(new Response("<html>PRIVADO_FICTICIO</html>", {
+      status, headers: { "Content-Type": "text/html" },
+    })), /Tu sesión o tus permisos/);
+  }
+});
+
+test("HTML de error o éxito aparente nunca confirma una escritura", () => {
+  for (const status of [200, 500, 502, 503]) {
+    assert.throws(() => comprobarRespuestaEdicion(new Response("<html>PRIVADO_FICTICIO</html>", {
+      status, headers: { "Content-Type": "text/html" },
+    })), /No se pudo confirmar el guardado/);
+  }
+});
+
+test("JSON de validación y conflicto permanece disponible para los editores", async () => {
+  for (const status of [200, 400, 403, 409]) {
+    const response = Response.json({ detail: "Mensaje específico del servidor" }, { status });
+    assert.doesNotThrow(() => comprobarRespuestaEdicion(response));
+    assert.equal((await response.json()).detail, "Mensaje específico del servidor");
+  }
+});
+
+test("los mensajes específicos del servidor se conservan y los errores desconocidos tienen alternativa", () => {
+  assert.equal(mensajeErrorEdicion(new Error("Otra persona modificó el programa.")), "Otra persona modificó el programa.");
+  for (const error of [undefined, null, "", new Error("")])
+    assert.match(mensajeErrorEdicion(error), /No se pudo confirmar el guardado/);
+});
 
 test("los tramos no reordenan ni fusionan secciones separadas y conservan excepciones", () => {
   const partes = ["Apertura", "Tesoros de la Biblia", "Tesoros de la Biblia", "Excepción", "Tesoros de la Biblia", "", "Cierre"].map((seccion,id)=>Object.freeze({id,seccion}));

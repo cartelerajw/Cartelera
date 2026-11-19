@@ -1,7 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
-import { leerTokenCsrf } from "../lib/api";
+import {
+  leerTokenCsrf,
+  comprobarRespuestaEdicion,
+  mensajeErrorEdicion,
+} from "../lib/api";
+import { devolverFocoEdicion } from "../lib/focoEdicion";
+import { firmaFormulario } from "../lib/cambiosEdicion";
 import { obtener } from "../lib/cartelera";
+
+import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
+import { SelectorOpciones } from "./SelectorOpciones";
 
 type Valor = string | number | boolean | string[] | number[] | null;
 type Valores = Record<string, Valor>;
@@ -52,7 +61,13 @@ export function Panel({
   onCerrar?: () => void;
   onGuardado?: () => void;
 } = {}) {
+  const focoRetorno = useRef<{
+    selector: string;
+    desde: Lista | null;
+    tarea: string;
+  } | null>(null);
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
+  const [revisionTareas, setRevisionTareas] = useState(0);
   const [tarea, setTarea] = useState<Tarea | null>(null);
   const [lista, setLista] = useState<Lista | null>(null);
   const [pagina, setPagina] = useState(1);
@@ -64,13 +79,19 @@ export function Panel({
   const [edicion, setEdicion] = useState<Registro | "nuevo" | null>(null);
   const [valores, setValores] = useState<Valores>({});
   const [errores, setErrores] = useState<Record<string, string[]>>({});
-  const [cambiado, setCambiado] = useState(false);
+  const [firmaInicial, setFirmaInicial] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [menuAbierto, setMenuAbierto] = useState(true);
   const [base, setBase] = useState<Registro | null>(null);
+  const resumenErrores = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!guardando && Object.keys(errores).length)
+      resumenErrores.current?.focus();
+  }, [errores, guardando]);
 
   useEffect(() => {
     const controller = new AbortController();
+    setError("");
     void obtener<{ tareas: Tarea[] }>("/api/panel/", controller.signal)
       .then((r) => {
         setTareas(r.tareas);
@@ -86,7 +107,7 @@ export function Panel({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [contexto?.tarea]);
+  }, [contexto?.tarea, revisionTareas]);
   useEffect(() => {
     if (!tarea) return;
     const controller = new AbortController();
@@ -105,6 +126,7 @@ export function Panel({
           if (contexto.nuevo) {
             setEdicion("nuevo");
             setValores(r.iniciales);
+            setFirmaInicial(firmaFormulario(r.iniciales, r.campos));
           } else if (contexto.registro) {
             const registro = r.registros.find(
               (v) => v.id === contexto.registro,
@@ -112,6 +134,7 @@ export function Panel({
             if (registro) {
               setEdicion(registro);
               setValores(registro.datos);
+              setFirmaInicial(firmaFormulario(registro.datos, r.campos));
             } else setError("El registro ya no está disponible.");
           }
         }
@@ -121,7 +144,22 @@ export function Panel({
       });
     return () => controller.abort();
   }, [tarea, pagina, filtro, revision, contexto?.registro, contexto?.nuevo]);
+  const cambiado = Boolean(
+    edicion &&
+      lista &&
+      (base || firmaFormulario(valores, lista.campos) !== firmaInicial),
+  );
   useCambiosPendientes(cambiado);
+  useEffect(() => {
+    if (!edicion) return;
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(
+          ".panel-formulario input, .panel-formulario select, .panel-formulario textarea",
+        )
+        ?.focus(),
+    );
+  }, [edicion]);
 
   function descartar() {
     return (
@@ -129,12 +167,25 @@ export function Panel({
       window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?")
     );
   }
+  useEffect(() => {
+    const retorno = focoRetorno.current;
+    if (!retorno || !lista || lista === retorno.desde || edicion || guardando)
+      return;
+    focoRetorno.current = null;
+    if (contexto || retorno.tarea !== tarea?.id) return;
+    devolverFocoEdicion(
+      retorno.selector,
+      `#panel-tarea-${retorno.tarea} #panel-resultado`,
+    );
+  }, [lista, edicion, guardando, contexto, tarea?.id]);
   function abrir(registro: Registro | "nuevo") {
     if (!lista || !descartar()) return;
     setEdicion(registro);
-    setValores(registro === "nuevo" ? lista.iniciales : registro.datos);
+    const iniciales = registro === "nuevo" ? lista.iniciales : registro.datos;
+    setValores(iniciales);
+    setFirmaInicial(firmaFormulario(iniciales, lista.campos));
     setErrores({});
-    setCambiado(false);
+
     setMensaje("");
     setBase(null);
   }
@@ -162,17 +213,14 @@ export function Panel({
     setEdicion("nuevo");
     setValores(nuevos);
     setErrores({});
-    setCambiado(true);
+
     setMensaje("");
   }
   function cambiar(nombre: string, valor: Valor) {
     setValores((v) => ({ ...v, [nombre]: valor }));
-    setCambiado(true);
   }
   async function guardar(estado?: string) {
     if (!tarea || !edicion) return;
-    const focoAnterior =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setGuardando(true);
     setErrores({});
     try {
@@ -190,13 +238,11 @@ export function Panel({
           body: JSON.stringify({ ...valores, ...(estado ? { estado } : {}) }),
         },
       );
-      if (!response.headers.get("content-type")?.includes("application/json"))
-        throw new Error(
-          "No se pudo guardar. Comprueba la conexión e intenta nuevamente.",
-        );
+      comprobarRespuestaEdicion(response);
       const result = (await response.json()) as {
         errores?: Record<string, string[]>;
         detail?: string;
+        registro?: Registro;
       };
       if (!response.ok) {
         setErrores(
@@ -217,7 +263,19 @@ export function Panel({
             ? "Guardado y publicado en la cartelera."
             : "Cambios guardados.",
       );
-      setCambiado(false);
+      if (!contexto) {
+        const id =
+          result.registro?.id ?? (edicion !== "nuevo" ? edicion.id : null);
+        focoRetorno.current = {
+          desde: lista,
+          tarea: tarea.id,
+          selector:
+            id !== null
+              ? `#registro-panel-${tarea.id}-${id} .admin-lapiz`
+              : `#panel-tarea-${tarea.id} #panel-crear-registro`,
+        };
+      }
+
       setEdicion(null);
       setBase(null);
       setRevision((r) => r + 1);
@@ -225,24 +283,191 @@ export function Panel({
       if (contexto) onCerrar?.();
     } catch (e) {
       setErrores({
-        __all__: [e instanceof Error ? e.message : "No se pudo guardar."],
+        __all__: [mensajeErrorEdicion(e)],
       });
     } finally {
       setGuardando(false);
-      // El fieldset deshabilitado durante la petición puede retirar el foco.
-      // Si el formulario sigue abierto, devolverlo sin mover la página.
-      requestAnimationFrame(() => {
-        if (focoAnterior?.isConnected) focoAnterior.focus({ preventScroll: true });
-      });
     }
   }
+  const formularioEdicion =
+    tarea && lista && edicion ? (
+      <form
+        className="panel-formulario"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void guardar();
+        }}
+      >
+        <h3>{edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
+        <p role="status">
+          {guardando
+            ? "Guardando…"
+            : cambiado
+              ? "Cambios sin guardar"
+              : "Edición abierta · sin cambios"}
+        </p>
+        {base && (
+          <p className="aviso">
+            Base: {base.titulo}. Completa la nueva fecha y los datos de esta
+            semana. Se limpian los temas y notas variables; las personas
+            asignadas y los datos privados no se trasladan automáticamente. En
+            reuniones se reutilizan el orden y las secciones de sus partes.
+          </p>
+        )}
+        {!!Object.keys(errores).length && (
+          <div
+            className="aviso error"
+            role="alert"
+            tabIndex={-1}
+            ref={resumenErrores}
+          >
+            <strong>Revisa el guardado.</strong>
+            {Object.entries(errores).map(([name, messages]) => (
+              <p key={name}>
+                {lista.campos.some((c) => c.nombre === name) ? (
+                  <button
+                    type="button"
+                    className="enlace-boton"
+                    onClick={() => {
+                      const campo = document.getElementById(`panel-${name}`);
+                      (
+                        campo?.querySelector<HTMLElement>(
+                          "input, select, textarea",
+                        ) || campo
+                      )?.focus();
+                    }}
+                  >
+                    {lista.campos.find((c) => c.nombre === name)?.etiqueta}:
+                  </button>
+                ) : name !== "__all__" ? (
+                  `${name}: `
+                ) : (
+                  ""
+                )}
+                {messages.join(" ")}
+              </p>
+            ))}
+          </div>
+        )}
+        <fieldset disabled={guardando}>
+          {lista.campos
+            .filter((c) => !c.privado)
+            .map((campo) => (
+              <CampoEditor
+                key={campo.nombre}
+                campo={campo}
+                valor={valores[campo.nombre]}
+                errores={errores[campo.nombre]}
+                cambiar={cambiar}
+              />
+            ))}
+          {lista.campos.some((c) => c.privado) && (
+            <details
+              open={lista.campos.some(
+                (c) => c.privado && (c.obligatorio || errores[c.nombre]),
+              )}
+            >
+              <summary>
+                Información privada
+                {lista.campos.some((c) => c.privado && c.obligatorio)
+                  ? ""
+                  : " (opcional)"}
+              </summary>
+              <p className="ayuda">
+                Solo visible para quienes tengan permiso. No se publica en la
+                cartelera.
+              </p>
+              {lista.campos
+                .filter((c) => c.privado)
+                .map((campo) => (
+                  <CampoEditor
+                    key={campo.nombre}
+                    campo={campo}
+                    valor={valores[campo.nombre]}
+                    errores={errores[campo.nombre]}
+                    cambiar={cambiar}
+                  />
+                ))}
+            </details>
+          )}
+          <p className="ayuda">
+            * Campos obligatorios. Los datos privados no aparecen en la
+            cartelera pública.
+          </p>
+          <div className="acciones">
+            <button className="boton" type="submit">
+              {guardando ? "Guardando…" : "Guardar cambios"}
+            </button>
+            {lista.campos.some((c) => c.nombre === "estado") && (
+              <>
+                <button
+                  className="boton secundario"
+                  type="button"
+                  onClick={() => void guardar("borrador")}
+                >
+                  Guardar borrador
+                </button>
+                <button
+                  className="boton"
+                  type="button"
+                  disabled={!!base}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "¿Publicar este programa para que aparezca en la cartelera pública?",
+                      )
+                    )
+                      void guardar("publicado");
+                  }}
+                >
+                  Publicar
+                </button>
+              </>
+            )}
+            <button
+              className="boton secundario"
+              type="button"
+              onClick={() => {
+                if (descartar()) {
+                  if (!contexto)
+                    focoRetorno.current = {
+                      desde: lista,
+                      tarea: tarea.id,
+                      selector:
+                        edicion !== "nuevo"
+                          ? `#registro-panel-${tarea.id}-${edicion.id} .admin-lapiz`
+                          : `#panel-tarea-${tarea.id} #panel-crear-registro`,
+                    };
+                  setEdicion(null);
+                  setBase(null);
+
+                  setErrores({});
+                  setRevision((r) => r + 1);
+                  if (contexto) onCerrar?.();
+                }
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    ) : null;
   if (!tareas)
     return (
       <section>
         {contexto ? <h2>Editar información</h2> : <h1>Administración</h1>}
         {error ? (
           <p role="alert">
-            {error} <a href="/cuenta/ingresar/?next=/panel/">Iniciar sesión</a>
+            {error}{" "}
+            <button
+              type="button"
+              className="enlace-boton"
+              onClick={() => setRevisionTareas((r) => r + 1)}
+            >
+              Reintentar carga
+            </button>{" "}
+            <a href="/cuenta/ingresar/?next=/panel/">Iniciar sesión</a>
           </p>
         ) : (
           <p role="status">Cargando tareas…</p>
@@ -251,7 +476,8 @@ export function Panel({
     );
   return (
     <section
-      className={`panel-trabajo no-imprimir ${contexto ? "edicion-contextual" : ""}`}
+      id={`panel-tarea-${tarea?.id || "inicio"}`}
+      className={`panel-trabajo admin-figma no-imprimir ${contexto ? "edicion-contextual" : ""}`}
     >
       {contexto ? (
         <>
@@ -328,7 +554,7 @@ export function Panel({
                           setBase(null);
                           setMenuAbierto(false);
                           setEdicion(null);
-                          setCambiado(false);
+
                           setPagina(1);
                           setFiltro("");
                           setBuscar("");
@@ -345,7 +571,7 @@ export function Panel({
         </details>
       )}
       {mensaje && (
-        <p className="aviso" role="status">
+        <p id="panel-resultado" tabIndex={-1} className="aviso" role="status">
           {mensaje}
         </p>
       )}
@@ -362,13 +588,14 @@ export function Panel({
       )}
       {tarea && <h2>{tarea.titulo}</h2>}
       {tarea && !lista && !error && <p role="status">Cargando registros…</p>}
-      {tarea && lista && !edicion && (
+      {tarea && lista && edicion !== "nuevo" && (
         <>
           <div className="acciones">
             <form
               className="acciones"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (edicion) return;
                 setFiltro(buscar);
                 setPagina(1);
               }}
@@ -380,10 +607,17 @@ export function Panel({
                   onChange={(e) => setBuscar(e.target.value)}
                 />
               </label>
-              <button className="boton secundario">Buscar</button>
+              <button className="boton secundario" disabled={!!edicion}>
+                Buscar
+              </button>
             </form>
             {tarea.crear && (
-              <button className="boton" onClick={() => abrir("nuevo")}>
+              <button
+                className="boton"
+                disabled={!!edicion}
+                id="panel-crear-registro"
+                onClick={() => abrir("nuevo")}
+              >
                 Crear nuevo
               </button>
             )}
@@ -396,38 +630,62 @@ export function Panel({
           )}
           <div className="lista-programas">
             {lista.registros.map((r) => (
-              <article className="programa" key={r.id}>
-                <h3>{r.titulo}</h3>
-                <p>{r.contexto}</p>
-                {r.datos.estado && <p>Estado: {String(r.datos.estado)}</p>}
-                {tarea.editar && (
-                  <button className="boton secundario" onClick={() => abrir(r)}>
-                    Editar
-                  </button>
-                )}
-                {tarea.reutilizar && (
-                  <button
-                    className="boton secundario"
-                    onClick={() => usarBase(r)}
-                  >
-                    Usar como base
-                  </button>
-                )}
-              </article>
+              <RenglonAdministrativo
+                key={r.id}
+                id={`registro-panel-${tarea.id}-${r.id}`}
+                titulo={r.titulo}
+                editando={edicion !== null && edicion.id === r.id}
+                acciones={
+                  tarea.editar && (
+                    <BotonEditar
+                      etiqueta={`Editar ${r.titulo}`}
+                      disabled={guardando || !!edicion}
+                      onClick={() => abrir(r)}
+                    />
+                  )
+                }
+                lectura={
+                  <>
+                    <p className="ayuda">{r.contexto}</p>
+                    <dl className="admin-valores">
+                      {lista.campos
+                        .filter((c) => !c.privado)
+                        .map((c) => (
+                          <div key={c.nombre}>
+                            <dt>{c.etiqueta}</dt>
+                            <dd>{mostrarValor(c, r.datos[c.nombre])}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                    {tarea.reutilizar && (
+                      <button
+                        type="button"
+                        disabled={!!edicion}
+                        className="enlace-boton"
+                        onClick={() => usarBase(r)}
+                      >
+                        Usar como base
+                      </button>
+                    )}
+                  </>
+                }
+              >
+                {formularioEdicion}
+              </RenglonAdministrativo>
             ))}
           </div>
           {(pagina > 1 || lista.hay_mas) && (
             <div className="acciones">
               <button
                 className="boton secundario"
-                disabled={pagina === 1}
+                disabled={!!edicion || pagina === 1}
                 onClick={() => setPagina((p) => p - 1)}
               >
                 Anterior
               </button>
               <button
                 className="boton secundario"
-                disabled={!lista.hay_mas}
+                disabled={!!edicion || !lista.hay_mas}
                 onClick={() => setPagina((p) => p + 1)}
               >
                 Siguiente
@@ -436,130 +694,7 @@ export function Panel({
           )}
         </>
       )}
-      {tarea && lista && edicion && (
-        <form
-          className="panel-formulario"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void guardar();
-          }}
-        >
-          <h3>{edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
-          {base && (
-            <p className="aviso">
-              Base: {base.titulo}. Completa la nueva fecha y los datos de esta
-              semana. Se limpian los temas y notas variables; las personas
-              asignadas y los datos privados no se trasladan automáticamente. En
-              reuniones se reutilizan el orden y las secciones de sus partes.
-            </p>
-          )}
-          {!!Object.keys(errores).length && (
-            <div className="aviso error" role="alert">
-              <strong>No se guardaron los cambios.</strong>
-              {Object.entries(errores).map(([name, messages]) => (
-                <p key={name}>
-                  {name !== "__all__"
-                    ? `${lista.campos.find((c) => c.nombre === name)?.etiqueta || name}: `
-                    : ""}
-                  {messages.join(" ")}
-                </p>
-              ))}
-            </div>
-          )}
-          <fieldset disabled={guardando}>
-            {lista.campos
-              .filter((c) => !c.privado)
-              .map((campo) => (
-                <CampoEditor
-                  key={campo.nombre}
-                  campo={campo}
-                  valor={valores[campo.nombre]}
-                  errores={errores[campo.nombre]}
-                  cambiar={cambiar}
-                />
-              ))}
-            {lista.campos.some((c) => c.privado) && (
-              <details
-                open={lista.campos.some(
-                  (c) => c.privado && (c.obligatorio || errores[c.nombre]),
-                )}
-              >
-                <summary>
-                  Información privada
-                  {lista.campos.some((c) => c.privado && c.obligatorio)
-                    ? ""
-                    : " (opcional)"}
-                </summary>
-                <p className="ayuda">
-                  Solo visible para quienes tengan permiso. No se publica en la
-                  cartelera.
-                </p>
-                {lista.campos
-                  .filter((c) => c.privado)
-                  .map((campo) => (
-                    <CampoEditor
-                      key={campo.nombre}
-                      campo={campo}
-                      valor={valores[campo.nombre]}
-                      errores={errores[campo.nombre]}
-                      cambiar={cambiar}
-                    />
-                  ))}
-              </details>
-            )}
-            <p className="ayuda">
-              * Campos obligatorios. Los datos privados no aparecen en la
-              cartelera pública.
-            </p>
-            <div className="acciones">
-              <button className="boton" type="submit">
-                {guardando ? "Guardando…" : "Guardar cambios"}
-              </button>
-              {lista.campos.some((c) => c.nombre === "estado") && (
-                <>
-                  <button
-                    className="boton secundario"
-                    type="button"
-                    onClick={() => void guardar("borrador")}
-                  >
-                    Guardar borrador
-                  </button>
-                  <button
-                    className="boton"
-                    type="button"
-                    disabled={!!base}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "¿Publicar este programa para que aparezca en la cartelera pública?",
-                        )
-                      )
-                        void guardar("publicado");
-                    }}
-                  >
-                    Publicar
-                  </button>
-                </>
-              )}
-              <button
-                className="boton secundario"
-                type="button"
-                onClick={() => {
-                  if (descartar()) {
-                    setEdicion(null);
-                    setBase(null);
-                    setCambiado(false);
-                    setErrores({});
-                    setRevision((r) => r + 1);
-                  }
-                }}
-              >
-                Volver a la lista
-              </button>
-            </div>
-          </fieldset>
-        </form>
-      )}
+      {edicion === "nuevo" && formularioEdicion}
       {!contexto && (
         <p className="ayuda">
           <a href="/admin/">Configuración avanzada</a> · Cuentas, permisos y
@@ -604,50 +739,24 @@ function CampoEditor({
           checked={Boolean(valor)}
           onChange={(e) => cambiar(campo.nombre, e.target.checked)}
         />
-      ) : campo.tipo === "multiple" ? (
-        <div id={id} role="group" aria-label={campo.etiqueta} {...accesibilidad}>
-          {campo.opciones?.map((opcion) => (
-            <label className="panel-opcion" key={opcion.valor}>
-              <input
-                type="checkbox"
-                {...accesibilidad}
-                checked={
-                  Array.isArray(valor) &&
-                  valor.map(String).includes(opcion.valor)
-                }
-                onChange={(e) => {
-                  const anteriores = Array.isArray(valor)
-                    ? valor.map(String)
-                    : [];
-                  cambiar(
-                    campo.nombre,
-                    e.target.checked
-                      ? [...anteriores, opcion.valor]
-                      : anteriores.filter((v) => v !== opcion.valor),
-                  );
-                }}
-              />
-              {opcion.etiqueta}
-            </label>
-          ))}
-        </div>
-      ) : campo.tipo === "select" ? (
-        <select
+      ) : campo.tipo === "multiple" || campo.tipo === "select" ? (
+        <SelectorOpciones
           id={id}
-          value={valor == null ? "" : String(valor)}
-          required={campo.obligatorio}
-          {...accesibilidad}
-          onChange={(e) => cambiar(campo.nombre, e.target.value)}
-        >
-          <option value="">Seleccionar…</option>
-          {campo.opciones
-            ?.filter((o) => o.valor !== "")
-            .map((o) => (
-              <option key={o.valor} value={o.valor}>
-                {o.etiqueta}
-              </option>
-            ))}
-        </select>
+          etiqueta={campo.etiqueta}
+          opciones={campo.opciones || []}
+          valor={
+            campo.tipo === "multiple"
+              ? Array.isArray(valor)
+                ? valor.map(String)
+                : []
+              : String(valor ?? "")
+          }
+          multiple={campo.tipo === "multiple"}
+          obligatorio={campo.obligatorio}
+          invalido={!!errores?.length}
+          descripcion={descripcion || undefined}
+          cambiar={(v) => cambiar(campo.nombre, v)}
+        />
       ) : campo.tipo === "textarea" ? (
         <textarea
           id={id}
@@ -667,8 +776,28 @@ function CampoEditor({
           onChange={(e) => cambiar(campo.nombre, e.target.value)}
         />
       )}
-      {campo.ayuda && <p className="ayuda" id={`${id}-ayuda`}>{campo.ayuda}</p>}
-      {idError && <p className="error" id={idError}>{errores?.join(" ")}</p>}
+      {campo.ayuda && (
+        <p className="ayuda" id={`${id}-ayuda`}>
+          {campo.ayuda}
+        </p>
+      )}
+      {idError && (
+        <p className="error" id={idError}>
+          {errores?.join(" ")}
+        </p>
+      )}
     </div>
   );
+}
+
+function mostrarValor(campo: Campo, valor: Valor | undefined) {
+  if (campo.tipo === "checkbox") return valor ? "Sí" : "No";
+  const etiqueta = (v: string) =>
+    campo.opciones?.find((o) => o.valor === v)?.etiqueta || v;
+  if (Array.isArray(valor))
+    return (
+      valor.map((v) => etiqueta(String(v))).join(", ") || "Sin seleccionar"
+    );
+  if (valor == null || valor === "") return "Sin completar";
+  return etiqueta(String(valor));
 }

@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
-import { leerTokenCsrf, errorFormulario } from "../lib/api";
+import {
+  leerTokenCsrf,
+  errorFormulario,
+  comprobarRespuestaEdicion,
+  mensajeErrorEdicion,
+} from "../lib/api";
 import { fechaLegible, obtener } from "../lib/cartelera";
 import type { Registro } from "../lib/cartelera";
 import { colorSeccion } from "../lib/presentacionReunion";
 import { Programa } from "./Programa";
-import { SelectorPersona } from "./SelectorPersona";
+import { SelectorPersonaIntegrado as SelectorPersona } from "./SelectorPersonaIntegrado";
 import { ImportadorGuia } from "./ImportadorGuia";
+import { BotonEditar, BotonSeleccion } from "./RenglonAdministrativo";
+import { firmaReunion } from "../lib/cambiosEdicion";
+import { useRenglonPrograma } from "../lib/useRenglonPrograma";
 import { HojaVidaMinisterio } from "./HojaVidaMinisterio";
 
 type Persona = { id: number; nombre: string; activo: boolean };
@@ -93,16 +101,18 @@ export function EditorReunion({
   const [cargandoRegistro, setCargandoRegistro] = useState(
     Boolean(registroInicial),
   );
+  const [revisionEntrada, setRevisionEntrada] = useState(0);
   useEffect(() => {
     if (!registroInicial) return;
     const controller = new AbortController();
     setCargandoRegistro(true);
+    setError("");
     void obtener<Documento>(
       `/api/editores/reuniones/${registroInicial}/`,
       controller.signal,
     )
       .then((documento) => {
-        guardado.current = JSON.stringify(documento);
+        guardado.current = firmaReunion(documento);
         setDoc(documento);
         setDirty(false);
       })
@@ -113,7 +123,7 @@ export function EditorReunion({
         if (!controller.signal.aborted) setCargandoRegistro(false);
       });
     return () => controller.abort();
-  }, [registroInicial]);
+  }, [registroInicial, revisionEntrada]);
   const nombre =
     tipo === "entre_semana"
       ? "Vida y Ministerio Cristianos"
@@ -126,6 +136,7 @@ export function EditorReunion({
       : ["Encabezado", "Apertura", "Discurso público", "Estudio", "Cierre"];
   useEffect(() => {
     const controller = new AbortController();
+    setError("");
     void obtener<Catalogo>(
       `/api/editores/reuniones/?tipo=${tipo}`,
       controller.signal,
@@ -149,11 +160,7 @@ export function EditorReunion({
   }, [error, busy]);
   function cambiar(nuevo: Documento) {
     setDoc(nuevo);
-    setDirty(
-      tipo === "entre_semana"
-        ? !nuevo.id || JSON.stringify(nuevo) !== guardado.current
-        : true,
-    );
+    setDirty(!nuevo.id || firmaReunion(nuevo) !== guardado.current);
     setPreview(null);
     setMensaje("");
   }
@@ -192,7 +199,7 @@ export function EditorReunion({
     ultimoPuesto.current = null;
     try {
       const d = await obtener<Documento>(`/api/editores/reuniones/${id}/`);
-      guardado.current = base ? null : JSON.stringify(d);
+      guardado.current = base ? null : firmaReunion(d);
       setDoc(
         base
           ? {
@@ -246,8 +253,8 @@ export function EditorReunion({
       setError((e as Error).message);
     }
   }
-  async function enviar(accion: string) {
-    if (!doc) return;
+  async function enviar(accion: string): Promise<boolean> {
+    if (!doc) return false;
     const pregunta =
       accion === "corregir"
         ? "¿Sustituir el contenido publicado por esta corrección?"
@@ -264,7 +271,7 @@ export function EditorReunion({
       ["publicar", "corregir", "retirar", "cancelar"].includes(accion) &&
       !window.confirm(pregunta + avisoApoyo)
     )
-      return;
+      return false;
     setBusy(true);
     setError("");
     setErroresCampos(null);
@@ -286,6 +293,7 @@ export function EditorReunion({
           body: JSON.stringify({ ...datos, accion }),
         },
       );
+      comprobarRespuestaEdicion(response);
       const result = await response.json();
       if (!response.ok) {
         setErroresCampos(result);
@@ -297,16 +305,24 @@ export function EditorReunion({
       }
       if (accion === "previsualizar") setPreview(result as Registro);
       else {
-        guardado.current = JSON.stringify(result);
+        guardado.current = firmaReunion(result);
         setDoc(result as Documento);
         setDirty(false);
         setPreview(null);
         setMensaje("Programa guardado correctamente.");
         setRevision((r) => r + 1);
         onGuardado?.();
+        if (
+          renglon.activo !== null &&
+          ["borrador", "publicar", "corregir"].includes(accion)
+        ) {
+          renglon.finalizar();
+        }
       }
+      return true;
     } catch (e) {
-      setError((e as Error).message);
+      setError(mensajeErrorEdicion(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -317,6 +333,33 @@ export function EditorReunion({
         ...doc,
         partes: doc.partes.map((p, i) => (i === index ? value : p)),
       });
+  }
+  const renglon = useRenglonPrograma(
+    doc?.partes || [],
+    doc?.version,
+    parte,
+    () => enviar(doc?.estado === "publicado" ? "corregir" : "borrador"),
+    (partes) => {
+      if (doc) cambiar({ ...doc, partes });
+    },
+  );
+  function volverDeVistaPrevia() {
+    setPreview(null);
+    requestAnimationFrame(() => {
+      if (renglon.activo === null) {
+        enfocarBloque(zonaTrabajo.current);
+        return;
+      }
+      const bloque = document.getElementById(
+        `actividad-editor-${renglon.activo}`,
+      );
+      enfocarBloque(bloque);
+      bloque
+        ?.querySelector<HTMLElement>(
+          'input:not([type="hidden"]), select, textarea, button:not(:disabled)',
+        )
+        ?.focus({ preventScroll: true });
+    });
   }
   function agregar(seccion: string) {
     if (doc)
@@ -368,9 +411,17 @@ export function EditorReunion({
       `puesto-editor-${siguiente.actividad}-${siguiente.puesto}`,
     );
     enfocarBloque(bloque);
-    bloque
-      ?.querySelector<HTMLElement>('input[role="combobox"], select')
-      ?.focus({ preventScroll: true });
+    const control = bloque?.querySelector<HTMLElement>(
+      'input[role="combobox"], select, .admin-seleccion',
+    );
+    if (control instanceof HTMLButtonElement && control.disabled) {
+      setError(
+        "Guarda o cancela la actividad en edición antes de pasar a otra.",
+      );
+      return;
+    }
+    control?.focus({ preventScroll: true });
+    if (control instanceof HTMLButtonElement) control.click();
     ultimoPuesto.current = siguiente;
   }
   const revisionActividades = (doc?.partes || [])
@@ -489,7 +540,7 @@ export function EditorReunion({
   }
   return (
     <section
-      className={`editor-programa ${tipo === "entre_semana" && preview ? "editor-tiene-preview" : "no-imprimir"} ${tipo === "entre_semana" ? "editor-visual-vida" : ""} ${integrado ? "edicion-contextual" : ""}`}
+      className={`editor-programa admin-figma ${tipo === "entre_semana" && preview ? "editor-tiene-preview" : "no-imprimir"} ${tipo === "entre_semana" ? "editor-visual-vida" : ""} ${integrado ? "edicion-contextual" : ""}`}
     >
       {integrado ? (
         <h2>{doc ? "Editar programa" : "Preparar programa"}</h2>
@@ -513,7 +564,19 @@ export function EditorReunion({
           role="alert"
           tabIndex={-1}
         >
-          No se completó la operación: {error}
+          Hay un problema: {error}
+          {(!catalogo || (registroInicial && !doc)) && (
+            <button
+              type="button"
+              className="enlace-boton"
+              onClick={() => {
+                if (!catalogo) setRevision((r) => r + 1);
+                if (registroInicial && !doc) setRevisionEntrada((r) => r + 1);
+              }}
+            >
+              Reintentar carga
+            </button>
+          )}
         </div>
       )}
       {mensaje && (!doc || dirty) && <p role="status">{mensaje}</p>}
@@ -756,9 +819,7 @@ export function EditorReunion({
                   seccion="reunion-publica"
                   permisos={null}
                 />
-                <button onClick={() => setPreview(null)}>
-                  Volver a editar
-                </button>
+                <button onClick={volverDeVistaPrevia}>Volver a editar</button>
               </>
             )
           ) : (
@@ -771,6 +832,7 @@ export function EditorReunion({
                   funciones={catalogo.funciones}
                   horarios={horarios}
                   cambiar={cambiar}
+                  renglon={renglon}
                   error={error}
                   onError={setError}
                   erroresCampos={erroresCampos}
@@ -873,7 +935,11 @@ export function EditorReunion({
                   </p>
                   <nav className="acciones" aria-label="Agregar actividades">
                     {secciones.map((s) => (
-                      <button key={s} onClick={() => agregar(s)}>
+                      <button
+                        key={s}
+                        disabled={renglon.activo !== null}
+                        onClick={() => agregar(s)}
+                      >
                         + {s}
                       </button>
                     ))}
@@ -922,274 +988,380 @@ export function EditorReunion({
                         Actividad {i + 1} · {p.seccion}
                       </h2>
                       <p>{horarios[i]}</p>
-                      <div className="editor-cabecera">
-                        <details
-                          open={!integrado}
-                          className="formato-actividad"
-                        >
-                          <summary>
-                            Formato:{" "}
-                            {catalogo?.tipos.find(
-                              ([v]) => v === p.tipo_actividad,
-                            )?.[1] || p.tipo_actividad}
-                          </summary>
-                          <label>
-                            Sección
-                            <input
-                              list="secciones-programa"
-                              value={p.seccion}
-                              onChange={(e) =>
-                                parte(i, { ...p, seccion: e.target.value })
-                              }
+                      {renglon.activo !== i ? (
+                        <>
+                          <div className="admin-renglon-cabecera">
+                            <h3>{p.titulo || "Tema pendiente"}</h3>
+                            <BotonEditar
+                              etiqueta={`Editar actividad ${i + 1}`}
+                              disabled={renglon.activo !== null}
+                              onClick={() => renglon.abrir(i)}
                             />
-                          </label>
-                          <label>
-                            Tipo de actividad
-                            <select
-                              value={p.tipo_actividad}
-                              onChange={(e) =>
-                                parte(i, {
-                                  ...p,
-                                  tipo_actividad: e.target.value,
-                                  duracion_minutos:
-                                    e.target.value === "informativa"
-                                      ? null
-                                      : p.duracion_minutos,
-                                })
-                              }
-                            >
-                              {catalogo?.tipos.map(([v, t]) => (
-                                <option key={v} value={v}>
-                                  {t}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </details>
-                        <label>
-                          {p.tipo_actividad === "cancion"
-                            ? "Canción: número o referencia"
-                            : tipo === "publica" &&
-                                p.seccion === "Discurso público"
-                              ? "Tema del discurso"
-                              : "Tema o referencia principal"}
-                          <input
-                            value={p.titulo}
-                            onChange={(e) =>
-                              parte(i, { ...p, titulo: e.target.value })
-                            }
-                          />
-                        </label>
-                        <label>
-                          Referencia o detalle adicional
-                          <textarea
-                            value={p.texto}
-                            onChange={(e) =>
-                              parte(i, { ...p, texto: e.target.value })
-                            }
-                          />
-                        </label>
-                        {p.tipo_actividad !== "informativa" && (
-                          <label>
-                            Minutos (vacío = pendiente)
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={p.duracion_minutos ?? ""}
-                              onChange={(e) =>
-                                parte(i, {
-                                  ...p,
-                                  duracion_minutos:
-                                    e.target.value === ""
-                                      ? null
-                                      : Number(e.target.value),
-                                })
-                              }
-                            />
-                          </label>
-                        )}
-                      </div>
-                      {p.asignaciones.map((a, j) => (
-                        <div
-                          className="editor-cabecera"
-                          key={a.id || `p${j}`}
-                          id={`puesto-editor-${i}-${j}`}
-                          tabIndex={-1}
-                          onFocusCapture={() => {
-                            ultimoPuesto.current = { actividad: i, puesto: j };
-                          }}
-                        >
-                          <label>
-                            Rol
-                            <input
-                              value={a.rol}
-                              placeholder="Ej.: Estudiante, Ayudante, Oración…"
-                              onChange={(e) =>
-                                parte(i, {
-                                  ...p,
-                                  asignaciones: p.asignaciones.map((a, k) =>
-                                    j === k ? { ...a, rol: e.target.value } : a,
-                                  ),
-                                })
-                              }
-                            />
-                          </label>
-                          <SelectorPersona
-                            etiqueta="Participante"
-                            contexto={`Actividad ${i + 1} · ${p.titulo || p.seccion || "Sin tema"} · ${a.rol || `Puesto ${j + 1}`}`}
-                            personas={catalogo?.personas || []}
-                            valor={a.persona}
-                            fechaReferencia={doc.fecha}
-                            onChange={(persona) =>
-                              parte(i, {
-                                ...p,
-                                asignaciones: p.asignaciones.map((a, k) =>
-                                  j === k ? { ...a, persona } : a,
-                                ),
-                              })
-                            }
-                          />
-                          <label>
-                            Necesario para publicar
-                            <span className="solo-lectores">
-                              {" "}
-                              · Actividad {i + 1} · {a.rol || `Puesto ${j + 1}`}
-                            </span>
-                            <select
-                              value={
-                                a.requerido == null
-                                  ? "unknown"
-                                  : String(a.requerido)
-                              }
-                              onChange={(e) =>
-                                parte(i, {
-                                  ...p,
-                                  asignaciones: p.asignaciones.map(
-                                    (puesto, k) =>
-                                      j === k
-                                        ? {
-                                            ...puesto,
-                                            requerido:
-                                              e.target.value === "unknown"
-                                                ? null
-                                                : e.target.value === "true",
-                                          }
-                                        : puesto,
-                                  ),
-                                })
-                              }
-                            >
-                              <option value="unknown">Por definir</option>
-                              <option value="true">Sí</option>
-                              <option value="false">No</option>
-                            </select>
-                          </label>
-                          <p className="ayuda">
-                            {a.requerido == null
-                              ? "Puesto pendiente de clasificación"
-                              : a.requerido
-                                ? a.persona === null
-                                  ? "Puesto requerido e incompleto"
-                                  : "Puesto requerido con participante"
-                                : "Puesto opcional"}
-                            {a.persona === null && " · Sin participante"}
+                          </div>
+                          <p className="texto-multilinea">{p.texto}</p>
+                          <p>
+                            {p.duracion_minutos == null
+                              ? "Duración pendiente"
+                              : `${p.duracion_minutos} min`}
                           </p>
-                          {!publicado && (
-                            <button
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    "¿Quitar este puesto del borrador?",
-                                  )
-                                )
-                                  parte(i, {
-                                    ...p,
-                                    asignaciones: p.asignaciones.filter(
-                                      (_, k) => k !== j,
-                                    ),
-                                  });
+                          <dl className="admin-valores">
+                            {p.asignaciones.map((a, j) => (
+                              <div
+                                key={a.id || j}
+                                id={`puesto-editor-${i}-${j}`}
+                                tabIndex={-1}
+                              >
+                                <dt>{a.rol}</dt>
+                                <dd>
+                                  <BotonSeleccion
+                                    etiqueta={`Seleccionar ${a.rol} de actividad ${i + 1}`}
+                                    valor={
+                                      catalogo?.personas.find(
+                                        (v) => v.id === a.persona,
+                                      )?.nombre || "Sin asignar"
+                                    }
+                                    disabled={renglon.activo !== null}
+                                    onClick={() => {
+                                      renglon.abrir(i);
+                                      requestAnimationFrame(() => {
+                                        const selector = document
+                                          .getElementById(
+                                            `puesto-editor-${i}-${j}`,
+                                          )
+                                          ?.querySelector<HTMLInputElement>(
+                                            'input[role="combobox"]',
+                                          );
+                                        selector?.focus();
+                                        selector?.click();
+                                      });
+                                    }}
+                                  />
+                                  <small>
+                                    {" "}
+                                    ·{" "}
+                                    {a.requerido == null
+                                      ? "Por definir"
+                                      : a.requerido
+                                        ? "Necesario"
+                                        : "Opcional"}
+                                  </small>
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </>
+                      ) : (
+                        <>
+                          <div className="editor-cabecera">
+                            <details
+                              open={!integrado}
+                              className="formato-actividad"
+                            >
+                              <summary>
+                                Formato:{" "}
+                                {catalogo?.tipos.find(
+                                  ([v]) => v === p.tipo_actividad,
+                                )?.[1] || p.tipo_actividad}
+                              </summary>
+                              <label>
+                                Sección
+                                <input
+                                  list="secciones-programa"
+                                  value={p.seccion}
+                                  onChange={(e) =>
+                                    parte(i, { ...p, seccion: e.target.value })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                Tipo de actividad
+                                <select
+                                  value={p.tipo_actividad}
+                                  onChange={(e) =>
+                                    parte(i, {
+                                      ...p,
+                                      tipo_actividad: e.target.value,
+                                      duracion_minutos:
+                                        e.target.value === "informativa"
+                                          ? null
+                                          : p.duracion_minutos,
+                                    })
+                                  }
+                                >
+                                  {catalogo?.tipos.map(([v, t]) => (
+                                    <option key={v} value={v}>
+                                      {t}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </details>
+                            <label>
+                              {p.tipo_actividad === "cancion"
+                                ? "Canción: número o referencia"
+                                : tipo === "publica" &&
+                                    p.seccion === "Discurso público"
+                                  ? "Tema del discurso"
+                                  : "Tema o referencia principal"}
+                              <input
+                                value={p.titulo}
+                                onChange={(e) =>
+                                  parte(i, { ...p, titulo: e.target.value })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Referencia o detalle adicional
+                              <textarea
+                                value={p.texto}
+                                onChange={(e) =>
+                                  parte(i, { ...p, texto: e.target.value })
+                                }
+                              />
+                            </label>
+                            {p.tipo_actividad !== "informativa" && (
+                              <label>
+                                Minutos (vacío = pendiente)
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  value={p.duracion_minutos ?? ""}
+                                  onChange={(e) =>
+                                    parte(i, {
+                                      ...p,
+                                      duracion_minutos:
+                                        e.target.value === ""
+                                          ? null
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                />
+                              </label>
+                            )}
+                          </div>
+                          {p.asignaciones.map((a, j) => (
+                            <div
+                              className="editor-cabecera"
+                              key={a.id || `p${j}`}
+                              id={`puesto-editor-${i}-${j}`}
+                              tabIndex={-1}
+                              onFocusCapture={() => {
+                                ultimoPuesto.current = {
+                                  actividad: i,
+                                  puesto: j,
+                                };
                               }}
                             >
-                              Quitar puesto
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                      <div className="acciones">
-                        {(p.tipo_actividad === "demostracion"
-                          ? ["Estudiante", "Ayudante"]
-                          : p.tipo_actividad === "estudio"
-                            ? ["Conductor", "Lector"]
-                            : p.tipo_actividad === "oracion"
-                              ? ["Oración"]
-                              : p.tipo_actividad === "expositiva"
-                                ? [tipo === "publica" ? "Orador" : "Encargado"]
-                                : ["Participante"]
-                        )
-                          .filter(
-                            (rol) => !p.asignaciones.some((a) => a.rol === rol),
-                          )
-                          .map((rol) => (
+                              <label>
+                                Rol
+                                <input
+                                  value={a.rol}
+                                  placeholder="Ej.: Estudiante, Ayudante, Oración…"
+                                  onChange={(e) =>
+                                    parte(i, {
+                                      ...p,
+                                      asignaciones: p.asignaciones.map(
+                                        (a, k) =>
+                                          j === k
+                                            ? { ...a, rol: e.target.value }
+                                            : a,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </label>
+                              <SelectorPersona
+                                etiqueta="Participante"
+                                contexto={`Actividad ${i + 1} · ${p.titulo || p.seccion || "Sin tema"} · ${a.rol || `Puesto ${j + 1}`}`}
+                                personas={catalogo?.personas || []}
+                                valor={a.persona}
+                                fechaReferencia={doc.fecha}
+                                onChange={(persona) =>
+                                  parte(i, {
+                                    ...p,
+                                    asignaciones: p.asignaciones.map((a, k) =>
+                                      j === k ? { ...a, persona } : a,
+                                    ),
+                                  })
+                                }
+                              />
+                              <label>
+                                Necesario para publicar
+                                <span className="solo-lectores">
+                                  {" "}
+                                  · Actividad {i + 1} ·{" "}
+                                  {a.rol || `Puesto ${j + 1}`}
+                                </span>
+                                <select
+                                  value={
+                                    a.requerido == null
+                                      ? "unknown"
+                                      : String(a.requerido)
+                                  }
+                                  onChange={(e) =>
+                                    parte(i, {
+                                      ...p,
+                                      asignaciones: p.asignaciones.map(
+                                        (puesto, k) =>
+                                          j === k
+                                            ? {
+                                                ...puesto,
+                                                requerido:
+                                                  e.target.value === "unknown"
+                                                    ? null
+                                                    : e.target.value === "true",
+                                              }
+                                            : puesto,
+                                      ),
+                                    })
+                                  }
+                                >
+                                  <option value="unknown">Por definir</option>
+                                  <option value="true">Sí</option>
+                                  <option value="false">No</option>
+                                </select>
+                              </label>
+                              <p className="ayuda">
+                                {a.requerido == null
+                                  ? "Puesto pendiente de clasificación"
+                                  : a.requerido
+                                    ? a.persona === null
+                                      ? "Puesto requerido e incompleto"
+                                      : "Puesto requerido con participante"
+                                    : "Puesto opcional"}
+                                {a.persona === null && " · Sin participante"}
+                              </p>
+                              {!publicado && (
+                                <button
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        "¿Quitar este puesto del borrador?",
+                                      )
+                                    )
+                                      parte(i, {
+                                        ...p,
+                                        asignaciones: p.asignaciones.filter(
+                                          (_, k) => k !== j,
+                                        ),
+                                      });
+                                  }}
+                                >
+                                  Quitar puesto
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          <div className="acciones">
+                            {(p.tipo_actividad === "demostracion"
+                              ? ["Estudiante", "Ayudante"]
+                              : p.tipo_actividad === "estudio"
+                                ? ["Conductor", "Lector"]
+                                : p.tipo_actividad === "oracion"
+                                  ? ["Oración"]
+                                  : p.tipo_actividad === "expositiva"
+                                    ? [
+                                        tipo === "publica"
+                                          ? "Orador"
+                                          : "Encargado",
+                                      ]
+                                    : ["Participante"]
+                            )
+                              .filter(
+                                (rol) =>
+                                  !p.asignaciones.some((a) => a.rol === rol),
+                              )
+                              .map((rol) => (
+                                <button
+                                  key={rol}
+                                  onClick={() =>
+                                    parte(i, {
+                                      ...p,
+                                      asignaciones: [
+                                        ...p.asignaciones,
+                                        { rol, persona: null, requerido: null },
+                                      ],
+                                    })
+                                  }
+                                >
+                                  Agregar {rol}
+                                </button>
+                              ))}
                             <button
-                              key={rol}
                               onClick={() =>
                                 parte(i, {
                                   ...p,
                                   asignaciones: [
                                     ...p.asignaciones,
-                                    { rol, persona: null, requerido: null },
+                                    {
+                                      rol: "Participante",
+                                      persona: null,
+                                      requerido: null,
+                                    },
                                   ],
                                 })
                               }
                             >
-                              Agregar {rol}
+                              Agregar rol/puesto
                             </button>
-                          ))}
-                        <button
-                          onClick={() =>
-                            parte(i, {
-                              ...p,
-                              asignaciones: [
-                                ...p.asignaciones,
-                                {
-                                  rol: "Participante",
-                                  persona: null,
-                                  requerido: null,
-                                },
-                              ],
-                            })
-                          }
-                        >
-                          Agregar rol/puesto
-                        </button>
-                        <button disabled={i === 0} onClick={() => mover(i, -1)}>
-                          Subir
-                        </button>
-                        <button
-                          disabled={i === doc.partes.length - 1}
-                          onClick={() => mover(i, 1)}
-                        >
-                          Bajar
-                        </button>
-                        {!publicado && (
-                          <button
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  "¿Quitar esta actividad y sus puestos del borrador?",
-                                )
-                              )
-                                cambiar({
-                                  ...doc,
-                                  partes: doc.partes.filter((_, j) => i !== j),
-                                });
-                            }}
-                          >
-                            Quitar actividad
-                          </button>
-                        )}
-                      </div>
+                            <button
+                              disabled={i === 0}
+                              onClick={() => {
+                                mover(i, -1);
+                                renglon.posicionar(i - 1);
+                              }}
+                            >
+                              Subir
+                            </button>
+                            <button
+                              disabled={i === doc.partes.length - 1}
+                              onClick={() => {
+                                mover(i, 1);
+                                renglon.posicionar(i + 1);
+                              }}
+                            >
+                              Bajar
+                            </button>
+                            {!publicado && (
+                              <button
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      "¿Quitar esta actividad y sus puestos del borrador?",
+                                    )
+                                  )
+                                    cambiar({
+                                      ...doc,
+                                      partes: doc.partes.filter(
+                                        (_, j) => i !== j,
+                                      ),
+                                    });
+                                }}
+                              >
+                                Quitar actividad
+                              </button>
+                            )}
+                          </div>
+                          <p className="ayuda">
+                            Guardar conserva la transacción del programa
+                            completo y todos sus cambios pendientes.
+                          </p>
+                          <div className="acciones">
+                            <button
+                              className="boton"
+                              onClick={() => void renglon.guardar()}
+                            >
+                              {publicado
+                                ? "Publicar corrección del programa"
+                                : "Guardar programa"}
+                            </button>
+                            <button type="button" onClick={renglon.cancelar}>
+                              Cancelar edición
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </article>
                   ))}
                   <datalist id="secciones-programa">
@@ -1297,11 +1469,7 @@ export function EditorReunion({
           </p>
           <Programa registro={preview} seccion="entre-semana" permisos={null} />
           <div className="acciones">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setPreview(null)}
-            >
+            <button type="button" disabled={busy} onClick={volverDeVistaPrevia}>
               Volver a editar
             </button>
             <button

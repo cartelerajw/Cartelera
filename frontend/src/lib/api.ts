@@ -1,3 +1,28 @@
+const guardadoSinConfirmar =
+  "No se pudo confirmar el guardado. Tus cambios siguen en esta pantalla. Comprueba la conexión y revisa si se guardaron antes de volver a intentarlo.";
+
+/** Una respuesta HTML no confirma una escritura; nunca mostrar su contenido como error. */
+export function comprobarRespuestaEdicion(respuesta: Response): void {
+  if (respuesta.headers.get("content-type")?.includes("application/json"))
+    return;
+  if (respuesta.status === 401 || respuesta.status === 403)
+    throw new Error(
+      "Tu sesión o tus permisos no permiten completar la operación. Tus cambios siguen en esta pantalla. Comprueba tu acceso antes de reintentar.",
+    );
+  throw new Error(guardadoSinConfirmar);
+}
+
+export function mensajeErrorEdicion(error: unknown): string {
+  if (
+    error instanceof Error &&
+    !(error instanceof TypeError) &&
+    !(error instanceof SyntaxError) &&
+    error.message.trim()
+  )
+    return error.message;
+  return guardadoSinConfirmar;
+}
+
 export function errorFormulario(valor: unknown): string {
   const etiquetas: Record<string, string> = {
     partes: "Actividad",
@@ -25,7 +50,9 @@ export function errorFormulario(valor: unknown): string {
   const colecciones = new Set(["partes", "asignaciones", "apoyos", "filas"]);
   function mensajes(dato: unknown, ruta: string[] = []): string[] {
     if (typeof dato === "string")
-      return dato.trim() ? [`${ruta.length ? `${ruta.join(" · ")}: ` : ""}${dato}`] : [];
+      return dato.trim()
+        ? [`${ruta.length ? `${ruta.join(" · ")}: ` : ""}${dato}`]
+        : [];
     if (Array.isArray(dato))
       return dato.flatMap((item) => mensajes(item, ruta));
     if (dato && typeof dato === "object")
@@ -44,7 +71,9 @@ export function errorFormulario(valor: unknown): string {
       });
     return [];
   }
-  return mensajes(valor).join("\n") || "No se pudo guardar. Revisa el formulario.";
+  return (
+    mensajes(valor).join("\n") || "No se pudo guardar. Revisa el formulario."
+  );
 }
 
 export interface EstadoServidor {

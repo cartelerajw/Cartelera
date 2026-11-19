@@ -214,7 +214,19 @@ export async function obtener<T>(
   url: string,
   signal?: AbortSignal,
 ): Promise<T> {
-  const r = await fetch(url, { credentials: "same-origin", signal });
+  let r: Response;
+  try {
+    r = await fetch(url, { credentials: "same-origin", signal });
+  } catch (error) {
+    if (
+      signal?.aborted ||
+      (error instanceof Error && error.name === "AbortError")
+    )
+      throw error;
+    throw new Error(
+      "No se pudo conectar con el servidor. Comprueba la conexión e intenta nuevamente.",
+    );
+  }
   if (!r.ok) {
     if (r.status === 403)
       throw new Error(
@@ -232,7 +244,18 @@ export async function obtener<T>(
   }
   if (!r.headers.get("content-type")?.includes("application/json"))
     throw new Error("El servidor no devolvió la información esperada.");
-  return r.json() as Promise<T>;
+  try {
+    return (await r.json()) as T;
+  } catch (error) {
+    if (
+      signal?.aborted ||
+      (error instanceof Error && error.name === "AbortError")
+    )
+      throw error;
+    throw new Error(
+      "El servidor no devolvió la información esperada. Intenta nuevamente.",
+    );
+  }
 }
 
 export async function obtenerTerritorios(

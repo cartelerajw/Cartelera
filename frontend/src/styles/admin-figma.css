@@ -1,0 +1,308 @@
+/* Solo herramientas autenticadas: no altera la consulta pública. */
+.admin-controles-complementarios {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.admin-figma {
+  --admin-borde: #dddcd5;
+  --admin-papel: #fff;
+  --admin-campo: #faf9f4;
+  --admin-fecha: #eee3a3;
+  max-width: 1240px;
+  margin: 1.5rem auto;
+  min-width: 0;
+  font-family: "Noto Sans", sans-serif;
+}
+.admin-figma :is(h1, h2, h3, h4, p, dd, dt) {
+  overflow-wrap: anywhere;
+}
+.admin-figma > :is(h1, h2) {
+  text-align: center;
+  font-weight: 500;
+}
+.admin-figma .lista-programas,
+.admin-figma > fieldset {
+  min-width: 0;
+}
+.admin-figma .lista-programas {
+  display: grid;
+  gap: 16px;
+}
+.admin-renglon {
+  border: 1px solid var(--admin-borde);
+  border-radius: 12px;
+  background: var(--admin-papel);
+  overflow: clip;
+  padding: 16px;
+  min-width: 0;
+}
+.admin-renglon::before {
+  content: "";
+  display: block;
+  height: 5px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--admin-fecha), #171717);
+  margin: -16px -16px 14px;
+}
+.admin-renglon-cabecera {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.admin-renglon-cabecera :is(h2, h3) {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+.admin-renglon-cabecera small {
+  font-size: 0.8rem;
+}
+.admin-figma .admin-lapiz,
+.admin-figma .admin-seleccion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.admin-figma .admin-lapiz {
+  flex-shrink: 0;
+}
+.admin-figma .abrir-personas {
+  min-width: 44px;
+  min-height: 44px;
+}
+.admin-figma .admin-seleccion {
+  justify-content: start;
+  max-width: 100%;
+  text-align: left;
+}
+.admin-seleccion span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-figma :is(.admin-lapiz, .admin-seleccion):hover:not(:disabled) {
+  background: #f0eee2;
+  border-color: var(--admin-borde);
+}
+.admin-figma :is(.admin-lapiz, .admin-seleccion):focus-visible {
+  outline: 3px solid #184e79;
+  outline-offset: 2px;
+}
+.admin-figma .admin-seleccion img {
+  transform: rotate(180deg);
+  flex-shrink: 0;
+}
+.admin-figma img {
+  object-fit: contain;
+}
+.admin-figma button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.admin-valores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px 24px;
+  margin: 12px 0;
+}
+.admin-valores > div {
+  min-width: 0;
+}
+.admin-valores dt,
+.admin-datos-salida dt {
+  color: #666;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+.admin-valores dd,
+.admin-datos-salida dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.admin-figma .panel-formulario {
+  padding: 16px 0 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.admin-figma .panel-formulario > fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px 24px;
+  min-width: 0;
+}
+.admin-figma .panel-formulario > fieldset > :is(details, .acciones, .ayuda) {
+  grid-column: 1 / -1;
+}
+.admin-figma :is(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+.admin-figma .panel-campo {
+  min-width: 0;
+}
+.admin-selector {
+  min-width: 0;
+}
+.admin-busqueda-selector {
+  font-size: 0.8rem;
+}
+.admin-opciones-multiples {
+  max-height: 18rem;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--admin-borde);
+  border-radius: 6px;
+}
+.admin-opciones-multiples label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.admin-figma .panel-opcion input,
+.admin-opciones-multiples input[type="checkbox"] {
+  width: auto;
+}
+.admin-figma .salida-editor {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 18px;
+  margin: 16px 0;
+  padding: 0;
+  border: 1px solid var(--admin-borde);
+  border-radius: 12px;
+  overflow: visible;
+}
+.admin-salida-fecha {
+  background: var(--admin-fecha);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 8px;
+  border-radius: 11px 0 0 11px;
+}
+.admin-salida-fecha > span {
+  font-size: 38px;
+}
+.admin-salida-fecha small {
+  text-transform: uppercase;
+  text-align: center;
+}
+.admin-salida-cuerpo {
+  min-width: 0;
+  margin: 14px 18px 14px 0;
+  padding: 14px 18px;
+  background: var(--admin-campo);
+  border: 1px solid var(--admin-borde);
+  border-radius: 12px;
+}
+.admin-datos-salida {
+  margin: 8px 0;
+}
+.admin-datos-salida > div {
+  display: grid;
+  grid-template-columns: 125px minmax(0, 1fr);
+  align-items: center;
+}
+.admin-acciones-secundarias {
+  border-top: 1px solid var(--admin-borde);
+  padding-top: 10px;
+  margin-top: 12px;
+}
+.admin-figma .admin-actividad-lectura {
+  position: relative;
+  padding-right: 52px;
+}
+.admin-actividad-lectura > .admin-lapiz {
+  position: absolute;
+  right: 4px;
+  top: 8px;
+}
+.admin-actividad-lectura .hoja-personas > div > small {
+  display: block;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: #666;
+}
+.admin-actividad-lectura .estado-puesto {
+  margin-top: 0;
+}
+.admin-figma .admin-editando {
+  outline: 2px solid #8c7d42;
+  outline-offset: 2px;
+}
+.alto-contraste .admin-figma {
+  --admin-borde: #fff;
+  --admin-papel: #000;
+  --admin-campo: #000;
+  --admin-fecha: #222;
+  color: #fff;
+}
+.alto-contraste .admin-figma :is(dt, small) {
+  color: #fff;
+}
+.alto-contraste .admin-figma :is(.admin-lapiz, .admin-seleccion) img {
+  filter: invert(1);
+}
+@media (max-width: 768px) {
+  .admin-figma {
+    margin: 12px 0;
+  }
+  .admin-figma .salida-editor {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .admin-salida-cuerpo {
+    padding: 12px;
+    margin: 10px 10px 10px 0;
+  }
+  .admin-datos-salida > div {
+    grid-template-columns: 1fr;
+    margin: 10px 0;
+  }
+  .admin-figma .barra-editor {
+    position: static;
+  }
+}
+@media (max-width: 480px) {
+  .admin-figma .salida-editor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .admin-salida-fecha {
+    flex-direction: row;
+    justify-content: start;
+    gap: 12px;
+    padding: 8px 14px;
+    border-radius: 11px 11px 0 0;
+  }
+  .admin-salida-fecha > span {
+    font-size: 28px;
+  }
+  .admin-salida-cuerpo {
+    margin: 10px;
+  }
+  .admin-figma .acciones {
+    gap: 8px;
+  }
+  .admin-figma .acciones > button {
+    white-space: normal;
+  }
+}

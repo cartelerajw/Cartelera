@@ -240,8 +240,12 @@ export function SelectorPersonaIntegrado({
           etiqueta={contexto ? `${etiqueta} · ${contexto}` : etiqueta}
           onCerrar={cerrarHistorial}
           onElegir={(persona) => {
-            if (persona !== valor) onChange(persona);
-            cerrarHistorial();
+            setHistorial(false);
+            elegir(persona);
+            // Esperar al desmontaje del diálogo nativo antes de devolver el foco.
+            requestAnimationFrame(() =>
+              input.current?.focus({ preventScroll: true }),
+            );
           }}
         />
       )}
