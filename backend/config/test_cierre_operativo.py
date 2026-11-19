@@ -72,4 +72,3 @@ class PaginacionPDFTests(TestCase):
         for numero in range(12):
             pagina = next(t for t in textos if f"CUERPO_FICTICIO_{numero:02}" in t)
             self.assertIn(f"{numero + 8:02}:00 - Presencial", pagina)
-

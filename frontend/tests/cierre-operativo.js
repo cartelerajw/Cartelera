@@ -36,21 +36,41 @@ async (page) => {
   const cambiado = `${texto} RESPUESTA INTERRUMPIDA`;
   await nombre.fill(cambiado);
   perderRespuesta = true;
-  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Guardar cambios", exact: true })
+    .click();
   await page.locator('.panel-formulario [role="alert"]').waitFor();
-  ok("Respuesta perdida conserva edición local", (await nombre.inputValue()) === cambiado);
+  ok(
+    "Respuesta perdida conserva edición local",
+    (await nombre.inputValue()) === cambiado,
+  );
   const persistido = await page.evaluate(async (texto) => {
-    const r = await fetch(`/api/panel/personas/?buscar=${encodeURIComponent(texto)}`);
+    const r = await fetch(
+      `/api/panel/personas/?buscar=${encodeURIComponent(texto)}`,
+    );
     return (await r.json()).registros;
   }, cambiado);
-  ok("Se distingue confirmación perdida de escritura fallida", persistido.length === 1);
+  ok(
+    "Se distingue confirmación perdida de escritura fallida",
+    persistido.length === 1,
+  );
   perderRespuesta = false;
   const conflicto = page.waitForResponse(
-    (r) => r.request().method() === "PUT" && r.url().includes("/api/panel/personas/"),
+    (r) =>
+      r.request().method() === "PUT" &&
+      r.url().includes("/api/panel/personas/"),
   );
-  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
-  ok("Reintento obsoleto se rechaza sin sobrescribir", (await conflicto).status() === 409);
-  ok("Conflicto mantiene valores locales", (await nombre.inputValue()) === cambiado);
+  await page
+    .getByRole("button", { name: "Guardar cambios", exact: true })
+    .click();
+  ok(
+    "Reintento obsoleto se rechaza sin sobrescribir",
+    (await conflicto).status() === 409,
+  );
+  ok(
+    "Conflicto mantiene valores locales",
+    (await nombre.inputValue()) === cambiado,
+  );
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   await page.reload();
   await page.getByRole("button", { name: "Personas", exact: true }).click();
