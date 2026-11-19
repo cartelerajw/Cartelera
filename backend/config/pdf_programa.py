@@ -10,7 +10,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from .cartelera import periodo, salidas_queryset
@@ -70,17 +70,18 @@ def programa_predicacion(request):
     ]
     previous = None
     for obj in qs:
+        bloque = []
         if previous != obj.fecha:
-            story.append(Paragraph(obj.fecha.strftime("%d/%m/%Y"), heading))
+            bloque.append(Paragraph(obj.fecha.strftime("%d/%m/%Y"), heading))
             previous = obj.fecha
-        story.append(
+        bloque.append(
             Paragraph(
                 f"{obj.hora:%H:%M} - {text(obj.get_modalidad_display())}"
                 + (" - CANCELADA" if obj.estado == "cancelado" else ""),
                 heading,
             )
         )
-        story.append(
+        bloque.append(
             Paragraph(
                 "Lugar: "
                 + text(obj.lugar or obj.get_modalidad_display())
@@ -97,10 +98,13 @@ def programa_predicacion(request):
         )
         territories = ", ".join(t.codigo for t in obj.territorios.all())
         if territories:
-            story.append(Paragraph("Territorios: " + text(territories), body))
+            bloque.append(Paragraph("Territorios: " + text(territories), body))
         if obj.notas:
-            story.append(Paragraph(text(obj.notas), body))
-        story.append(Spacer(1, 4))
+            bloque.append(Paragraph(text(obj.notas), body))
+        bloque.append(Spacer(1, 4))
+        # Si una salida cabe en una página, no separar su hora del punto de encuentro.
+        # ReportLab permite dividir bloques que exceden una página completa.
+        story.append(KeepTogether(bloque))
     if not qs:
         story.append(Paragraph("No hay salidas publicadas en este periodo.", body))
 

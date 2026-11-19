@@ -2,6 +2,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from congregacion.models import Persona
+from predicacion.models import Lugar, Salida
 
 
 class LimitesEntradaTests(TestCase):
@@ -28,3 +29,47 @@ class LimitesEntradaTests(TestCase):
         )
         self.assertEqual(respuesta.status_code, 400)
         self.assertFalse(Persona.objects.exists())
+
+
+class PaginacionPDFTests(TestCase):
+    def test_salida_con_notas_extensas_puede_continuar_en_otras_paginas(self):
+        import pypdfium2 as pdfium
+
+        Salida.objects.create(
+            fecha="2026-11-18", hora="10:00", modalidad="telefonica",
+            conductor=Persona.objects.create(nombre="Persona FICTICIA PDF extenso"),
+            estado="publicado",
+            notas="INICIO_FICTICIO\n" + ("Línea pública ficticia de prueba.\n" * 160) + "FIN_FICTICIO",
+        )
+        respuesta = self.client.get("/api/salidas/pdf/?desde=2026-11-18&hasta=2026-11-18")
+        self.assertEqual(respuesta.status_code, 200)
+        with pdfium.PdfDocument(respuesta.content) as documento:
+            self.assertGreater(len(documento), 1)
+            texto = "".join(p.get_textpage().get_text_range() for p in documento)
+        self.assertIn("INICIO_FICTICIO", texto)
+        self.assertIn("FIN_FICTICIO", texto)
+
+    def test_salida_breve_conserva_encabezado_y_cuerpo_en_la_misma_pagina(self):
+        import pypdfium2 as pdfium
+
+        persona = Persona.objects.create(nombre="Persona FICTICIA PDF")
+        lugar = Lugar.objects.create(nombre="Lugar FICTICIO PDF", direccion="Esquina ficticia")
+        for numero in range(12):
+            Salida.objects.create(
+                fecha="2026-11-18",
+                hora=f"{numero + 8:02}:00",
+                modalidad="presencial",
+                conductor=persona,
+                lugar=lugar,
+                estado="publicado",
+                notas=f"CUERPO_FICTICIO_{numero:02}",
+            )
+        respuesta = self.client.get("/api/salidas/pdf/?desde=2026-11-18&hasta=2026-11-18")
+        self.assertEqual(respuesta.status_code, 200)
+        with pdfium.PdfDocument(respuesta.content) as documento:
+            textos = [p.get_textpage().get_text_range() for p in documento]
+        self.assertGreater(len(textos), 1)
+        for numero in range(12):
+            pagina = next(t for t in textos if f"CUERPO_FICTICIO_{numero:02}" in t)
+            self.assertIn(f"{numero + 8:02}:00 - Presencial", pagina)
+
