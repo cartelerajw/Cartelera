@@ -1,6 +1,6 @@
 # Piloto 4C — Vida y Ministerio y consulta pública
 
-**Guion preparado; sesión humana no autorizada ni ejecutada.** Solo se autorizó su preparación técnica. No convocar responsables hasta nueva confirmación. No hay tiempo máximo de aceptación: esta primera sesión establecerá una referencia real.
+**Preparación técnica aprobada; piloto local habilitado, pendiente de confirmación del momento de inicio.** Sesión humana no iniciada. Usar la [lista previa del facilitador](inicio-piloto-4c.md) y entregar únicamente [consignas separadas al participante](consignas-piloto-4c.md). No hay tiempo máximo de aceptación: esta primera sesión establecerá una referencia real.
 
 ## Preparación del facilitador
 
