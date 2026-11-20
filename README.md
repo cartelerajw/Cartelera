@@ -2,7 +2,7 @@
 
 Monolito modular: Django + Django REST Framework, React + TypeScript + Vite y PostgreSQL.
 
-**Etapa actual: aplicación funcional de Etapa 3 implementada localmente.** Edición dentro de la cartelera y Administración para encargados; Django Admin para configuración avanzada. Se realizó una [primera carga pública local](docs/carga-publica-inicial.md) de territorios, manzanas, personas, grupos y borradores de Vida y Ministerio. No se modificó el sitio publicado. Migración restante y despliegue siguen pendientes.
+**Etapa actual: preparación operativa (Etapa 4).** La base funcional de Etapa 3 y el cierre técnico `136ed8b` se conservan. Edición dentro de la cartelera y Administración para encargados; Django Admin para configuración avanzada. Se realizó una [primera carga pública local](docs/carga-publica-inicial.md); el [diagnóstico operativo autorizado](docs/preparacion-operativa/README.md) prepara su revisión sin aplicar cambios. Aceptación, correcciones de datos autorizadas y despliegue siguen pendientes.
 
 ## Empezar
 
@@ -15,6 +15,7 @@ No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse 
 
 ## Documentación
 
+- [Preparación operativa: diagnóstico real, matrices privadas y decisiones pendientes](docs/preparacion-operativa/README.md).
 - [Cierre integral local — pruebas del 18–19/11/2026, manual y aceptación pendiente](docs/cierre-operativo/README.md).
 - [Estado y próximos pasos — revisión del 18/11/2026](docs/estado-actual-2026-11-18.md).
 - [Dirección de encuentro pública y mapa a pantalla completa](docs/implementacion/mapa-direccion-publica.md).
