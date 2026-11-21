@@ -1,5 +1,13 @@
 # Continuidad del proyecto local
 
+## 20/11/2026 — Semana 23–29 confirmada: preparación y pruebas independientes
+
+Consulta operativa de solo lectura: cero reuniones/salidas/períodos de limpieza para esa semana; 18 responsabilidades de catálogo, sin duplicarlas. Guía local íntegra reconocida: páginas 6–7, Lamentaciones 3–5, 16 actividades y 15 puestos sugeridos sin persona, todos Por definir. Estructuras y tareas privadas preparadas fuera de la base. Fechas efectivas reales pendientes; no confundir viernes 27/domingo 29 usados en pruebas con confirmación de agenda real.
+
+Base ficticia nueva `cartelera_semana_ficticia_20261120`, rol/propietario `cartelera_validacion`, origen loopback `.7:18007`, cookie y aviso propios; frontend/dependencias del cierre reutilizados. Cinco corridas finales de navegador: 72 comprobaciones aprobadas para VM desde PDF, Pública, Predicación, Limpieza/Responsabilidades y sustitución móvil/teclado. Guardar/Cancelar, reapertura, A02, vista previa y correcciones verificadas con participantes ficticios. No hubo aceptación humana, rediseño ni cambios de producto. `.6`, UAT y producción sin consultar o modificar. Ver [informe y pasos del administrador](preparacion-operativa/14-primera-semana-operativa.md).
+
+Límites que requieren decisión: Limpieza exige grupo incluso en borrador; Responsabilidad permanente exige persona y no es programa semanal. Apoyo de reuniones sí se prepara desde el propio editor sin exigir las personas definitivas. No se cambiaron modelos, reglas ni permisos. La comparación final conserva las 33 tablas operativas idénticas al estado posterior a las seis correcciones: cero escrituras reales nuevas. Las 123 apariciones y 130 A02 históricos permanecen pendientes. Próximo paso: confirmar fechas/insumos y decidir sobre limpieza pendiente antes de autorizar borradores reales concretos, sin exigir que toda la historia esté resuelta.
+
 ## 20/11/2026 — Seis correcciones autorizadas, aplicadas y verificadas
 
 El propietario aprobó humanamente las 78 identidades y la vigencia de los cinco grupos, pertenencias y diez responsables; después autorizó específicamente seis correcciones de `Persona.nombre`, respaldo, recuperación de prueba y seis auditorías. Se verificaron fuente/huellas/IDs/preimágenes, base/rol/propietario `cartelera` y `127.0.0.1:5432`. Cuenta Administrador existente atribuida a la ejecución técnica autorizada, sin simular login humano. Una transacción con bloqueos de tablas y seis filas conservó todas las demás relaciones y campos.

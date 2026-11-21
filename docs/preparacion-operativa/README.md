@@ -38,12 +38,13 @@ El corte final es del **19/11 a las 22:17:09 -03**, equivalente a `2026-11-20T01
 11. [Etapa 4.1: conciliación de personas y grupos](11-conciliacion-personas-grupos.md): 78 correspondencias y vigencia de los cinco grupos aprobadas humanamente; sin diferencias de pertenencia o responsables. Aplicación sin autorizar.
 12. [Plan específico de seis correcciones de nombre](12-plan-seis-correcciones-nombres.md): antecedente aprobado y ejecutado posteriormente, con su estado de cierre enlazado.
 13. [Resultado de las seis correcciones y continuidad](13-ejecucion-seis-correcciones.md): autorizado y ejecutado el 20/11; respaldo recuperable, ocho pruebas ficticias y verificación íntegra aprobados.
+14. [Primera semana operativa: preparación y pruebas aisladas](14-primera-semana-operativa.md): 23–29 confirmado; Guía compatible, 72 comprobaciones en `.7`, cero cargas reales; límites de limpieza/responsabilidades identificados.
 
 Herramientas: [instrucciones y pruebas](herramientas/README.md). No existe comando de aplicación de conciliaciones ni un importador de las decisiones CSV.
 
 ## Siguiente acción concreta
 
-La revisión humana de las **78 correspondencias y la vigencia de los cinco grupos** está aprobada. Las seis correcciones de nombre tuvieron autorización independiente y quedaron aplicadas y verificadas el 20/11, sin modificar IDs o relaciones. Confirmar ahora la semana candidata **23–29/11/2026** y revisar los lotes históricos que sean pertinentes para preparar sus programas. Hay 14 lotes privados preparados; sus 123 apariciones siguen pendientes y no heredan la aprobación del catálogo.
+La semana **23–29/11/2026 está confirmada**. Su preparación y edición se probaron en `.7`, sin alterar `.6` ni operativa. Revisar ahora fechas efectivas e insumos, y decidir cómo tratar el grupo pendiente de limpieza antes de autorizar cargas reales concretas. Las 78 identidades y cinco grupos están aprobados; seis nombres aplicados/verificados. Los 14 lotes históricos (123 apariciones) y los 130 A02 antiguos continúan pendientes, sin bloquear programas nuevos.
 
 En paralelo, el responsable de reuniones debe elegir la semana que se preparará para uso futuro y decidir qué borradores anteriores son históricos. No conviene convertir la finalización de los 130 puestos históricos en requisito automático para comenzar una nueva semana revisada.
 
