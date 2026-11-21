@@ -1,5 +1,11 @@
 # Continuidad del proyecto local
 
+## 21/11/2026 — Arranque local por doble clic
+
+Accesos `Encender Cartelera.cmd`, `Apagar Cartelera.cmd` y `Estado Cartelera.cmd`, con `scripts/Cartelera-Local.ps1`. Configuración privada en `datos-locales/ejecucion-local/config.json`, limitada al entorno ficticio existente `.8:18008`. Comprueba Django/PostgreSQL, compila React actual, inicia oculto o reconoce el proceso propio sin duplicarlo y abre el navegador. Para detener, identifica el servidor por puerto/comando del runtime y del Python del proyecto, compatible con el alias Microsoft Store; no detiene PostgreSQL ni otros entornos. No instala, migra ni resiembra al arrancar.
+
+Se comprobó apagado, estado apagado y nuevo arranque con respuesta HTTP 200 y aviso ficticio, manteniendo el servidor encendido al terminar. Rutas y logs privados fuera de Git; [guía de uso local](ejecucion-local.md). Operativa, UAT y `.6` sin intervenir.
+
 ## 21/11/2026 — Alcance confirmado: toda la aplicación
 
 El propietario aclaró que «100 % implementado y funcional» comprende toda Cartelera, manteniendo la restricción de no escribir/cargar/publicar datos reales sin autorización independiente. Se reutilizó el cierre, sin reauditar arquitectura ni introducir funcionalidades ajenas. Mejora concreta: desde una propuesta de Limpieza con solapamiento se abre directamente la semana guardada con sus datos/estado/versión, sin duplicarla; error de lectura conserva formulario y permite reintento. No cambia permisos ni publica.

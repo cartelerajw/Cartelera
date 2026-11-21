@@ -6,6 +6,8 @@ Monolito modular: Django + Django REST Framework, React + TypeScript + Vite y Po
 
 ## Empezar
 
+En la computadora ya preparada, utiliza **[Encender Cartelera.cmd](Encender%20Cartelera.cmd)** para abrir la versión actual con datos ficticios. Disponibles también Apagar y Estado. Consulta [ejecución local por doble clic](docs/ejecucion-local.md). No modifica la base operativa ni `.6`.
+
 1. Sigue [Instalación y ejecución](docs/instalacion.md).
 2. Abre React en http://127.0.0.1:5173/ y sigue la [guía de uso](docs/uso-aplicacion.md).
 3. Inicia sesión y edita desde la misma sección de la cartelera. Los encargados disponen además de [Administración](docs/panel-de-trabajo.md) en la cabecera.
