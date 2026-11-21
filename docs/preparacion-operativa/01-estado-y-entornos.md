@@ -1,5 +1,7 @@
 # Estado de partida y límites de autorización
 
+**Actualización 20/11/2026:** hubo una autorización adicional y acotada para seis cambios de nombre y seis auditorías, completados y verificados; respaldo restaurado en una base nueva y pruebas ficticias en otra, sin usar UAT/`.4`/`.6`. Ver [resultado](13-ejecucion-seis-correcciones.md). La tabla y los límites de lectura que siguen corresponden al diagnóstico previo del 19/11, no a la ejecución posterior. Ningún otro cambio de datos quedó autorizado.
+
 Se confirmó el checkout `C:\Users\David\Desktop\Cartelera`, rama `main`, HEAD inicial `136ed8b` y directorio limpio. Los diez commits del cierre permanecen intactos. Los nuevos commits de esta etapa se agregan después de esa referencia, sin reescribirlos ni hacer push.
 
 Las herramientas y sus pruebas se consolidaron en el commit local `fb88b0e`. La documentación de esta entrega se consolida posteriormente. No cambian archivos de `backend/`, `frontend/` o `deploy/`; no hay dependencias ni migraciones nuevas.

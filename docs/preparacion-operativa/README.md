@@ -2,6 +2,8 @@
 
 Actualización: **19/11/2026, America/Montevideo**. Producto de referencia: **`136ed8b`**, conservando sus diez commits locales de cierre. Esta etapa no reinicia arquitectura, auditoría o diseño. Los cambios aquí son documentación y herramientas auxiliares de lectura/revisión; no modifican la aplicación ni el esquema.
 
+**Actualización operativa 20/11/2026:** el propietario autorizó seis correcciones de nombre y seis auditorías, aplicadas y verificadas con respaldo y recuperación probada. Los párrafos de lectura y el inventario del 19/11 describen el corte anterior. Ver [resultado y continuidad](13-ejecucion-seis-correcciones.md).
+
 ## Estado
 
 Se ejecutó el diagnóstico de `cartelera`, en `127.0.0.1:5432`, tras autorización **expresa del usuario para solo lectura**. Se verificaron base, rol y propietario `cartelera`, y se utilizó `REPEATABLE READ READ ONLY` con límites de tiempo. No se modificaron registros, cuentas, clasificaciones, programas, permisos, UAT ni producción.
@@ -13,7 +15,7 @@ El corte final es del **19/11 a las 22:17:09 -03**, equivalente a `2026-11-20T01
 | Git y cierre técnico | Referencia confirmada; sin repetir 174 tests y 724 comprobaciones históricas |
 | Diagnóstico operativo | Ejecutado y agregado sin nombres en esta documentación |
 | Revisión privada | 16 CSV, incluido un lote de diez apariciones; propuestas vacías, decisiones pendientes |
-| Conciliación | Plan nuevo contrastado con el histórico; cero identidades confirmadas y cero aplicaciones |
+| Conciliación | Actualización 20/11: 78 identidades y cinco grupos aprobados; seis nombres aplicados y verificados con seis auditorías; 123 apariciones históricas pendientes |
 | A02 | 130 puestos identificados; no reclasificados |
 | Programas y vigencia | Inventariados; no hay reuniones/salidas futuras cargadas en el corte |
 | Aceptación `.6` | Disponible; 23 tablas de negocio coinciden con la semilla. Una cuenta con último acceso y un registro de sesión no acreditan aceptación |
@@ -33,12 +35,15 @@ El corte final es del **19/11 a las 22:17:09 -03**, equivalente a `2026-11-20T01
 8. [Plan de promoción a UAT](08-preparacion-uat.md).
 9. [Condiciones de producción](09-preparacion-produccion.md).
 10. [Rediseño futuro](10-plan-rediseno-futuro.md).
+11. [Etapa 4.1: conciliación de personas y grupos](11-conciliacion-personas-grupos.md): 78 correspondencias y vigencia de los cinco grupos aprobadas humanamente; sin diferencias de pertenencia o responsables. Aplicación sin autorizar.
+12. [Plan específico de seis correcciones de nombre](12-plan-seis-correcciones-nombres.md): antecedente aprobado y ejecutado posteriormente, con su estado de cierre enlazado.
+13. [Resultado de las seis correcciones y continuidad](13-ejecucion-seis-correcciones.md): autorizado y ejecutado el 20/11; respaldo recuperable, ocho pruebas ficticias y verificación íntegra aprobados.
 
 Herramientas: [instrucciones y pruebas](herramientas/README.md). No existe comando de aplicación de conciliaciones ni un importador de las decisiones CSV.
 
 ## Siguiente acción concreta
 
-Revisar en privado **el primer lote de diez variantes**, indicando por aparición confirmar identidad, rechazar propuesta o dejar pendiente, con motivo/revisor/fecha. Luego registrar esas decisiones por ID en la matriz completa. Las 123 filas no se aprueban en bloque por tener un candidato textual.
+La revisión humana de las **78 correspondencias y la vigencia de los cinco grupos** está aprobada. Las seis correcciones de nombre tuvieron autorización independiente y quedaron aplicadas y verificadas el 20/11, sin modificar IDs o relaciones. Confirmar ahora la semana candidata **23–29/11/2026** y revisar los lotes históricos que sean pertinentes para preparar sus programas. Hay 14 lotes privados preparados; sus 123 apariciones siguen pendientes y no heredan la aprobación del catálogo.
 
 En paralelo, el responsable de reuniones debe elegir la semana que se preparará para uso futuro y decidir qué borradores anteriores son históricos. No conviene convertir la finalización de los 130 puestos históricos en requisito automático para comenzar una nueva semana revisada.
 

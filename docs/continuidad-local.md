@@ -1,5 +1,15 @@
 # Continuidad del proyecto local
 
+## 20/11/2026 — Seis correcciones autorizadas, aplicadas y verificadas
+
+El propietario aprobó humanamente las 78 identidades y la vigencia de los cinco grupos, pertenencias y diez responsables; después autorizó específicamente seis correcciones de `Persona.nombre`, respaldo, recuperación de prueba y seis auditorías. Se verificaron fuente/huellas/IDs/preimágenes, base/rol/propietario `cartelera` y `127.0.0.1:5432`. Cuenta Administrador existente atribuida a la ejecución técnica autorizada, sin simular login humano. Una transacción con bloqueos de tablas y seis filas conservó todas las demás relaciones y campos.
+
+Respaldo custom SHA-256 restaurado en `cartelera_restore_nombres_20261120`: 33 tablas coincidentes antes de aplicar. Ocho escenarios finales del ejecutor aprobados exclusivamente con datos ficticios en `cartelera_test_nombres_20261120`; no sumar repeticiones como cobertura distinta. Verificación posterior en nueva conexión: seis nombres y seis auditorías correctos, otras 72 personas y 31 tablas intactas, auditorías anteriores conservadas, cero diferencias inesperadas. Un error privado de API de cursor después del commit se corrigió repitiendo solo lecturas; no se duplicaron escrituras.
+
+La matriz privada conserva los 78 pares REF/Persona: seis filas aplicadas/verificadas solo para nombre y 72 sin operación requerida. Fuentes anteriores y preimágenes preservadas; [informe agregado y evidencia](preparacion-operativa/13-ejecucion-seis-correcciones.md). Sin cambios de producto, dependencias, esquema, permisos, cuentas, UAT/`.4`/`.6`, publicación, Oracle o despliegue.
+
+Continuidad no destructiva preparada: 14 lotes para las 123 apariciones históricas aún pendientes (75 puestos, 16 conductores, 32 sin destino), copia de 130 decisiones A02 Por definir sin propuestas y tareas para cinco módulos. Semana candidata 23–29/11/2026 todavía no confirmada. Siguiente decisión: elegir semana y responsables; revisión contextual por aparición y autorización independiente para cualquier aplicación histórica, clasificación o creación. Rediseño pospuesto.
+
 ## 19/11/2026 — Etapa 4: diagnóstico operativo autorizado, sin aplicación
 
 El usuario acepta el cierre `136ed8b` y pospone el rediseño. Se verificó Git limpio en esa referencia antes de iniciar. Luego autorizó expresamente consultas de solo lectura de `cartelera` en `127.0.0.1:5432`, rol/propietario `cartelera`. Ver [preparación operativa](preparacion-operativa/README.md). Sin cambios de producto, modelos, migraciones, permisos, cuentas, datos reales, UAT, estilos, Figma, push o despliegue.

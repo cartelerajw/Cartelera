@@ -1,5 +1,7 @@
 # Conciliación supervisada, sin aplicación
 
+**Actualización 20/11/2026:** las 78 identidades y los cinco grupos quedaron aprobados; seis nombres del catálogo se corrigieron con autorización y verificación independientes ([resultado](13-ejecucion-seis-correcciones.md)). **Las 123 apariciones de este plan histórico continúan pendientes y no se aplicaron.** Las huellas y comparación de ocho modelos descritas abajo corresponden al corte anterior a esas correcciones, no al catálogo posterior. Se conservó el plan canónico y se prepararon 14 lotes complementarios privados; no regenerarlo ni heredar aprobaciones automáticamente.
+
 Se reutilizó `preparar_plan_conciliacion`, sin modificar su normalización, candidatos ni localización de destinos. La ejecución tuvo identidad verificada, sesión PostgreSQL con lectura por defecto y transacción `REPEATABLE READ READ ONLY`. No se crearon personas, asignaciones, apoyos, responsabilidades ni precursores.
 
 ## Plan actual de revisión
