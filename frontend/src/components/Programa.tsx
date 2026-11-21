@@ -157,6 +157,12 @@ export function Programa({
             <>
               <h3>{r.grupo}</h3>
               <p>Hasta {fechaLegible(r.fin)}</p>
+                <p>Limpieza de Vida y Ministerio y la Reunión de Fin de Semana.</p>
+                <p>
+                  <strong>Superintendente:</strong> {r.superintendente || "Por asignar"}
+                  <br />
+                  <strong>Auxiliar:</strong> {r.auxiliar || "Por asignar"}
+                </p>
             </>
           )}
           {seccion === "grupos" && (

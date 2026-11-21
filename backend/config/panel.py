@@ -18,6 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Grupo, Integrante, Persona, Precursor
 from organizacion.models import Limpieza, Responsabilidad
+from organizacion.rotacion import datos_grupo
 from predicacion.forms import TrabajoForm, SalidaForm
 from predicacion.models import Campania
 from predicacion.models import (
@@ -186,6 +187,8 @@ def bloquear_edicion(model):
         if model in (Reunion, Parte, Asignacion, Apoyo)
         else ["predicacion_salida", "predicacion_salida_territorios"]
         if model is Salida
+        else ["organizacion_limpieza"]
+        if model is Limpieza
         else []
     )
     with connection.cursor() as cursor:
@@ -406,7 +409,26 @@ def tareas(request):
 @permission_classes([IsAuthenticated])
 def lista(request, nombre):
     config = modulo(request, nombre, "add" if request.method == "POST" else "view")
+    if request.method == "GET" and nombre == "limpieza" and "proponer_semana" in request.query_params:
+        from datetime import date
+        from organizacion.rotacion import proponer
+        from django.core.exceptions import ValidationError as ErrorDjango
+
+        if not permitido(request.user, Grupo, "view"):
+            raise PermissionDenied("Falta permiso de lectura del catálogo necesario para este formulario.")
+        try:
+            fecha = date.fromisoformat(request.query_params["proponer_semana"])
+            return Response(proponer(fecha))
+        except (ValueError, OverflowError):
+            raise ValidationError("Selecciona una fecha válida para la semana.") from None
+        except ErrorDjango as exc:
+            raise ValidationError(exc.messages) from None
     if request.method == "POST":
+        if config[0] is Limpieza and "base" not in request.query_params:
+            # Validate the overlap against the same serialized state we save.
+            with transaction.atomic():
+                bloquear_edicion(Limpieza)
+                return guardar(request, config)
         if "base" in request.query_params:
             if config[0] not in (Reunion, Salida):
                 raise ValidationError("Esta tarea no admite un programa como base.")
@@ -471,6 +493,10 @@ def lista(request, nombre):
             "pagina": page.number,
             "hay_mas": page.has_next(),
             "registros": [registro(obj, config, request.user) for obj in page],
+            **({"grupos_limpieza": [
+                datos_grupo(grupo)
+                for grupo in Grupo.objects.select_related("superintendente", "auxiliar")
+            ]} if config[0] is Limpieza else {}),
         }
     )
 

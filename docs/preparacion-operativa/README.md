@@ -39,12 +39,13 @@ El corte final es del **19/11 a las 22:17:09 -03**, equivalente a `2026-11-20T01
 12. [Plan específico de seis correcciones de nombre](12-plan-seis-correcciones-nombres.md): antecedente aprobado y ejecutado posteriormente, con su estado de cierre enlazado.
 13. [Resultado de las seis correcciones y continuidad](13-ejecucion-seis-correcciones.md): autorizado y ejecutado el 20/11; respaldo recuperable, ocho pruebas ficticias y verificación íntegra aprobados.
 14. [Primera semana operativa: preparación y pruebas aisladas](14-primera-semana-operativa.md): 23–29 confirmado; Guía compatible, 72 comprobaciones en `.7`, cero cargas reales; límites de limpieza/responsabilidades identificados.
+15. [Rotación semanal de Limpieza](15-rotacion-limpieza.md): propuesta automática del grupo con ancla 16/11/2026, excepciones independientes y períodos protegidos; pruebas en `.8`, sin carga real.
 
 Herramientas: [instrucciones y pruebas](herramientas/README.md). No existe comando de aplicación de conciliaciones ni un importador de las decisiones CSV.
 
 ## Siguiente acción concreta
 
-La semana **23–29/11/2026 está confirmada**. Su preparación y edición se probaron en `.7`, sin alterar `.6` ni operativa. Revisar ahora fechas efectivas e insumos, y decidir cómo tratar el grupo pendiente de limpieza antes de autorizar cargas reales concretas. Las 78 identidades y cinco grupos están aprobados; seis nombres aplicados/verificados. Los 14 lotes históricos (123 apariciones) y los 130 A02 antiguos continúan pendientes, sin bloquear programas nuevos.
+La semana **23–29/11/2026 está confirmada**. Su preparación y edición se probaron en `.7`, sin alterar `.6` ni operativa. El Grupo 2 de limpieza está confirmado y se implementó su propuesta por ciclo, probada en `.8`; no hace falta permitir grupo vacío. Revisar fechas efectivas y demás insumos antes de autorizar cargas reales concretas. Las 78 identidades y cinco grupos están aprobados; seis nombres aplicados/verificados. Los 14 lotes históricos (123 apariciones) y los 130 A02 antiguos continúan pendientes, sin bloquear programas nuevos.
 
 En paralelo, el responsable de reuniones debe elegir la semana que se preparará para uso futuro y decidir qué borradores anteriores son históricos. No conviene convertir la finalización de los 130 puestos históricos en requisito automático para comenzar una nueva semana revisada.
 

@@ -150,7 +150,7 @@ def limpieza(request):
     start, end = periodo(request)
     return paginar(
         request,
-        Limpieza.objects.select_related("grupo")
+        Limpieza.objects.select_related("grupo__superintendente", "grupo__auxiliar")
         .exclude(estado="borrador")
         .filter(inicio__lte=end, fin__gte=start),
         LimpiezaSerializer,

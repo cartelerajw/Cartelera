@@ -3,6 +3,7 @@ import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import {
   leerTokenCsrf,
   comprobarRespuestaEdicion,
+  errorFormulario,
   mensajeErrorEdicion,
 } from "../lib/api";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
@@ -45,6 +46,20 @@ interface Lista {
   total: number;
   pagina: number;
   hay_mas: boolean;
+  grupos_limpieza?: GrupoLimpieza[];
+}
+
+interface GrupoLimpieza {
+  id: number;
+  nombre: string;
+  superintendente: string | null;
+  auxiliar: string | null;
+}
+interface PropuestaLimpieza {
+  inicio: string;
+  fin: string;
+  grupo: GrupoLimpieza;
+  existentes: { id: number; inicio: string; fin: string; estado: string }[];
 }
 
 export function Panel({
@@ -83,6 +98,48 @@ export function Panel({
   const [guardando, setGuardando] = useState(false);
   const [menuAbierto, setMenuAbierto] = useState(true);
   const [base, setBase] = useState<Registro | null>(null);
+  const [propuestaLimpieza, setPropuestaLimpieza] = useState<PropuestaLimpieza | null>(null);
+  const [errorRotacion, setErrorRotacion] = useState("");
+  const [calculandoRotacion, setCalculandoRotacion] = useState(false);
+  const grupoManual = useRef(false);
+  useEffect(() => {
+    setPropuestaLimpieza(null);
+    setErrorRotacion("");
+    if (tarea?.id !== "limpieza" || edicion !== "nuevo" || !valores.inicio) {
+      setCalculandoRotacion(false);
+      return;
+    }
+    const controller = new AbortController();
+    setCalculandoRotacion(true);
+    void (async () => {
+      const respuesta = await fetch(
+        `/api/panel/limpieza/?proponer_semana=${encodeURIComponent(String(valores.inicio))}`,
+        { credentials: "same-origin", signal: controller.signal },
+      );
+      comprobarRespuestaEdicion(respuesta);
+      const datos = await respuesta.json();
+      if (!respuesta.ok) throw new Error(errorFormulario(datos));
+      return datos as PropuestaLimpieza;
+    })().then((propuesta) => {
+      if (controller.signal.aborted) return;
+      setPropuestaLimpieza(propuesta);
+      setValores((actuales) => ({
+        ...actuales,
+        inicio: propuesta.inicio,
+        fin: propuesta.fin,
+        ...(!grupoManual.current ? { grupo: String(propuesta.grupo.id) } : {}),
+      }));
+    }).catch((e: Error) => {
+      if (!controller.signal.aborted) setErrorRotacion(
+        e instanceof TypeError || e instanceof SyntaxError
+          ? "No se pudo calcular el grupo. Comprueba la conexión e intenta elegir la semana nuevamente."
+          : e.message,
+      );
+    }).finally(() => {
+      if (!controller.signal.aborted) setCalculandoRotacion(false);
+    });
+    return () => controller.abort();
+  }, [tarea?.id, edicion, valores.inicio]);
   const resumenErrores = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!guardando && Object.keys(errores).length)
@@ -188,6 +245,7 @@ export function Panel({
 
     setMensaje("");
     setBase(null);
+    grupoManual.current = false;
   }
   function usarBase(registro: Registro) {
     if (!descartar()) return;
@@ -217,6 +275,14 @@ export function Panel({
     setMensaje("");
   }
   function cambiar(nombre: string, valor: Valor) {
+    if (tarea?.id === "limpieza" && edicion === "nuevo") {
+      if (nombre === "grupo") grupoManual.current = true;
+      if (nombre === "inicio") {
+        grupoManual.current = false;
+        setValores((v) => ({ ...v, inicio: valor, fin: "", grupo: "" }));
+        return;
+      }
+    }
     setValores((v) => ({ ...v, [nombre]: valor }));
   }
   async function guardar(estado?: string) {
@@ -299,6 +365,27 @@ export function Panel({
         }}
       >
         <h3>{edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
+        {tarea?.id === "limpieza" && (
+          <div role="status">
+            <p>Una semana de lunes a domingo cubre ambas reuniones. Elegir una fecha
+              propone el grupo del ciclo al crear; una excepción no cambia las semanas siguientes.
+              Los registros guardados conservan su asignación.</p>
+            {calculandoRotacion && <p>Calculando grupo de la semana…</p>}
+            {errorRotacion && <p role="alert">{errorRotacion}</p>}
+            {propuestaLimpieza && <p>
+              Propuesta del ciclo: {propuestaLimpieza.grupo.nombre}.
+              {String(valores.grupo) !== String(propuestaLimpieza.grupo.id) &&
+                " Selección manual para esta semana; el ciclo posterior no cambia."}
+              {propuestaLimpieza.existentes.length > 0 &&
+                " Ya existe una asignación que cruza esta semana. Cancela y edita la existente; no se guardará un duplicado."}
+            </p>}
+            {lista.grupos_limpieza?.filter((grupo) => String(grupo.id) === String(valores.grupo)).map((grupo) => (
+              <p key={grupo.id}>
+                Superintendente: {grupo.superintendente || "Por asignar"}. Auxiliar: {grupo.auxiliar || "Por asignar"}.
+              </p>
+            ))}
+          </div>
+        )}
         <p role="status">
           {guardando
             ? "Guardando…"
@@ -349,7 +436,7 @@ export function Panel({
             ))}
           </div>
         )}
-        <fieldset disabled={guardando}>
+        <fieldset disabled={guardando || calculandoRotacion}>
           {lista.campos
             .filter((c) => !c.privado)
             .map((campo) => (

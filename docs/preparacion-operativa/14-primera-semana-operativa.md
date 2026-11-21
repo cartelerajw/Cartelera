@@ -1,5 +1,7 @@
 # Preparación del 23–29 de noviembre de 2026
 
+**Actualización 21/11:** el propietario confirmó Grupo 2 y el ciclo de limpieza. SEM-01 se resolvió mediante propuesta automática con grupo obligatorio y excepciones por semana; no se implementó grupo vacío. Ver [rotación y pruebas](15-rotacion-limpieza.md). Las decisiones pendientes descritas debajo corresponden al informe anterior a esa confirmación.
+
 Semana **confirmada por el propietario** como referencia de preparación operativa. Estado: insumos y estructuras preparados fuera de la base real, flujos probados con datos ficticios; **ninguna carga o publicación operativa autorizada o ejecutada en esta tarea**. No se necesita resolver las 123 apariciones ni los 130 puestos históricos antes de crear programas nuevos.
 
 ## Verificación de registros e insumos

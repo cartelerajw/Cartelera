@@ -1,5 +1,13 @@
 # Continuidad del proyecto local
 
+## 21/11/2026 — Rotación de Limpieza implementada en aislamiento
+
+Autorización: automatizar propuesta de grupo con ancla lunes 16/11/2026 Grupo 1, ciclo natural de cinco semanas, sin escrituras operativas. Para el 23–29 corresponde Grupo 2. Django calcula y resuelve el catálogo vigente; React propone lunes/domingo y grupo solo al crear. Excepción manual independiente; registros existentes no se recalculan. Responsables leídos desde Grupo, sin duplicar nombres en Limpieza. Publicación explícita y grupo obligatorio conservados.
+
+Se rechazan períodos nuevos incompatibles y solapamientos; historia con fechas sin modificar se conserva. Validación antes de guardar bajo coordinación transaccional panel/Admin; concurrencia comprobada con dos conexiones. Sin cambios de esquema, migraciones o dependencias. [Detalle técnico, límites y pruebas](preparacion-operativa/15-rotacion-limpieza.md).
+
+59 pruebas Django dirigidas y 27 de formularios aprobadas; TypeScript/Vite aprobado en carpeta privada. Entorno ficticio nuevo `.8:18008`, base `cartelera_rotacion_ficticia_20261121`, rol/propietario `cartelera_validacion`, cinco grupos sintéticos. Navegador: 26 comprobaciones de flujo, siete de error inactivo y nueve de regresión versionada, con cobertura solapada. Error específico y móvil comprobados; grupo ficticio de ensayo reactivado al terminar. Catálogo real contrastado solo en lectura: Grupo 2 y responsables coinciden con la referencia aprobada; 33 tablas operativas intactas. Sin intervenir UAT/`.6`, publicar semanas reales, desplegar, push o rediseñar. SEM-01 queda resuelto sin grupo nulo; la creación de un borrador real aún requiere autorización concreta.
+
 ## 20/11/2026 — Semana 23–29 confirmada: preparación y pruebas independientes
 
 Consulta operativa de solo lectura: cero reuniones/salidas/períodos de limpieza para esa semana; 18 responsabilidades de catálogo, sin duplicarlas. Guía local íntegra reconocida: páginas 6–7, Lamentaciones 3–5, 16 actividades y 15 puestos sugeridos sin persona, todos Por definir. Estructuras y tareas privadas preparadas fuera de la base. Fechas efectivas reales pendientes; no confundir viernes 27/domingo 29 usados en pruebas con confirmación de agenda real.

@@ -173,10 +173,12 @@ class GrupoSerializer(serializers.ModelSerializer):
 
 class LimpiezaSerializer(serializers.ModelSerializer):
     grupo = serializers.StringRelatedField()
+    superintendente = serializers.StringRelatedField(source="grupo.superintendente")
+    auxiliar = serializers.StringRelatedField(source="grupo.auxiliar")
 
     class Meta:
         model = Limpieza
-        fields = ["id", "inicio", "fin", "grupo", "notas", "estado"]
+        fields = ["id", "inicio", "fin", "grupo", "superintendente", "auxiliar", "notas", "estado"]
 
 
 class PrecursorSerializer(serializers.ModelSerializer):

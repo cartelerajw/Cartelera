@@ -31,6 +31,29 @@ class Limpieza(models.Model):
             raise ValidationError(
                 {"fin": "La fecha final no puede ser anterior al inicio."}
             )
+        anterior = type(self).objects.filter(pk=self.pk).first() if self.pk else None
+        periodo_nuevo = anterior is None or (self.inicio, self.fin) != (
+            anterior.inicio, anterior.fin
+        )
+        if self.inicio and self.fin and periodo_nuevo:
+            from datetime import timedelta
+
+            if self.inicio.weekday() != 0 or self.fin != self.inicio + timedelta(days=6):
+                raise ValidationError({
+                    "inicio": "Selecciona un lunes y el domingo de esa misma semana."
+                })
+            if type(self).objects.exclude(pk=self.pk).filter(
+                inicio__lte=self.fin, fin__gte=self.inicio
+            ).exists():
+                raise ValidationError({
+                    "inicio": "Ya existe una asignación que se cruza con esta semana. "
+                    "Edita la existente; no crees otra."
+                })
+        # Las filas históricas conservan su intervalo y grupo, incluso si no
+        # responden al formato nuevo. No hay conversión ni limpieza implícita.
+        if self.grupo_id and (anterior is None or anterior.grupo_id != self.grupo_id):
+            if not Grupo.objects.filter(pk=self.grupo_id, activo=True).exists():
+                raise ValidationError({"grupo": "Selecciona un grupo activo."})
 
     def __str__(self):
         return f"{self.inicio} — {self.grupo}"
