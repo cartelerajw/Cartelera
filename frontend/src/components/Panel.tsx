@@ -8,7 +8,7 @@ import {
 } from "../lib/api";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { firmaFormulario } from "../lib/cambiosEdicion";
-import { obtener } from "../lib/cartelera";
+import { fechaLegible, obtener } from "../lib/cartelera";
 
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
@@ -96,6 +96,7 @@ export function Panel({
   const [errores, setErrores] = useState<Record<string, string[]>>({});
   const [firmaInicial, setFirmaInicial] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [abriendoSemana, setAbriendoSemana] = useState(false);
   const [menuAbierto, setMenuAbierto] = useState(true);
   const [base, setBase] = useState<Registro | null>(null);
   const [propuestaLimpieza, setPropuestaLimpieza] = useState<PropuestaLimpieza | null>(null);
@@ -247,6 +248,29 @@ export function Panel({
     setBase(null);
     grupoManual.current = false;
   }
+  async function abrirSemanaExistente(id: number) {
+    if (!tarea?.editar || guardando || !descartar()) return;
+    setGuardando(true);
+    setAbriendoSemana(true);
+    try {
+      const datos = await obtener<Lista>(`/api/panel/limpieza/?registro=${id}`);
+      const existente = datos.registros.find((registro) => registro.id === id);
+      if (!existente) throw new Error("La asignación ya no está disponible. Vuelve a consultar la semana.");
+      setLista(datos);
+      setEdicion(existente);
+      setValores(existente.datos);
+      setFirmaInicial(firmaFormulario(existente.datos, datos.campos));
+      setErrores({});
+      setBase(null);
+      grupoManual.current = false;
+      setMensaje("Asignación guardada abierta. Se conserva su grupo y su estado; los cambios requieren guardar explícitamente.");
+    } catch (error) {
+      setErrores({ __all__: [mensajeErrorEdicion(error)] });
+    } finally {
+      setAbriendoSemana(false);
+      setGuardando(false);
+    }
+  }
   function usarBase(registro: Registro) {
     if (!descartar()) return;
     const nuevos: Valores = {
@@ -377,8 +401,18 @@ export function Panel({
               {String(valores.grupo) !== String(propuestaLimpieza.grupo.id) &&
                 " Selección manual para esta semana; el ciclo posterior no cambia."}
               {propuestaLimpieza.existentes.length > 0 &&
-                " Ya existe una asignación que cruza esta semana. Cancela y edita la existente; no se guardará un duplicado."}
+                " Ya existe una asignación que cruza esta semana. Abre la existente; no se guardará un duplicado."}
             </p>}
+            {tarea.editar && propuestaLimpieza?.existentes.map((existente) => (
+              <button
+                key={existente.id}
+                type="button"
+                disabled={guardando}
+                onClick={() => void abrirSemanaExistente(existente.id)}
+              >
+                Abrir semana guardada {fechaLegible(existente.inicio)} ({existente.estado})
+              </button>
+            ))}
             {lista.grupos_limpieza?.filter((grupo) => String(grupo.id) === String(valores.grupo)).map((grupo) => (
               <p key={grupo.id}>
                 Superintendente: {grupo.superintendente || "Por asignar"}. Auxiliar: {grupo.auxiliar || "Por asignar"}.
@@ -387,7 +421,9 @@ export function Panel({
           </div>
         )}
         <p role="status">
-          {guardando
+          {abriendoSemana
+            ? "Abriendo semana guardada…"
+            : guardando
             ? "Guardando…"
             : cambiado
               ? "Cambios sin guardar"
@@ -483,7 +519,7 @@ export function Panel({
           </p>
           <div className="acciones">
             <button className="boton" type="submit">
-              {guardando ? "Guardando…" : "Guardar cambios"}
+              {abriendoSemana ? "Abriendo…" : guardando ? "Guardando…" : "Guardar cambios"}
             </button>
             {lista.campos.some((c) => c.nombre === "estado") && (
               <>

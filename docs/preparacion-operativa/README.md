@@ -40,6 +40,7 @@ El corte final es del **19/11 a las 22:17:09 -03**, equivalente a `2026-11-20T01
 13. [Resultado de las seis correcciones y continuidad](13-ejecucion-seis-correcciones.md): autorizado y ejecutado el 20/11; respaldo recuperable, ocho pruebas ficticias y verificación íntegra aprobados.
 14. [Primera semana operativa: preparación y pruebas aisladas](14-primera-semana-operativa.md): 23–29 confirmado; Guía compatible, 72 comprobaciones en `.7`, cero cargas reales; límites de limpieza/responsabilidades identificados.
 15. [Rotación semanal de Limpieza](15-rotacion-limpieza.md): propuesta automática del grupo con ancla 16/11/2026, excepciones independientes y períodos protegidos; pruebas en `.8`, sin carga real.
+16. [Cierre funcional de toda la aplicación](16-cierre-funcional-aplicacion.md): 188 tests completos y recorridos actuales de todos los módulos; apertura directa de limpieza mejorada; datos reales, aceptación y producción distinguidos del código.
 
 Herramientas: [instrucciones y pruebas](herramientas/README.md). No existe comando de aplicación de conciliaciones ni un importador de las decisiones CSV.
 

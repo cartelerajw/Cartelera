@@ -1,5 +1,13 @@
 # Continuidad del proyecto local
 
+## 21/11/2026 — Alcance confirmado: toda la aplicación
+
+El propietario aclaró que «100 % implementado y funcional» comprende toda Cartelera, manteniendo la restricción de no escribir/cargar/publicar datos reales sin autorización independiente. Se reutilizó el cierre, sin reauditar arquitectura ni introducir funcionalidades ajenas. Mejora concreta: desde una propuesta de Limpieza con solapamiento se abre directamente la semana guardada con sus datos/estado/versión, sin duplicarla; error de lectura conserva formulario y permite reintento. No cambia permisos ni publica.
+
+Suite completa actual: 188 pruebas Django en PostgreSQL aislado, sin migraciones nuevas; 27 formularios y un calendario frontend; TypeScript/Vite aprobado. Las 18 tareas por API pasan crear/guardar/reabrir/409/403; tres editores, consulta pública, 18 tareas móviles y limpieza ampliada comprobados en `.8`, con 20/85/111/14 controles respectivamente, sin presentarlos como cobertura independiente sumada. Operativa conserva sus 33 tablas; `.6`, UAT y producción sin intervenir. [Estado completo, límites y siguiente paso](preparacion-operativa/16-cierre-funcional-aplicacion.md).
+
+Plan privado revisable preparado y sin aplicar: crear exclusivamente un borrador Limpieza 23–29, Grupo 2 existente, notas vacías, sin publicar ni tocar otros registros. Las cuentas operativas, primera carga real, aceptación humana y condiciones de producción siguen pendientes; no se declara aceptación por tests. No push ni despliegue. Rediseño pospuesto.
+
 ## 21/11/2026 — Rotación de Limpieza implementada en aislamiento
 
 Autorización: automatizar propuesta de grupo con ancla lunes 16/11/2026 Grupo 1, ciclo natural de cinco semanas, sin escrituras operativas. Para el 23–29 corresponde Grupo 2. Django calcula y resuelve el catálogo vigente; React propone lunes/domingo y grupo solo al crear. Excepción manual independiente; registros existentes no se recalculan. Responsables leídos desde Grupo, sin duplicar nombres en Limpieza. Publicación explícita y grupo obligatorio conservados.

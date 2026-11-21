@@ -40,5 +40,25 @@ async (page) => {
   await page.getByText("Selección manual para esta semana", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   ok("Cancelar conserva todas las asignaciones", JSON.stringify((await data()).registros) === JSON.stringify(before.registros));
+  const guardada = before.registros.find((registro) => registro.datos.inicio === "2026-11-23");
+  if (!guardada) throw Error("Falta la semana ficticia guardada del 23/11");
+  await page.getByRole("button", { name: "Crear nuevo", exact: true }).click();
+  const propuesta = page.waitForResponse((r) => r.url().includes("proponer_semana=2026-11-23"));
+  await page.locator("#panel-inicio").fill("2026-11-23");
+  await propuesta;
+  await page.route("**/api/panel/limpieza/?registro=*", (route) => route.fulfill({
+    status: 500, contentType: "application/json", body: JSON.stringify({ detail: "Fallo ficticio de lectura" }),
+  }));
+  await page.getByRole("button", { name: /^Abrir semana guardada/ }).click();
+  await page.locator('.panel-formulario [role="alert"]').waitFor();
+  ok("Error de apertura conserva fecha", (await page.locator("#panel-inicio").inputValue()) === "2026-11-23");
+  ok("Error de apertura conserva formulario nuevo", await page.getByRole("heading", { name: "Crear nuevo", exact: true }).isVisible());
+  await page.unroute("**/api/panel/limpieza/?registro=*");
+  await page.getByRole("button", { name: /^Abrir semana guardada/ }).click();
+  await page.getByRole("heading", { name: "Editar registro", exact: true }).waitFor();
+  ok("Abrir existente conserva grupo", (await page.locator("#panel-grupo").inputValue()) === String(guardada.datos.grupo));
+  ok("Abrir existente conserva estado", (await page.locator("#panel-estado").inputValue()) === guardada.datos.estado);
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  ok("Abrir y cancelar no escribe", JSON.stringify((await data()).registros) === JSON.stringify(before.registros));
   return results;
 };

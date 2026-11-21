@@ -2,7 +2,7 @@
 
 Monolito modular: Django + Django REST Framework, React + TypeScript + Vite y PostgreSQL.
 
-**Etapa actual: preparación operativa (Etapa 4).** La base funcional de Etapa 3 y el cierre técnico `136ed8b` se conservan. Edición dentro de la cartelera y Administración para encargados; Django Admin para configuración avanzada. Se realizó una [primera carga pública local](docs/carga-publica-inicial.md); el [diagnóstico operativo autorizado](docs/preparacion-operativa/README.md) prepara su revisión sin aplicar cambios. Aceptación, correcciones de datos autorizadas y despliegue siguen pendientes.
+**Etapa actual: preparación operativa (Etapa 4).** El [cierre funcional local del 21/11](docs/preparacion-operativa/16-cierre-funcional-aplicacion.md) verifica toda la aplicación con 188 pruebas Django, frontend y recorridos ficticios actuales. Se conserva `136ed8b` como referencia, con edición en la cartelera, Administración y Django Admin avanzado. Están aprobadas 78 identidades y cinco grupos; seis nombres se corrigieron con autorización. La semana 23–29 está preparada como estructura y Limpieza tiene rotación automática, sin nuevas cargas operativas. Ver [preparación y decisiones pendientes](docs/preparacion-operativa/README.md): aceptación humana, contenido vigente autorizado, cuentas/vínculos y producción aún no completados.
 
 ## Empezar
 

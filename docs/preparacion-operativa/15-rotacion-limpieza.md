@@ -1,5 +1,7 @@
 # Rotación semanal de Limpieza — 21/11/2026
 
+Actualización posterior al primer commit de rotación: se añadió apertura directa de la asignación existente desde el aviso de solapamiento, con recuperación segura ante errores de lectura. La regresión versionada se amplió a 14 controles y se ejecutó la integración de toda la aplicación. Ver [cierre funcional actual](16-cierre-funcional-aplicacion.md); los resultados de nueve controles documentados abajo corresponden al primer cierre de rotación.
+
 Estado: **implementada y comprobada en aislamiento; sin modificar asignaciones operativas, UAT o `.6`**. El grupo sigue siendo obligatorio; no se implementó grupo vacío en borrador. No se añadieron modelos, columnas, migraciones ni dependencias.
 
 ## Regla confirmada
