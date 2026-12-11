@@ -40,7 +40,7 @@ export const secciones: {
   },
   {
     id: "apoyo",
-    titulo: "Apoyo para reuniones",
+    titulo: "Audio · Video · Acomodadores",
     descripcion: "Audio, video y acomodadores.",
     icono: "♫",
   },
@@ -118,6 +118,7 @@ export interface Geometria {
   coordinates: number[][][] | number[][][][];
 }
 export interface Registro {
+  zoom_publico?: { enlace: string; id_reunion: string; contrasena: string } | null;
   fin_previsto?: string | null;
   telefonos_disponibles?: boolean;
   id: number;
@@ -309,16 +310,27 @@ export function periodoMes(
     hasta: end.toISOString().slice(0, 10),
   };
 }
+const formatoFechaLegible = new Intl.DateTimeFormat("es-UY", {
+  timeZone: "UTC",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
 export function fechaLegible(fecha?: string): string {
-  if (!fecha) return "";
-  return new Intl.DateTimeFormat("es-UY", {
-    timeZone: "UTC",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(new Date(`${fecha}T12:00:00Z`));
+  return fecha ? formatoFechaLegible.format(new Date(`${fecha}T12:00:00Z`)) : "";
 }
+
+export function coincideBusquedaPrograma(programa: { titulo: string; fecha: string }, busqueda: string): boolean {
+  const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
+  const consulta = normalizar(busqueda.trim());
+  if (!consulta || normalizar(programa.titulo).includes(consulta)) return true;
+  const [anio, mes, dia] = programa.fecha.split("-");
+  const formatos = [programa.fecha, `${dia}/${mes}/${anio}`, `${Number(dia)}/${Number(mes)}/${anio}`, fechaLegible(programa.fecha)];
+  return formatos.some(valor => normalizar(valor).includes(consulta));
+}
+
 export const endpoints: Partial<Record<Seccion, string>> = {
   predicacion: "salidas",
   "entre-semana": "reuniones",

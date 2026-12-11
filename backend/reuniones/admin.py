@@ -14,6 +14,8 @@ class ReunionAdminForm(forms.ModelForm):
     class Meta:
         model = Reunion
         fields = "__all__"
+        labels = {"acceso_virtual": "Acceso virtual (Zoom de Pública es público)"}
+        help_texts = {"acceso_virtual": "En Reunión Pública se publican el enlace, ID y contraseña de Zoom. Otros accesos y el texto completo conservan su restricción."}
 
     def clean_acceso_virtual(self):
         if self.add_prefix("acceso_virtual") not in self.data:

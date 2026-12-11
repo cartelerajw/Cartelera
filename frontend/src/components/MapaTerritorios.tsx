@@ -320,6 +320,7 @@ function Cartografia({
   const layers = useRef<L.FeatureGroup | null>(null);
   const region = useRef<L.LatLngBounds | null>(null);
   const [calles, setCalles] = useState(true);
+  const [mostrarManzanas, setMostrarManzanas] = useState(true);
   const [falloCalles, setFalloCalles] = useState(false);
   const [revisionCalles, setRevisionCalles] = useState(0);
   const conLimites = registros.some((r) => r.geometria?.type);
@@ -391,14 +392,17 @@ function Cartografia({
       });
       poligono.on("click", () => elegir(r.codigo || ""));
       poligono.addTo(group);
-      if (r.codigo === seleccion)
+      if (mostrarManzanas && (!seleccion || r.codigo === seleccion))
         for (const m of r.manzanas || []) {
           if (m.latitud === null || m.longitud === null) continue;
           const texto = document.createElement("span");
           texto.textContent = `Manzana ${m.etiqueta}`;
           L.circleMarker([m.latitud, m.longitud], {
-            radius: 5,
-            color: "#111827",
+              radius: seleccion ? 5 : 2.5,
+              color: "#163f5c",
+              fillColor: "#ffffff",
+              weight: 1,
+              className: "punto-manzana",
             fillOpacity: 1,
           })
             .bindTooltip(texto)
@@ -409,7 +413,7 @@ function Cartografia({
       group.remove();
       layers.current = null;
     };
-  }, [registros, seleccion, vista, datos, elegir, conLimites]);
+  }, [registros, seleccion, vista, datos, elegir, conLimites, mostrarManzanas]);
   useEffect(() => {
     const mapa = mapRef.current;
     const bounds = L.latLngBounds([]);
@@ -445,6 +449,10 @@ function Cartografia({
             onChange={(e) => setCalles(e.target.checked)}
           />{" "}
           Mostrar calles
+        </label>
+        <label>
+          <input type="checkbox" checked={mostrarManzanas} onChange={(e) => setMostrarManzanas(e.target.checked)} />
+          Mostrar manzanas
         </label>
         <button className="boton secundario" onClick={centrar}>
           {seleccion ? "Centrar territorio" : "Ver todos"}

@@ -242,7 +242,11 @@ def formulario(config, instance=None, data=None, user=None):
         else forms.ModelForm
     )
     form_class = modelform_factory(model, form=base, fields=fields)
-    return form_class(data=data, instance=instance)
+    form = form_class(data=data, instance=instance)
+    if model is Reunion and "acceso_virtual" in form.fields:
+        form.fields["acceso_virtual"].label = "Acceso virtual (Zoom de Pública es público)"
+        form.fields["acceso_virtual"].help_text = "En Reunión Pública se publican el enlace, ID y contraseña de Zoom. El texto completo y los accesos de otras reuniones siguen restringidos."
+    return form
 
 
 def descripcion(form, user):

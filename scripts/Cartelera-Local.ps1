@@ -1,10 +1,17 @@
 ﻿param(
     [Parameter(Position=0)][ValidateSet('Iniciar','Detener','Estado')][string]$Accion = 'Estado',
-    [switch]$NoAbrirNavegador
+    [switch]$NoAbrirNavegador,
+    [switch]$Operativa
 )
 $ErrorActionPreference = 'Stop'
 $raiz = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$privado = Join-Path $raiz 'datos-locales/ejecucion-local'
+$carpeta = if ($Operativa) { 'datos-locales/ejecucion-operativa' } else { 'datos-locales/ejecucion-local' }
+$privado = Join-Path $raiz $carpeta
+$tipo = if ($Operativa) { 'operativo-local' } else { 'ficticio' }
+$hostEsperado = if ($Operativa) { '127.0.0.9' } else { '127.0.0.8' }
+$puertoEsperado = if ($Operativa) { 18009 } else { 18008 }
+$marca = if ($Operativa) { 'DATOS REALES' } else { 'DATOS FICTICIOS' }
+$descripcion = if ($Operativa) { 'datos reales, revision local' } else { 'datos ficticios' }
 
 function Ruta-Proyecto([string]$relativa) {
     if ([IO.Path]::IsPathRooted($relativa)) { throw 'La configuración debe usar rutas relativas.' }
@@ -36,11 +43,11 @@ function Proceso-Propio {
 try {
     $archivoConfig = Join-Path $privado 'config.json'
     if (-not (Test-Path -LiteralPath $archivoConfig)) {
-        throw 'Falta datos-locales/ejecucion-local/config.json. Consulta docs/ejecucion-local.md.'
+        throw "Falta $carpeta/config.json. Consulta docs/ejecucion-local.md."
     }
     $config = Get-Content -LiteralPath $archivoConfig -Raw | ConvertFrom-Json
-    if ($config.entorno -ne 'ficticio' -or $config.host -ne '127.0.0.8' -or [int]$config.puerto -ne 18008) {
-        throw 'Este lanzador está reservado al entorno ficticio local configurado: 127.0.0.8:18008.'
+    if ($config.entorno -ne $tipo -or $config.host -ne $hostEsperado -or [int]$config.puerto -ne $puertoEsperado) {
+        throw 'La configuracion no corresponde al entorno local elegido.'
     }
     $runtime = Ruta-Proyecto $config.runtime
     $dist = Ruta-Proyecto $config.dist
@@ -59,12 +66,12 @@ try {
     if ($Accion -eq 'Estado') {
         if (Puerto-Abierto) {
             $null = Proceso-Propio
-            Write-Output "ENCENDIDA: $url (datos ficticios)"
-        } else { Write-Output 'APAGADA. Usa Encender Cartelera.cmd.' }
+            Write-Output "ENCENDIDA: $url ($descripcion)"
+        } else { Write-Output 'APAGADA. Usa el acceso Encender del entorno elegido.' }
         exit 0
     }
     Set-Location -LiteralPath $raiz
-    Write-Output 'Comprobando el entorno ficticio y PostgreSQL...'
+    Write-Output "Comprobando $descripcion y PostgreSQL..."
     & $python $runtime check
     if ($LASTEXITCODE -ne 0) { throw 'La comprobación falló. Revisa PostgreSQL y la configuración privada; no se modificó la base.' }
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue) -or
@@ -80,7 +87,11 @@ try {
         & npm.cmd run build --prefix (Join-Path $raiz 'frontend') -- --outDir $dist *> (Join-Path $privado 'compilacion.log')
         $codigoBuild = $LASTEXITCODE
     } finally { $ErrorActionPreference = $preferenciaAnterior }
-    if ($codigoBuild -ne 0) { throw 'No se pudo compilar. Consulta datos-locales/ejecucion-local/compilacion.log.' }
+    if ($codigoBuild -ne 0) { throw "No se pudo compilar. Consulta $carpeta/compilacion.log." }
+    if ($Operativa) {
+        & $python $runtime estaticos
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudieron preparar los archivos estaticos.' }
+    }
     if (Puerto-Abierto) {
         $null = Proceso-Propio
         Write-Output 'El servidor propio ya estaba encendido; no se duplicó.'
@@ -90,17 +101,17 @@ try {
         while (-not (Puerto-Abierto)) {
             $proceso.Refresh()
             if ($proceso.HasExited -or [DateTime]::UtcNow -gt $limite) {
-                throw 'El servidor no inició. Consulta datos-locales/ejecucion-local/servidor-error.log.'
+                throw "El servidor no inicio. Consulta $carpeta/servidor-error.log."
             }
             Start-Sleep -Milliseconds 250
         }
         $null = Proceso-Propio
     }
     $respuesta = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10
-    if ($respuesta.StatusCode -ne 200 -or $respuesta.Content -notmatch 'DATOS FICTICIOS') {
-        throw 'La página no corresponde al entorno ficticio esperado.'
+    if ($respuesta.StatusCode -ne 200 -or $respuesta.Content -notmatch $marca) {
+        throw 'La pagina no corresponde al entorno local esperado.'
     }
-    Write-Output "LISTA: $url (datos ficticios; no es producción ni aceptación .6)"
+    Write-Output "LISTA: $url ($descripcion; no es produccion ni aceptacion .6)"
     if (-not $NoAbrirNavegador) { Start-Process $url }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red

@@ -1,3 +1,6 @@
+import { HojaPreparacionPredicacion } from "./HojaPreparacionPredicacion";
+import { PieEdicionPrograma } from "./PieEdicionPrograma";
+import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
 import { useEffect, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import {
@@ -12,9 +15,8 @@ import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { firmaSalidas } from "../lib/cambiosEdicion";
 import { Programa } from "./Programa";
 import { SelectorPersonaIntegrado as SelectorPersona } from "./SelectorPersonaIntegrado";
-import { BotonEditar, BotonSeleccion } from "./RenglonAdministrativo";
 import { SelectorTerritorios } from "./SelectorTerritorios";
-type Fila = {
+export type Fila = {
   id?: number | null;
   fecha: string;
   hora: string;
@@ -30,13 +32,13 @@ type Fila = {
   acceso_virtual: string;
   estado: string;
 };
-type Documento = {
+export type Documento = {
   desde: string;
   hasta: string;
   version: string;
   filas: Fila[];
 };
-type Catalogos = {
+export type Catalogos = {
   puede_privado: boolean;
   personas: { id: number; nombre: string; activo: boolean }[];
   lugares: { id: number; nombre: string }[];
@@ -57,44 +59,11 @@ export function EditorPredicacion({
   fechaInicial?: string;
   onGuardado?: () => void;
 }) {
+  const [masOpciones, setMasOpciones] = useState(false);
   const [editando, setEditando] = useState<number | null>(null);
-  const copiaRenglon = useRef<{ fila: Fila | null } | null>(null);
-  function editarRenglon(i: number, campo?: string) {
-    if (!doc || editando !== null) return;
-    copiaRenglon.current = { fila: structuredClone(doc.filas[i]) };
-    setEditando(i);
-    requestAnimationFrame(() => {
-      const bloque = document.getElementById(`salida-editor-${i}`);
-      const control = campo
-        ? bloque?.querySelector<HTMLInputElement>(
-            `[data-campo="${campo}"] input, [data-campo="${campo}"] select, [data-campo="${campo}"] summary`,
-          )
-        : bloque?.querySelector<HTMLInputElement>("input");
-      control?.focus();
-      if (campo) control?.click();
-    });
-  }
-  function cancelarRenglon() {
-    if (doc && editando !== null && copiaRenglon.current) {
-      const copia = copiaRenglon.current;
-      setDoc({
-        ...doc,
-        filas: copia.fila
-          ? doc.filas.map((f, i) => (i === editando ? copia.fila! : f))
-          : doc.filas.filter((_, i) => i !== editando),
-      });
 
-      setPreview(null);
-      setError("");
-      setEditando(null);
-      setDestinoFoco(
-        copia.fila
-          ? `#salida-editor-${editando} .admin-lapiz`
-          : "#agregar-salida-editor",
-      );
-    }
-  }
   const [desde, setDesde] = useState(() => lunes(fechaInicial || fechaLocal()));
+  const semanaActual = lunes(fechaLocal());
   const [doc, setDoc] = useState<Documento | null>(null);
   const [revisionCarga, setRevisionCarga] = useState(0);
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
@@ -104,6 +73,7 @@ export function EditorPredicacion({
     doc &&
       (eliminar.length || firmaSalidas(doc.filas) !== firmaGuardada.current),
   );
+  const [revisionPublicacion, setRevisionPublicacion] = useState<Revision | null>(null);
   const [busy, setBusy] = useState(false);
   const [destinoFoco, setDestinoFoco] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -114,14 +84,14 @@ export function EditorPredicacion({
   const [keepTerritorios, setKeepTerritorios] = useState(false);
   useEffect(() => {
     if (busy || !destinoFoco) return;
-    if (editando !== null && !destinoFoco.includes("role=alert")) return;
     devolverFocoEdicion(destinoFoco);
     setDestinoFoco(null);
-  }, [busy, destinoFoco, editando, doc]);
+  }, [busy, destinoFoco, doc]);
   useEffect(() => {
     const controller = new AbortController();
     setDoc(null);
     setError("");
+    setMensaje("");
     void obtener<Documento & Catalogos>(
       `/api/editores/predicacion/?desde=${desde}&hasta=${sumarDias(desde, 6)}`,
       controller.signal,
@@ -153,10 +123,16 @@ export function EditorPredicacion({
     if (doc)
       cambiar(doc.filas.map((f, j) => (i === j ? { ...f, ...datos } : f)));
   }
+  function quitarSalidaNueva(indice: number) {
+    const salida = doc?.filas[indice];
+    if (!doc || !salida || salida.id != null) return;
+    setEditando(null);
+    cambiar(doc.filas.filter((_, i) => i !== indice));
+  }
   function nueva() {
     if (doc) {
-      copiaRenglon.current = { fila: null };
       setEditando(doc.filas.length);
+      setDestinoFoco(`#salida-editor-${doc.filas.length} input[type="time"]`);
       cambiar([
         ...doc.filas,
         {
@@ -177,30 +153,40 @@ export function EditorPredicacion({
       ]);
     }
   }
-  async function copiar() {
-    if (!doc || !base) return;
-    if (lunes(base) === desde) {
+  async function copiar(fecha: string, opciones: {
+    conservarNotas?: boolean;
+    conservarTerritorios?: boolean;
+    desdeHoja?: boolean;
+  } = {}) {
+    if (!doc || !fecha || busy) return;
+    const origen = lunes(fecha);
+    if (origen === desde) {
       setError("Selecciona una semana anterior distinta.");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      const origen = lunes(base);
       const r = await obtener<Documento>(
         `/api/editores/predicacion/?desde=${origen}&hasta=${sumarDias(origen, 6)}`,
       );
-      const filas = r.filas.map((f) => ({
-        ...f,
-        id: null,
+      const elegibles = opciones.desdeHoja ? r.filas.filter(f => f.estado !== "cancelado") : r.filas;
+      if (elegibles.length === 0) {
+        setMensaje("La semana elegida no tiene salidas para usar como base.");
+        return;
+      }
+      const filas: Fila[] = elegibles.map((f) => ({
         fecha: sumarDias(
           desde,
           Math.round((Date.parse(f.fecha) - Date.parse(origen)) / 86400000),
         ),
+        hora: f.hora,
+        modalidad: f.modalidad,
+        lugar: f.lugar,
         conductor: null,
         auxiliar: null,
-        territorios: keepTerritorios ? f.territorios : [],
-        notas: keepNotas ? f.notas : "",
+        territorios: opciones.conservarTerritorios ? f.territorios : [],
+        notas: opciones.conservarNotas ? f.notas : "",
         notas_privadas: "",
         telefono_conductor: "",
         telefono_auxiliar: "",
@@ -209,8 +195,9 @@ export function EditorPredicacion({
       }));
       cambiar([...doc.filas, ...filas]);
       setMensaje(
-        `Se agregaron ${filas.length} salidas como base. Revisa fechas, participantes y territorios; el origen permanece intacto.`,
+        `${filas.length === 1 ? "Se agregó 1 salida" : `Se agregaron ${filas.length} salidas`} para completar. Guardá los cambios cuando estén listos.`,
       );
+      if (opciones.desdeHoja) setDestinoFoco('#salida-editor-0 input[role="combobox"]');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -220,7 +207,7 @@ export function EditorPredicacion({
   async function enviar(accion: string, objetivos: number[] = []) {
     if (!doc) return;
     if (
-      ["publicar", "corregir", "retirar", "cancelar"].includes(accion) &&
+      ["retirar", "cancelar"].includes(accion) &&
       !window.confirm(
         accion === "corregir"
           ? "¿Sustituir las salidas publicadas por esta corrección y publicar los borradores completos?"
@@ -270,7 +257,7 @@ export function EditorPredicacion({
       const r = await response.json();
       if (!response.ok)
         throw Error(response.status === 409 ? r.detail : errorFormulario(r));
-      if (accion === "previsualizar") setPreview(r.resultados);
+      if (accion === "previsualizar") { setPreview(r.resultados); setRevisionPublicacion(r.revision_publicacion ?? null); }
       else {
         firmaGuardada.current = firmaSalidas(r.filas);
         setDoc(r);
@@ -297,7 +284,7 @@ export function EditorPredicacion({
             : -1;
           setDestinoFoco(
             indice >= 0
-              ? `#salida-editor-${indice} .admin-lapiz`
+              ? `#salida-editor-${indice} input`
               : "#agregar-salida-editor",
           );
         }
@@ -313,19 +300,8 @@ export function EditorPredicacion({
   }
   function volverDeVistaPrevia() {
     setPreview(null);
-    requestAnimationFrame(() => {
-      const bloque =
-        editando === null
-          ? document.querySelector<HTMLElement>(
-              ".admin-predicacion .barra-editor",
-            )
-          : document.getElementById(`salida-editor-${editando}`);
-      const control = bloque?.querySelector<HTMLElement>(
-        'input:not([type="hidden"]), select, textarea, button:not(:disabled)',
-      );
-      control?.focus({ preventScroll: true });
-      bloque?.scrollIntoView({ block: "nearest" });
-    });
+    devolverFocoEdicion(editando === null ? "#revisar-publicacion-predicacion" :
+      `#salida-editor-${editando} input[type="time"]`, "#revisar-publicacion-predicacion");
   }
   const publicados = doc?.filas.some((f) => f.id && f.estado === "publicado");
   const revisionSalidas = (doc?.filas || []).flatMap((f, indice) => {
@@ -344,9 +320,15 @@ export function EditorPredicacion({
       : [];
   });
   function irASalida(indice: number) {
-    const salida = document.getElementById(`salida-editor-${indice}`);
-    salida?.focus({ preventScroll: true });
-    salida?.scrollIntoView({ block: "start", behavior: "auto" });
+    setPreview(null);
+    devolverFocoEdicion(`#salida-editor-${indice}`, "#revisar-publicacion-predicacion");
+  }
+  function abrirSemana(fecha: string) {
+    if (busy || !fecha) return;
+    const siguiente = lunes(fecha);
+    if (siguiente === desde) return;
+    if (dirty && !window.confirm("¿Descartar cambios y abrir otra semana?")) return;
+    setDesde(siguiente);
   }
   return (
     <section
@@ -359,6 +341,7 @@ export function EditorPredicacion({
       )}
       <button
         className="enlace-boton"
+        disabled={busy}
         onClick={() => {
           if (!dirty || window.confirm("¿Descartar cambios sin guardar?"))
             volver();
@@ -366,21 +349,23 @@ export function EditorPredicacion({
       >
         {integrado ? "Volver al programa de predicación" : "← Volver al panel"}
       </button>
-      <label>
-        Semana (elige un día)
-        <input
-          type="date"
-          value={desde}
-          onChange={(e) => {
-            if (
-              e.target.value &&
-              (!dirty ||
-                window.confirm("¿Descartar cambios y abrir otra semana?"))
-            )
-              setDesde(lunes(e.target.value));
-          }}
-        />
-      </label>
+      <div className="navegacion-semana-editor" role="group" aria-label="Elegir semana de predicación">
+        <label>
+          Semana (elige un día)
+          <input type="date" value={desde} disabled={busy} onChange={e => abrirSemana(e.target.value)} />
+        </label>
+        <div className="acciones">
+          <button type="button" disabled={busy} aria-label="Semana anterior" onClick={() => abrirSemana(sumarDias(desde, -7))}>
+            ← Anterior
+          </button>
+          <button type="button" disabled={busy || desde === semanaActual} onClick={() => abrirSemana(semanaActual)}>
+            Esta semana
+          </button>
+          <button type="button" disabled={busy} aria-label="Semana siguiente" onClick={() => abrirSemana(sumarDias(desde, 7))}>
+            Siguiente →
+          </button>
+        </div>
+      </div>
       {error && (
         <p role="alert" tabIndex={-1} className="aviso error">
           Hay un problema: {error}
@@ -415,30 +400,28 @@ export function EditorPredicacion({
             <div className="acciones">
               <button
                 className="boton"
-                disabled={editando !== null}
+                disabled={false}
                 id="agregar-salida-editor"
                 onClick={nueva}
               >
                 Agregar salida
               </button>
-              <button onClick={() => void enviar("previsualizar")}>
-                Vista previa
+              <button id="revisar-publicacion-predicacion" onClick={() => void enviar("previsualizar")}>
+                Revisar para publicar
               </button>
               {!publicados && (
                 <button onClick={() => void enviar("guardar")}>
-                  Guardar borradores
+                  Guardar cambios
                 </button>
               )}
-              <button
-                className="boton"
-                onClick={() =>
-                  void enviar(publicados ? "corregir" : "publicar")
-                }
-              >
-                {publicados ? "Publicar corrección" : "Publicar periodo"}
-              </button>
+              {dirty && <button type="button" onClick={() => { if (window.confirm("¿Descartar los cambios sin guardar?")) { setEliminar([]); setRevisionCarga(n => n + 1); } }}>Descartar cambios</button>}
             </div>
           </div>
+          {preview && <RevisionPublicacion revision={revisionPublicacion} corregir={Boolean(publicados)}
+            publicar={() => void enviar(publicados ? "corregir" : "publicar")}
+            volver={volverDeVistaPrevia} ir={irASalida} />}
+          {!preview && <div className="acciones modo-preparacion"><button type="button" aria-pressed={!masOpciones} onClick={() => setMasOpciones(false)}>Preparar semana</button><button type="button" aria-pressed={masOpciones} onClick={() => setMasOpciones(true)}>Más opciones de la semana</button></div>}
+          <div hidden={!masOpciones}>
           <details>
             <summary>Vacío, plantilla y semana anterior</summary>
             <p>
@@ -470,11 +453,12 @@ export function EditorPredicacion({
               />
               Conservar territorios
             </label>
-            <button disabled={editando !== null} onClick={() => void copiar()}>
+            <button type="button" onClick={() => void copiar(base, { conservarNotas: keepNotas, conservarTerritorios: keepTerritorios })}>
               Agregar salidas desde esa semana
             </button>
           </details>
-          {!preview && revisionSalidas.length > 0 && (
+          </div>
+          {!preview && masOpciones && revisionSalidas.length > 0 && (
             <details className="revision-programa">
               <summary>
                 Revisión rápida · {revisionSalidas.length}{" "}
@@ -503,6 +487,8 @@ export function EditorPredicacion({
               </ul>
             </details>
           )}
+          {!preview && !masOpciones && <HojaPreparacionPredicacion doc={doc} catalogos={catalogos} cambiar={cambiar}
+            usarSemanaAnterior={() => void copiar(sumarDias(desde, -7), { desdeHoja: true })} quitarSalidaNueva={quitarSalidaNueva} />}
           {preview ? (
             <>
               <h2>Vista previa · sin guardar</h2>
@@ -517,7 +503,7 @@ export function EditorPredicacion({
               <button onClick={volverDeVistaPrevia}>Volver a editar</button>
             </>
           ) : (
-            doc.filas.map((f, i) => (
+            masOpciones && doc.filas.map((f, i) => (
               <article
                 id={`salida-editor-${i}`}
                 tabIndex={-1}
@@ -541,66 +527,8 @@ export function EditorPredicacion({
                       {f.hora.slice(0, 5) || "Hora pendiente"}{" "}
                       <small>· {f.estado}</small>
                     </h2>
-                    <BotonEditar
-                      etiqueta={`Editar salida ${i + 1}`}
-                      disabled={editando !== null}
-                      onClick={() => editarRenglon(i)}
-                    />
+
                   </header>
-                  {editando !== i ? (
-                    <>
-                      <p>
-                        {f.modalidad === "telefonica"
-                          ? "Predicación telefónica / virtual"
-                          : catalogos.lugares.find((l) => l.id === f.lugar)
-                              ?.nombre || "Lugar pendiente"}
-                      </p>
-                      <dl className="admin-datos-salida">
-                        {(["conductor", "auxiliar"] as const).map((c) => (
-                          <div key={c}>
-                            <dt>
-                              {c === "conductor" ? "Conductor" : "Auxiliar"}
-                            </dt>
-                            <dd>
-                              <BotonSeleccion
-                                etiqueta={`Seleccionar ${c} de salida ${i + 1}`}
-                                disabled={editando !== null}
-                                valor={
-                                  catalogos.personas.find((p) => p.id === f[c])
-                                    ?.nombre || "Sin asignar"
-                                }
-                                onClick={() => editarRenglon(i, c)}
-                              />
-                            </dd>
-                          </div>
-                        ))}
-                        <div>
-                          <dt>Notas públicas</dt>
-                          <dd className="texto-multilinea">{f.notas || "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Territorios</dt>
-                          <dd>
-                            <BotonSeleccion
-                              etiqueta={`Seleccionar territorios de salida ${i + 1}`}
-                              disabled={editando !== null}
-                              valor={
-                                f.territorios
-                                  .map(
-                                    (t) =>
-                                      catalogos.territorios.find(
-                                        (v) => v.id === t,
-                                      )?.codigo || `ID ${t}`,
-                                  )
-                                  .join(", ") || "Sin seleccionar"
-                              }
-                              onClick={() => editarRenglon(i, "territorios")}
-                            />
-                          </dd>
-                        </div>
-                      </dl>
-                    </>
-                  ) : (
                     <div className="admin-edicion-salida">
                       <div className="editor-cabecera">
                         <label>
@@ -727,24 +655,9 @@ export function EditorPredicacion({
                         El servidor guarda la semana completa de forma atómica.
                         No se publica automáticamente.
                       </p>
-                      <div className="acciones">
-                        <button
-                          className="boton"
-                          onClick={() =>
-                            void enviar(publicados ? "corregir" : "guardar")
-                          }
-                        >
-                          {publicados
-                            ? "Publicar corrección de la semana"
-                            : "Guardar semana"}
-                        </button>
-                        <button type="button" onClick={cancelarRenglon}>
-                          Cancelar edición
-                        </button>
-                      </div>
+
                     </div>
-                  )}
-                  {editando === null && (
+                  {(
                     <div className="acciones admin-acciones-secundarias">
                       <button
                         onClick={() =>
@@ -803,6 +716,13 @@ export function EditorPredicacion({
                 </div>
               </article>
             ))
+          )}
+          {!preview && (
+            <PieEdicionPrograma
+              estado={dirty ? "Cambios sin guardar" : "Guardado"}
+              guardar={publicados ? undefined : () => void enviar("guardar")}
+              revisar={() => void enviar("previsualizar")}
+            />
           )}
         </fieldset>
       )}

@@ -1,5 +1,177 @@
 # Continuidad del proyecto local
 
+## 10/12/2026 — Edición de reuniones sin clasificación manual
+
+Vida y Ministerio y Reunión Pública muestran los selectores de participantes directamente. Se retiraron los controles de clasificación de la hoja, **Más opciones** y la revisión de publicación. Un puesto sin clasificación puede quedar vacío. Si un puesto ya marcado como necesario queda vacío, la revisión lleva al selector de persona. Los valores existentes se conservan y siguen disponibles en la administración.
+
+Pasaron 18 pruebas Django, 38 pruebas frontend y 57 comprobaciones de navegador con datos ficticios, incluidas publicación, corrección y conflicto de edición. TypeScript y Vite compilaron. La Cartelera Real local sirve la actualización y las 33 tablas operativas coincidieron antes y después en la comparación de solo lectura.
+
+## 09/12/2026 — Agregar actividades en su sección
+
+La hoja de Vida y Ministerio permite elegir la sección antes de agregar una actividad. La fila se inserta detrás de la última coincidencia o, si todavía no existe esa sección, antes del siguiente bloque habitual. Las secciones personalizadas que ya estaban en el programa también se pueden elegir. El foco pasa al tema de la fila nueva y se conserva el orden de las filas anteriores.
+
+Pasaron nueve comprobaciones de `frontend/tests/agregar-en-seccion.js`, 15 de altas y 13 de edición continua con datos ficticios. La primera prueba llevó a asociar explícitamente la etiqueta con el selector. TypeScript y Vite compilaron, la interfaz local sirve el cambio y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 09/12/2026 — Quitar filas nuevas desde la hoja
+
+Las hojas de Vida y Ministerio y Predicación permiten quitar una actividad o salida que todavía no se guardó. Si la fila tiene datos, la hoja pide confirmación. El foco pasa a la fila siguiente o al botón Agregar. Quitar una fila deja intactas las demás ediciones y se puede volver de una hoja nueva al listado sin pedir descarte si quedó igual que al abrirla.
+
+Pasaron 12 comprobaciones de `frontend/tests/quitar-filas-nuevas.js` y 15 de `frontend/tests/altas-hojas.js` con datos ficticios. TypeScript y Vite compilaron. La Cartelera local sirve la versión y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 09/12/2026 — Buscar reuniones para editar desde la cartelera
+
+Vida y Ministerio y Reunión Pública ofrecen una búsqueda por título o fecha para usuarios con acceso de edición. Escribe una fecha como `06/12/2026` o un título con o sin tildes para consultar hasta 100 programas recientes, incluidos borradores y semanas anteriores. Al volver del editor se recuperan la consulta y el foco. Limpiar vuelve a mostrar la semana actual y las próximas.
+
+Pasaron nueve comprobaciones de `frontend/tests/buscar-programas.js`, 13 de edición continua y la prueba de calendario. Se verificaron la vista móvil y la consulta sin sesión. TypeScript y Vite compilaron, la Cartelera local sirve el buscador y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 09/12/2026 — Clasificar puestos por definir desde la hoja
+
+El bloque **Clasificar puestos** está disponible en la hoja habitual de reuniones. La lista y la selección conjunta se limitan inicialmente a los puestos por definir. Se pueden mostrar y seleccionar los ya clasificados si hace falta revisar una decisión. Cambiar el filtro limpia la selección. Aplicar las decisiones actualiza la hoja y el guardado conjunto persiste el programa.
+
+Pasaron siete comprobaciones de `frontend/tests/clasificar-pendientes.js` y 27 de los recorridos de preparación y edición continua con datos ficticios. TypeScript y Vite compilaron. La Cartelera local sirve la versión actualizada y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 08/12/2026 — Saltar al siguiente puesto necesario
+
+**Siguiente puesto necesario** aparece en las hojas de reuniones cuando queda un puesto necesario sin participante. Indica cuántos quedan y los recorre en el orden del programa. Si el puesto está fuera de la hoja compacta, abre **Más opciones** y enfoca el selector correspondiente. Los puestos opcionales y por clasificar siguen disponibles en su recorrido habitual.
+
+Pasaron las siete comprobaciones de `frontend/tests/puestos-necesarios.js` y las nueve de `frontend/tests/revision-foco.js` con datos ficticios. La primera ejecución de revisión agotó la espera y las dos repeticiones completaron todos los casos. TypeScript y Vite compilaron. La copia local sirve el atajo y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 08/12/2026 — Elegir un programa anterior como base desde la cartelera
+
+**Usar programa anterior como base** abre un selector de Vida y Ministerio o Reunión Pública según la sección. Incluye los programas anteriores disponibles en el catálogo reciente y omite los cancelados. Después de elegir el origen, **Preparar copia** abre la hoja y enfoca la nueva fecha. La copia conserva horarios, estructura, roles y clasificaciones, con opciones explícitas para reutilizar textos públicos o canciones. Las asignaciones de personas, los apoyos y el acceso virtual quedan vacíos. Completar Congregación en Reunión Pública reutiliza la fila de formato de la copia.
+
+Pasaron 11 comprobaciones de `frontend/tests/base-reunion.js` y las siete de `frontend/tests/nuevo-programa.js` en el entorno ficticio. TypeScript y Vite compilaron. La Cartelera local sirve la versión actualizada y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 08/12/2026 — Abrir una hoja de reuniones con Nuevo programa
+
+**Nuevo programa** abre directamente una hoja en blanco en Vida y Ministerio o Reunión Pública y enfoca la fecha. La pantalla indica que todavía hay que guardar. Se puede volver a la cartelera sin confirmación mientras la hoja siga intacta. Vida y Ministerio ofrece **Precargar desde la Guía (PDF)** en la misma pantalla y permite conservar las ediciones locales si se cancela el reemplazo.
+
+Pasaron siete comprobaciones de `frontend/tests/nuevo-programa.js` y las 13 de `frontend/tests/edicion-continua.js`. Para probar la entrada a la Guía se simuló la respuesta del analizador. La prueba de guardado de Pública usó el servidor y la base ficticia. TypeScript y Vite compilaron. La Cartelera local sirve la versión actualizada y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 08/12/2026 — Usar la semana anterior desde la hoja de Predicación
+
+Una hoja vacía ofrece **Usar semana anterior como base**. Copia el día de la semana, horario, modalidad y lugar de las salidas que no se cancelaron. Los responsables, territorios, notas y datos privados quedan vacíos. La nueva hoja queda pendiente de guardar y el foco pasa al primer conductor. Más opciones permite elegir el origen y conservar notas públicas o territorios de forma explícita.
+
+Pasaron ocho comprobaciones de `frontend/tests/base-predicacion.js` y las 23 de navegación y guardado con datos ficticios. La comparación de solo lectura registró 33 tablas operativas idénticas antes y después de actualizar la interfaz local.
+
+## 08/12/2026 — Atajos para cambiar de semana en Predicación
+
+El editor ofrece **Anterior**, **Esta semana** y **Siguiente** junto al calendario. Todas las entradas comparten la confirmación al descartar cambios y esperan si hay un guardado en curso. La semana actual se calcula con la fecha de Montevideo.
+
+Pasaron 23 comprobaciones de `frontend/tests/semana-predicacion.js` en el entorno ficticio, con cambio de año y pantalla móvil. TypeScript y Vite compilaron. La Cartelera local sirve la interfaz actualizada y las 33 tablas operativas coincidieron en la comparación de solo lectura.
+
+## 08/12/2026 — Guardar y revisar al final de la hoja
+
+En pantallas angostas o bajas, las acciones para guardar el borrador y revisar la publicación también aparecen al final de la hoja. Es el mismo guardado de todo el programa o semana. El pie muestra si quedan cambios pendientes y los programas publicados ofrecen revisar la corrección para confirmarla. En escritorio amplio queda la barra superior.
+
+Pasaron nueve comprobaciones de `frontend/tests/acciones-pie-hoja.js` con datos ficticios y nueve de `frontend/tests/revision-foco.js`. TypeScript y Vite compilaron. La interfaz actualizada responde en `.9` y las 33 tablas operativas coincidieron en la comparación de solo lectura antes y después.
+
+## 08/12/2026 — Navegación desde la revisión de publicación
+
+«Revisar para publicar» enfoca el encabezado de resultados. «Corregir este pendiente» lleva al selector de clasificación o de persona en reuniones y a la fila correspondiente en Predicación. La clasificación individual y los puestos de Pública que no aparecen en la hoja abren Más opciones cuando hace falta. La edición local se conserva durante el recorrido. La clasificación por selección conjunta continúa disponible.
+
+Pasaron nueve comprobaciones de navegación con teclado en 390 px (`frontend/tests/revision-foco.js`) y las 14 de las hojas en el entorno ficticio `.8`. Compilaron TypeScript y Vite. La versión local `.9` sirve el compilado actualizado. El control de solo lectura antes y después confirmó coincidencia en las 33 tablas operativas.
+
+## 08/12/2026 — Referencias y foco de filas nuevas
+
+Se reprodujeron dos dificultades en las hojas: la referencia vacía de una actividad VM no se podía editar cuando ya tenía tema, y agregar una salida dejaba el foco en el botón en vez de la fila nueva. VM mantiene disponible la referencia opcional y muestra ayudas en los campos vacíos; Tab pasa de tema a referencia. Agregar actividad/participante utiliza el control compartido de foco/desplazamiento para evitar quedar oculto por la barra fija. Predicación enfoca la hora pendiente de la nueva salida en la hoja y en Más opciones; se retiró la condición heredada que bloqueaba ese foco mientras existía un índice de edición. No hay autoguardado ni cambios en los datos creados por esas acciones.
+
+Regresión `frontend/tests/altas-hojas.js`: 15 comprobaciones en `.8` con cuenta `uat_`, borradores y personas ficticias. Incluyen escritorio 1280×900, móvil 390×844, Tab, foco/visibilidad, ausencia de escrituras al agregar o teclear, un guardado conjunto, recuperación al reabrir, conservación de referencias/notas/A02 y duración pendiente. Captura móvil inspeccionada. Además, las 18 comprobaciones de `semana-predicacion.js` siguen aprobadas, incluyendo bloqueo durante guardado, descartes y conflictos. TypeScript y Vite aprobados. Revisión React: actualizaciones inmutables, dependencias del efecto de foco, nombres accesibles conservados y ninguna dependencia nueva. No se repitió la suite Django: el backend permanece sin cambios.
+
+Compilados `.8` y `.9` actualizados. Página y JavaScript de `.9` responden 200, con escucha en `127.0.0.9:18009`. Comparación de solo lectura antes/después con base/rol/propietario verificados: 33/33 tablas operativas idénticas. `git diff --check` sin errores; evidencias ignoradas y fuera del índice.
+
+Evidencia privada en `datos-locales/altas-hojas-20261208/`. No se publicaron programas reales, crearon cuentas ni modificaron permisos, reglas, modelos o migraciones. UAT y `.6` sin intervención. La facilidad de uso todavía requiere aceptación humana. Sin commits, push ni despliegue.
+
+## 08/12/2026 — Cambio de semana y guardado de Predicación
+
+Se reprodujo una carrera entre guardar y cambiar de semana: con el POST retenido en el navegador ficticio, el selector cambiaba al 08/03/2027 pero la respuesta posterior del guardado volvía a mostrar el documento del 01–07/03. Corrección mínima en `EditorPredicacion.tsx`: mientras hay una operación en curso, el selector de semana y el botón para volver quedan deshabilitados, igual que los controles del documento. Cambiar a otro día de la misma semana no solicita un descarte que no se efectuaría. La carga de otra semana limpia los mensajes de éxito anteriores.
+
+Regresión en `frontend/tests/semana-predicacion.js`, con guardas de origen `.8` y cuenta `uat_`: 18 comprobaciones aprobadas sobre borradores ficticios, incluyendo guardado lento, selección de semana, confirmaciones/cancelación, persistencia del resto de campos, revisión sin escrituras, bloqueo sin conductor, conflicto 409 y recuperación de la última versión. No hubo publicaciones en este ensayo. El primer intento del corredor comprobaba el descarte antes de que terminara la recarga; se corrigió la espera del ensayo y se conserva su evidencia, sin alterar el producto para resolverla. TypeScript y Vite aprobados; no se repitieron suites de backend ni pruebas unitarias de módulos sin cambios.
+
+Actualizado el compilado local `.9`; página y JavaScript responden 200, con escucha únicamente en `127.0.0.9:18009`. Comparación operativa antes/después, en transacciones de solo lectura con identidad de base/rol/propietario verificada: 33/33 tablas idénticas. Sin inicio de sesión operativo ni escrituras en esa base.
+
+Evidencia privada en `datos-locales/predicacion-hojas-20261208/`, fuera de Git. Sin cambios de backend, permisos, reglas de publicación, esquema o dependencias. UAT/`.6` intactos. Sin commits, push ni despliegue. La aceptación humana de la facilidad de uso continúa pendiente.
+
+## 08/12/2026 — Estabilización del guardado de las hojas
+
+Continuación acotada de las hojas de preparación, sin rediseño ni nuevas funciones. Se reprodujo un defecto de Pública: introducir el tema y después seleccionar al orador creaba un segundo discurso vacío que bloqueaba la publicación. La hoja reutiliza ahora la actividad existente. La selección reconoce las funciones anteriores «Conferenciante» y «Conductor del estudio», compartidas con la proyección pública, y conserva identificadores, función, clasificación A02 y demás datos al sustituir personas. Conductor y lector reutilizan el estudio existente o comparten una actividad informativa cuando se incorporan desde cero; no se deducen tipos nuevos ni se clasifican puestos automáticamente.
+
+También se reprodujo un aviso de conflicto que desaparecía al refrescar el catálogo tras recibir 409. Se conserva el mensaje y el trabajo local; descartar, con confirmación, recupera la versión vigente sin sobrescribir al otro editor. El servidor y sus permisos/validaciones permanecen sin cambios.
+
+Verificación: 38 pruebas frontend (10 Pública, 27 formularios, 1 calendario), TypeScript y compilación Vite aprobados. En navegador `.8`: 11 comprobaciones específicas de guardado/alias/A02/vista previa/conflictos/descarte y las 14 regresiones de las tres hojas, incluidos guardado conjunto, navegación Tab, publicación ficticia y 390 px. No se repitió la suite Django: no se modificó backend. Los fallos previos y su reproducción se conservan en evidencia privada; un intento del corredor requirió recargar el catálogo después de crear su segundo programa por API, sin modificar el producto para resolverlo. Pruebas reproducibles nuevas en `frontend/tests/preparacion-publica.mjs` y `frontend/tests/guardado-hojas.js` (esta última exige contexto `uat_` en `.8`). Evidencia privada en `datos-locales/estabilizacion-hojas-20261208/`.
+
+Actualizado únicamente el compilado de `.9`, con página y recurso JavaScript respondiendo 200 y escucha en `127.0.0.9:18009`. Comparación operativa antes/después en transacciones de solo lectura, UTC y precisión original: 33/33 tablas idénticas, sin diferencias. No se inició sesión operativa ni se publicaron programas reales. Los artefactos privados están ignorados y no versionados; `git diff --check` sin errores.
+
+No restablecer UAT ni `.6`, ni aplicar conciliaciones. La aceptación humana de la facilidad de uso sigue pendiente. Sin migraciones, dependencias nuevas, commits, push o despliegue.
+
+## 05/12/2026 — Hoja de preparación como vista habitual
+
+El usuario indicó que el flujo seguía siendo complicado y reiteró Excel como referencia. La preparación cotidiana se trasladó a hojas con campos directos: VM muestra actividades/temas, minutos y participantes por filas; Pública presenta sus campos propios; Predicación tiene una tabla semanal de fechas, horarios, modalidad, encuentro, responsables y territorios. Tab recorre celdas sin abrir ediciones de renglón. Los temas largos se ajustan en áreas de texto. La vista habitual conserva un único guardado y la revisión antes de publicar. El editor completo anterior, los campos privados, la estructura, roles, reordenación y otras acciones se conservan en **Más opciones**, sobre el mismo documento local, sin copiarlo ni crear modelos paralelos.
+
+La clasificación A02 deja de ocupar todas las filas de preparación: se mantiene explícita en revisión/Más opciones, con sus bloqueos y auditoría intactos. Los apoyos se completan en un bloque desplegable. Cuando faltan campos de Pública, se crean en el documento local solo al editarlos explícitamente, sin crear personas ni resolver identidades automáticamente. El listado directo incluye ahora la semana actual, no solo fechas desde hoy, para que el programa del viernes siga accesible el sábado.
+
+Sin cambios de backend, modelos, migraciones, reglas de publicación, permisos, dependencias o despliegue en esta entrega. Se reutilizó la cobertura Django de la entrega anterior, sin repetir su auditoría/suite completa. TypeScript/build y 30 pruebas frontend aprobados. Navegador ficticio: 14 comprobaciones finales de las tres hojas (Tab, ausencia de escritura al teclear, guardado conjunto, notas conservadas, alternancia de vistas, A02, publicación ficticia y 390 px) y 13 de regresión del editor completo. No sumar repeticiones como cobertura independiente. Capturas de escritorio/móvil inspeccionadas: corregidos un rótulo estrecho y el encabezado con acciones que comprimía el título móvil. Nuevas regresiones en `frontend/tests/hoja-preparacion.js`; la anterior `edicion-continua.js` entra explícitamente en Más opciones.
+
+Sesión técnica solo de la cuenta ficticia existente en `.8`, sin crear cuentas ni cambiar claves. Se inicializó CSRF en el estado del corredor antes de las peticiones; un intento previo recibió 403, se conservó el resultado y no se desactivó protección alguna. Navegador técnico reabierto cuando el entorno cerró su sesión. Fechas de pruebas fijadas únicamente dentro de sus páginas. No se atribuye comodidad o aceptación a usuarios reales. Evidencia privada: `datos-locales/hojas-edicion-20261204/`. `.9` recibe únicamente el nuevo compilado; sin publicaciones ni otras escrituras operativas del agente. UAT/`.6`, conciliaciones y datos históricos sin intervención. Sin commits ni push.
+
+## 04/12/2026 — Edición continua y revisión de publicación
+
+Control final tras actualizar `.9`: las 33 tablas coinciden exactamente con el control actual tomado después de identificar las ediciones previas; cero escrituras operativas del agente. Portada DATOS REALES responde 200. Resultado y manifiesto privados conservados en la carpeta de evidencias de esta entrega.
+
+Autorizados todos los cambios del recorrido propuesto. Programas próximos autenticados con acceso directo a Editar (VM/Pública); creación, importación, plantillas y reutilización quedan como opciones secundarias. VM, Pública y Predicación permiten editar varias filas seguidas y guardar el conjunto una sola vez. Se eliminaron las ramas de lectura y botones de persistencia por renglón sustituidos; selección/historial de personas y otras funciones conservados. A02 admite selección conjunta explícita, sin valores por defecto; guarda y audita mediante las reglas existentes.
+
+Revisión sin escritura añadida a las vistas previas existentes: Django devuelve bloqueos y recomendaciones separados, reutilizando el validador A02 y serializers de publicación. Confirmación explícita después de la vista previa, validación final, permisos, concurrencia y corrección atómica conservados. Retirar/cancelar mantienen su confirmación independiente. Sin autoguardado, migraciones, dependencias nuevas o versionado paralelo.
+
+Verificación: 184 pruebas Django del corredor completo PostgreSQL aislado, incluidas cinco nuevas de revisión; 30 frontend y TypeScript/build aprobados. Navegador ficticio `.8`: 13 comprobaciones VM (incluye corrección sin sustitución anticipada) y ocho de Pública/Predicación, guardado múltiple, selectores, bloqueos y móvil. Se corrigió el corredor para seleccionar el título único del ensayo, evitando confundir programas de intentos previos; repetición conservada. Captura de escritorio revisada y anchura a 390 px comprobada. Regresión versionada `frontend/tests/edicion-continua.js`, sin credenciales ni rutas privadas, requiere cuenta ficticia `uat_` y origen `.8`. Aceptación humana todavía pendiente.
+
+La comparación con la postimagen del 03/12 detectó cambios operativos previos: último acceso/sesión, 225 auditorías y cambios en salidas, relaciones territoriales, apoyos, puestos y estados. Las 225 auditorías adicionales son anteriores a estos cambios de código; se conservaron íntegramente. No se declara coincidencia con aquella postimagen ni se restaura esa referencia. Evidencias y control actual privados en `datos-locales/edicion-simplificada-20261204/`. No se usaron cuentas reales para pruebas, UAT ni `.6`; sin escrituras operativas del agente, conciliaciones, publicaciones reales, commits, push o despliegue. Acceso `.9` actualizado localmente para revisión humana.
+
+## 03/12/2026 — Carga vigente desde la cartelera original
+
+Autorización: cargar los datos actuales de `https://puntagorda.github.io/cartelera/`; enero confirmado expresamente como 2027. Descargadas de nuevo las páginas y fuentes de Sheets, sin ejecutar sus scripts ni asumir que las instantáneas antiguas siguen vigentes. Se archivaron originales, tablas extraídas y SHA-256 en `datos-locales/actualizacion-publica-20261203/`, fuera de Git. Corte vigente elegido: 03/12/2026; no se reimportó historia anterior ni se aplicaron las 123 conciliaciones pendientes. Se conservaron seis reuniones existentes que aparecen en las fuentes, sin sustituir la Guía ni completar automáticamente borradores de noviembre.
+
+Aplicación mediante los editores/panel existentes, protegida por preimagen y bloqueo transaccional, con respaldo previo cuyo checksum y lectura completa fueron correctos (sin nueva restauración). Resultado nuevo: siete Vida y Ministerio — 4, 11, 18 y 25/12/2026, 1, 5 y 12/01/2027 — y cuatro Públicas — 6, 13, 20 y 27/12/2026. Sus 104 actividades conservan textos, secciones y orden de la fuente; duraciones explícitas no compuestas únicamente, sin inventar tiempos ni descomponer bloques. 118 puestos nuevos, 105 vinculados por coincidencia normalizada exacta única, 13 pendientes; todos «Por definir». Se añadieron 12 apoyos vinculados. No se crearon personas ni equivalencias de nombres.
+
+También se crearon dos Limpiezas (30/11–6/12 Grupo 3, 7–13/12 Grupo 4), cinco salidas (3–5/12), tres puntos de encuentro públicos y ocho relaciones territoriales. Un conductor pendiente. Las notas libres de salidas se guardan privadas hasta revisión; no se importaron teléfonos. Zoom de Pública se conserva donde hay enlace validado en la fuente, sin extender su política a VM o Predicación; los accesos de VM se archivaron para revisión y no se importaron. Agasajos permanece archivado sin carga por falta de modelo de calendario adecuado. Personas, grupos, pertenencias, precursores, responsabilidades y geometrías aprobadas no se sustituyeron desde listas no conciliadas.
+
+Pruebas: dos bases PostgreSQL exclusivamente ficticias, rollback, guardado, auditoría y rechazo de repetición aprobados. Primer intento operativo revertido íntegramente por diferencias de espacios extremos que elimina el serializer; 33 tablas idénticas a preimagen confirmadas antes de reintentar. Preparación normalizada y contrato de los once programas comprobado en lectura; segundo intento confirmado con 255 auditorías. No se modificó el producto para forzar la carga. Nueva conexión de solo lectura: 33 tablas coinciden con la postimagen, once documentos recuperados y todos los borradores ocultos en API pública de reuniones, salidas y limpieza. Las 24 tablas ajenas al alcance y todas las filas anteriores de las nueve tablas afectadas permanecen intactas. No hubo publicaciones, cambios en cuentas/permisos ni intervención en UAT/`.6`.
+
+CSV privado de 21 incidencias de identidad para esta carga, sin conciliación aplicada; algunas corresponden a puestos o apoyos todavía no definidos en la fuente. Pendientes: revisar esas identidades y puestos A02, datos no disponibles en la fuente (por ejemplo apoyo de reuniones posteriores), calendario de Agasajos y diferencias de catálogos antes de cualquier aplicación adicional. No se declara sincronización completa ni automática. La postimagen de esta carga sustituye a la del lote de noviembre como referencia operativa. Acceso real sigue en `.9:18009`, usar «Ver borradores y programas»; `.8` sigue ficticio. Sin commits, push, cambios visuales, dependencias o despliegue.
+
+## 03/12/2026 — Acceso operativo exclusivamente local
+
+Continuidad tras la carga real: creados los tres accesos «Cartelera Real» y modo explícito `-Operativa` del lanzador compartido. Sirven la interfaz existente en `.9:18009` contra `cartelera`, comprobando identidad completa en lectura y sin acciones de siembra/migración. Runtime/settings/URLs separados, DEBUG desactivado, estáticos locales, aviso DATOS REALES, cookies de sesión propias y correo desactivado. `.8` conserva su configuración y sigue encendido; UAT/`.6` sin intervenir. Ver [uso y separación de entornos](ejecucion-local.md).
+
+Verificado arranque, apagado y nuevo arranque del servidor propio, escucha exclusiva `127.0.0.9`, portada/aviso, tres assets, login y estáticos Admin, cookie CSRF compatible, rechazo de POST sin token, editor anónimo 403, Host ajeno rechazado y borradores fuera de la API pública. No se inició sesión ni se simularon tareas humanas. El nombre de cookie CSRF específico propuesto inicialmente se sustituyó antes de la comprobación final por `csrftoken`, conforme al lector existente del frontend; aislamiento por host conservado. Nueva conexión de solo lectura: las 33 tablas operativas coinciden exactamente con la postimagen de la carga. No se publicaron programas ni se modificaron datos, credenciales o permisos. Sin commits, push o despliegue. Evidencia HTTP privada en `datos-locales/ejecucion-operativa/pruebas-http.json`.
+
+## 03/12/2026 — Primera carga real autorizada, exclusivamente en borrador
+
+El propietario pidió cargar datos reales y confirmó expresamente los programas compartidos del 22–29/11/2026 y Vida y Ministerio el viernes 27 a las 19:30. Se verificaron base/rol/propietario `cartelera` y origen local; no existían reuniones para el intervalo ni solapamiento de Limpieza. Respaldo previo PostgreSQL con checksum y lectura/descompresión completa correctos; no se realizó una nueva restauración de ese respaldo. El ejecutor acotado se probó en `cartelera_carga_test_20261203` con personas/cuenta ficticias: rollback, guardado, auditoría y rechazo de repetición aprobados.
+
+Mediante los editores y validaciones existentes, dentro de una transacción protegida por preimagen y bloqueos, se crearon tres reuniones en borrador: Pública 22/11 (ID 14), Pública 29/11 (ID 15, incompleta según los datos disponibles) y Vida y Ministerio 27/11 (ID 16). También Limpieza 23–29/11 con Grupo 2 existente (ID 7). La Guía PDF archivada mantiene su checksum y el analizador reproduce exactamente la semana preparada: 16 actividades y 15 puestos sin participantes. Pública conserva dos programas de cinco actividades y cuatro puestos cada uno, sin fijar reglas nuevas de publicación.
+
+Totales nuevos: tres reuniones, 26 actividades, 23 puestos (cuatro con persona y 19 pendientes), seis apoyos, una limpieza y 59 auditorías. Los 23 puestos nuevos conservan «Por definir»; los 130 históricos no se reclasificaron. Nueve vínculos personales del día 22 y uno del 29 proceden únicamente de coincidencias normalizadas exactas y únicas. Dos oradores visitantes y la referencia de audio con distinción padre/hijo no tienen correspondencia exacta: pendientes privados, sin crear personas ni asignar por aproximación. No se cargaron salidas de predicación porque no hay insumos de esas fechas; tampoco listas de otras capturas ni conciliaciones históricas.
+
+Verificación posterior en conexión nueva, `REPEATABLE READ READ ONLY`: 33 tablas coinciden con la postimagen confirmada; los tres documentos se recuperan completos por el editor; los borradores quedan ocultos en la API pública. Las 27 tablas ajenas al alcance permanecen iguales y todos los registros preexistentes de las seis tablas afectadas se conservan íntegros. Personas, grupos, cuentas, permisos, historial y anteriores auditorías intactos. Cero publicaciones; UAT y `.6` sin intervenir. No hay cambios funcionales, migraciones, commits, push o despliegue.
+
+Evidencia y datos personales únicamente en `datos-locales/preparacion-operativa-20261119/carga-real-20261203/`, ignorado por Git: autorización, plan, preimagen, respaldo, pruebas ficticias, postimagen y verificación. La postimagen de esta carga es la nueva referencia operativa; comparar contra la de las seis correcciones del 20/11 detectaría estas adiciones legítimas. El lanzador `.8` conserva su base ficticia: esta carga no redirige ese entorno a datos reales ni habilita un servidor operativo nuevo. Pendientes: revisar identidades no resueltas, completar Pública 29, participantes/apoyo y A02 de VM, insumos de Predicación y abrir el acceso local operativo antes de la revisión humana. Publicación independiente.
+
+## 03/12/2026 — Reanudación y regresión de consulta pública
+
+Se revisó el trabajo pendiente del 21/11 sin descartarlo ni aplicar cargas operativas. El lanzador comprobó el entorno ficticio `.8:18008`, compiló la interfaz y reconoció su servidor existente sin duplicarlo. Las 30 pruebas frontend (dos de Pública, 27 de formularios y una de calendario) y TypeScript pasan. El guion anónimo de Pública/apoyo/mapa vuelve a aprobar sus 15 controles, incluidos 56 territorios, 255 puntos de manzana y vistas a 390 px.
+
+Corrección exclusiva del procedimiento de prueba: `frontend/tests/formatos-publicos.js` fija el reloj de su página al día del fixture para que el ejemplo del 22/11 no desaparezca de la ventana de consulta al avanzar la fecha real. No modifica el reloj del sistema, el servidor, las fechas guardadas ni la lógica de próxima reunión. No se repitió la auditoría integral ni la suite Django en esta reanudación. No hubo inicio de sesión, escrituras de negocio, intervención en UAT/`.6`, commits, push o despliegue.
+
+Para revisar manualmente los ejemplos históricos, seleccionar noviembre de 2026 en «Mes / año»; ya no son programas próximos a la fecha actual. Sigue pendiente la aceptación humana de los flujos y la autorización concreta de cualquier nueva carga real. Los cambios anteriores de formato y Zoom continúan sin consolidar en Git.
+
+## 21/11/2026 — Formatos específicos y mapa local corregido
+
+Solicitud mediante imágenes: Pública con fecha y ocho filas (Zoom, Presidente, Canción, Discurso, Orador, Congregación, Conductor, Lector), sin extras del programa general; Audio–Video–Acomodadores con próxima reunión y siete funciones. Se implementaron proyecciones/componentes específicos, conservando modelos, editores y datos. El propietario confirmó expresamente hacer Zoom público: proyección acotada solo para Pública, sin campo crudo ni accesos de otras reuniones; edición/permisos y avisos correspondientes conservados/actualizados. No hay datos personales o credenciales reales del ejemplo en Git.
+
+Diagnóstico del mapa `.8`: solo dos polígonos ficticios y cero puntos con coordenadas. Se incorporaron en esa base 56 geometrías y 255 puntos públicos archivados, manteniendo inactivos los territorios sintéticos y sin contactos. Manzanas visibles inicialmente, seleccionables y ocultables; región limitada y geometrías conservadas con fallo de calles. Demostración del domingo 22 con datos exclusivamente ficticios. No se cargaron nombres/programas operativos ni las listas de otras capturas.
+
+192 pruebas completas y 36 dirigidas posteriores aprobadas (no sumar como cobertura independiente), dos nuevas pruebas frontend, 27 existentes y build; 15 comprobaciones finales de navegador y capturas escritorio/móvil. Las 33 tablas operativas permanecen idénticas; UAT y `.6` sin intervenir. [Formato, política Zoom, pruebas y pendientes](preparacion-operativa/17-formatos-publica-apoyo-mapa.md). Sitio `.8` encendido con el lanzador; pendiente autorización concreta para programa real e identidades del visitante/homónimos. Sin push ni despliegue.
+
 ## 21/11/2026 — Arranque local por doble clic
 
 Accesos `Encender Cartelera.cmd`, `Apagar Cartelera.cmd` y `Estado Cartelera.cmd`, con `scripts/Cartelera-Local.ps1`. Configuración privada en `datos-locales/ejecucion-local/config.json`, limitada al entorno ficticio existente `.8:18008`. Comprueba Django/PostgreSQL, compila React actual, inicia oculto o reconoce el proceso propio sin duplicarlo y abre el navegador. Para detener, identifica el servidor por puerto/comando del runtime y del Python del proyecto, compatible con el alias Microsoft Store; no detiene PostgreSQL ni otros entornos. No instala, migra ni resiembra al arrancar.

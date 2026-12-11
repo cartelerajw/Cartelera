@@ -6,7 +6,17 @@ from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
 
 
-def validar_puestos(partes):
+def mensajes_revision(errores):
+    """Mensajes de serializers sin representaciones técnicas de ErrorDetail."""
+    if isinstance(errores, dict):
+        return [mensaje for campo, valor in errores.items()
+                for mensaje in mensajes_revision(valor)]
+    if isinstance(errores, (list, tuple)):
+        return [mensaje for valor in errores for mensaje in mensajes_revision(valor)]
+    return [str(errores)]
+
+
+def pendientes_puestos(partes):
     errores = []
     for i, parte in enumerate(partes, 1):
         es_dict = isinstance(parte, dict)
@@ -19,12 +29,15 @@ def validar_puestos(partes):
             persona = puesto.get("persona") if dic else puesto.persona_id
             rol = puesto["rol"] if dic else puesto.rol
             contexto = f"Actividad {orden} «{titulo}» · Puesto {j} ({rol})"
-            if requerido is None:
-                errores.append(f"{contexto}: define Necesario para publicar (Sí o No).")
-            elif requerido and persona is None:
-                errores.append(f"{contexto}: puesto requerido sin participante.")
+            if requerido is True and persona is None:
+                errores.append({"mensaje": f"{contexto}: puesto requerido sin participante.", "actividad": i - 1, "puesto": j - 1})
+    return errores
+
+
+def validar_puestos(partes):
+    errores = pendientes_puestos(partes)
     if errores:
-        raise ValidationError(errores)
+        raise ValidationError([e["mensaje"] for e in errores])
 
 
 def auditar_clasificacion(user, puesto, anterior):

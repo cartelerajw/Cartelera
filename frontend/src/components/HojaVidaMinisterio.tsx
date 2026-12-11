@@ -1,25 +1,16 @@
-import { useId, useMemo, useRef } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Documento } from "./EditorReunion";
 import { CampoContextual } from "./CampoContextual";
 import {
   prepararPersonas,
   SelectorPersonaIntegrado,
 } from "./SelectorPersonaIntegrado";
-import { BotonEditar, BotonSeleccion } from "./RenglonAdministrativo";
-import type { useRenglonPrograma } from "../lib/useRenglonPrograma";
-import { colorSeccion } from "../lib/presentacionReunion";
+import { colorSeccion, destinoActividadVida, seccionesVida } from "../lib/presentacionReunion";
 import { errorFormulario } from "../lib/api";
+import { devolverFocoEdicion } from "../lib/focoEdicion";
 
 type Parte = Documento["partes"][number];
 type Persona = { id: number; nombre: string; activo: boolean };
-const secciones = [
-  "Encabezado",
-  "Apertura",
-  "Tesoros de la Biblia",
-  "Seamos mejores maestros",
-  "Nuestra vida cristiana",
-  "Cierre",
-];
 
 export function HojaVidaMinisterio({
   doc,
@@ -28,7 +19,6 @@ export function HojaVidaMinisterio({
   funciones,
   horarios,
   cambiar,
-  renglon,
   error,
   onError,
   erroresCampos,
@@ -41,7 +31,6 @@ export function HojaVidaMinisterio({
   funciones: [string, string][];
   horarios: string[];
   cambiar: (doc: Documento) => void;
-  renglon: ReturnType<typeof useRenglonPrograma<Parte>>;
   error: string;
   onError: (mensaje: string) => void;
   erroresCampos: unknown;
@@ -49,8 +38,9 @@ export function HojaVidaMinisterio({
   puedePrivado: boolean;
 }) {
   const id = useId();
-  const revision = useRef<HTMLDetailsElement>(null);
+
   const indice = useMemo(() => prepararPersonas(personas), [personas]);
+  const [revisionFilasNuevas, setRevisionFilasNuevas] = useState(0);
   const publicado = doc.estado === "publicado";
   function errorCampo(actividad: number, campo: string) {
     if (
@@ -65,17 +55,6 @@ export function HojaVidaMinisterio({
     const valor = (registro as Record<string, unknown>)[campo];
     return valor ? errorFormulario(valor) : "";
   }
-  const puestos = doc.partes.flatMap((p, actividad) =>
-    p.asignaciones.map((a, puesto) => ({
-      ...a,
-      actividad,
-      puesto,
-      titulo: p.titulo || p.seccion,
-    })),
-  );
-  const pendientes = puestos.filter(
-    (a) => a.requerido == null || (a.requerido && a.persona === null),
-  );
   function parte(i: number, nuevo: Parte) {
     cambiar({
       ...doc,
@@ -96,23 +75,6 @@ export function HojaVidaMinisterio({
     const partes = [...doc.partes];
     [partes[i], partes[i + paso]] = [partes[i + paso], partes[i]];
     cambiar({ ...doc, partes });
-    renglon.posicionar(i + paso);
-  }
-  function localizar(i: number, j: number) {
-    if (renglon.activo !== null && renglon.activo !== i) {
-      onError("Guarda o cancela la actividad en edición antes de abrir otra.");
-      return;
-    }
-    if (renglon.activo === null) renglon.abrir(i);
-    requestAnimationFrame(() => {
-      const bloque = document.getElementById(`puesto-editor-${i}-${j}`);
-      bloque?.scrollIntoView({ block: "center" });
-      const selector = bloque?.querySelector<HTMLInputElement>(
-        'input[role="combobox"]',
-      );
-      selector?.focus({ preventScroll: true });
-      selector?.click();
-    });
   }
   const referencia = doc.partes.find(
     (p) => p.seccion === "Encabezado" && p.tipo_actividad === "informativa",
@@ -185,25 +147,8 @@ export function HojaVidaMinisterio({
       </section>
       <div className="hoja-resumen">
         <p>
-          Pulsa el lápiz para editar una actividad, o el desplegable para
-          asignar participantes. Guarda explícitamente el programa o cancela la
-          edición del renglón.
+          Editá temas, minutos y participantes directamente. Podés pasar de una actividad a otra; usá Guardar cambios para guardar el programa completo.
         </p>
-        <button
-          type="button"
-          aria-controls={`${id}-revision`}
-          onClick={() => {
-            if (revision.current) {
-              revision.current.open = true;
-              revision.current.focus({ preventScroll: true });
-              revision.current.scrollIntoView({ block: "start" });
-            }
-          }}
-        >
-          {pendientes.length
-            ? `${pendientes.length} puestos pendientes de revisión`
-            : "Revisar clasificación de puestos"}
-        </button>
       </div>
       <div className="hoja-columnas" aria-hidden="true">
         <span>Actividad</span>
@@ -215,59 +160,11 @@ export function HojaVidaMinisterio({
           className={`hoja-parte seccion-${colorSeccion(p.seccion)}`}
           id={`actividad-editor-${i}`}
           tabIndex={-1}
-          key={p.id || `nuevo-${i}`}
+          key={p.id || `nuevo-${revisionFilasNuevas}-${i}`}
         >
           {(i === 0 || p.seccion !== doc.partes[i - 1].seccion) && (
             <h3 className="hoja-banda">{p.seccion || "Sin sección"}</h3>
           )}
-          {renglon.activo !== i ? (
-            <div className="hoja-fila admin-actividad-lectura">
-              <div className="hoja-tema">
-                <h4>{p.titulo || "Tema pendiente"}</h4>
-                <p className="texto-multilinea">{p.texto}</p>
-                <small>{horarios[i]}</small>
-              </div>
-              <div className="hoja-minutos">
-                {p.tipo_actividad === "informativa"
-                  ? "Sin tiempo"
-                  : p.duracion_minutos == null
-                    ? "Pendiente"
-                    : `${p.duracion_minutos} min`}
-              </div>
-              <div className="hoja-personas">
-                {p.asignaciones.map((a, j) => (
-                  <div
-                    key={a.id || j}
-                    id={`puesto-editor-${i}-${j}`}
-                    tabIndex={-1}
-                  >
-                    <small>{a.rol}</small>
-                    <BotonSeleccion
-                      etiqueta={`Seleccionar ${a.rol} de actividad ${i + 1}`}
-                      disabled={renglon.activo !== null}
-                      valor={
-                        personas.find((v) => v.id === a.persona)?.nombre ||
-                        "Sin asignar"
-                      }
-                      onClick={() => localizar(i, j)}
-                    />
-                    <p className="estado-puesto">
-                      {a.requerido == null
-                        ? "Por definir"
-                        : a.requerido
-                          ? "Necesario"
-                          : "Opcional"}
-                    </p>
-                  </div>
-                ))}
-              </div>
-              <BotonEditar
-                etiqueta={`Editar actividad ${i + 1}`}
-                disabled={renglon.activo !== null}
-                onClick={() => renglon.abrir(i)}
-              />
-            </div>
-          ) : (
             <>
               <div className="hoja-fila">
                 <div className="hoja-tema">
@@ -308,17 +205,8 @@ export function HojaVidaMinisterio({
                 </div>
                 <div className="hoja-personas">
                   {p.asignaciones.map((a, j) => {
-                    const mensaje =
-                      a.requerido == null
-                        ? "Por definir: clasifica este puesto antes de publicar"
-                        : a.requerido
-                          ? a.persona === null
-                            ? "Necesario: falta participante"
-                            : "Necesario"
-                          : "Opcional";
-                    const invalido =
-                      a.requerido == null ||
-                      (a.requerido && a.persona === null);
+                    const necesitaParticipante = a.requerido === true && a.persona === null;
+                    const aviso = necesitaParticipante ? `${id}-${i}-${j}-estado` : undefined;
                     return (
                       <div
                         key={a.id || `puesto-${j}`}
@@ -332,16 +220,15 @@ export function HojaVidaMinisterio({
                           indice={indice}
                           valor={a.persona}
                           fechaReferencia={doc.fecha}
-                          descripcion={`${id}-${i}-${j}-estado`}
-                          invalido={Boolean(error && invalido)}
+                          descripcion={aviso}
+                          invalido={Boolean(error && necesitaParticipante)}
                           onChange={(persona) => asignar(i, j, persona)}
                         />
-                        <p
-                          className={`estado-puesto ${invalido ? "pendiente" : ""}`}
-                          id={`${id}-${i}-${j}-estado`}
-                        >
-                          {mensaje}
-                        </p>
+                        {aviso && (
+                          <p className="estado-puesto pendiente" id={aviso}>
+                            Falta un participante para publicar.
+                          </p>
+                        )}
                       </div>
                     );
                   })}
@@ -503,57 +390,42 @@ export function HojaVidaMinisterio({
                   )}
                 </div>
               </details>
-              <p className="ayuda">
-                Se guardará el programa completo, incluyendo otros cambios
-                pendientes. La publicación mantiene su confirmación.
-              </p>
-              <div className="acciones">
-                <button
-                  type="button"
-                  className="boton"
-                  onClick={() => void renglon.guardar()}
-                >
-                  {publicado
-                    ? "Publicar corrección del programa"
-                    : "Guardar programa"}
-                </button>
-                <button type="button" onClick={renglon.cancelar}>
-                  Cancelar edición
-                </button>
-              </div>
             </>
-          )}
         </section>
       ))}
       <fieldset
         className="admin-controles-complementarios"
-        disabled={renglon.activo !== null}
+        disabled={false}
       >
         <section className="hoja-agregar" aria-label="Agregar actividades">
           <details>
             <summary>Agregar una actividad o excepción</summary>
             <p>No hay cantidades ni duraciones obligatorias predeterminadas.</p>
             <div className="acciones">
-              {secciones.map((seccion) => (
+              {seccionesVida.map((seccion) => (
                 <button
                   type="button"
                   key={seccion}
-                  onClick={() =>
+                  onClick={() => {
+                    const destino = destinoActividadVida(doc.partes, seccion);
+                    if (destino.indice < doc.partes.length) setRevisionFilasNuevas(n => n + 1);
                     cambiar({
                       ...doc,
                       partes: [
-                        ...doc.partes,
+                        ...doc.partes.slice(0, destino.indice),
                         {
-                          seccion,
+                          seccion: destino.seccion,
                           tipo_actividad: "otra",
                           titulo: "",
                           texto: "",
                           duracion_minutos: null,
                           asignaciones: [],
                         },
+                        ...doc.partes.slice(destino.indice),
                       ],
-                    })
-                  }
+                    });
+                    devolverFocoEdicion(`#actividad-editor-${destino.indice} .hoja-tema button`);
+                  }}
                 >
                   Agregar en {seccion}
                 </button>
@@ -561,72 +433,7 @@ export function HojaVidaMinisterio({
             </div>
           </details>
         </section>
-        <details
-          className="hoja-revision"
-          ref={revision}
-          id={`${id}-revision`}
-          tabIndex={-1}
-          open={Boolean(error && pendientes.length)}
-        >
-          <summary>
-            Clasificación de puestos · {pendientes.length} pendientes
-          </summary>
-          <p>
-            Por definir bloquea la publicación. Necesario requiere persona.
-            Opcional puede quedar vacío. El servidor valida al publicar.
-          </p>
-          {puestos.length === 0 && <p>No hay puestos para clasificar.</p>}
-          {puestos.map((a) => (
-            <div
-              className="hoja-puesto-revision"
-              key={`${a.actividad}-${a.puesto}`}
-            >
-              <div>
-                <strong>
-                  Actividad {a.actividad + 1} · {a.titulo}
-                </strong>
-                <p>{a.rol || "Rol pendiente"}</p>
-              </div>
-              <label>
-                Necesario para publicar
-                <span className="solo-lectores">
-                  {" "}
-                  · Actividad {a.actividad + 1} · {a.rol}
-                </span>
-                <select
-                  value={a.requerido == null ? "unknown" : String(a.requerido)}
-                  onChange={(e) => {
-                    const p = doc.partes[a.actividad];
-                    parte(a.actividad, {
-                      ...p,
-                      asignaciones: p.asignaciones.map((x, j) =>
-                        j === a.puesto
-                          ? {
-                              ...x,
-                              requerido:
-                                e.target.value === "unknown"
-                                  ? null
-                                  : e.target.value === "true",
-                            }
-                          : x,
-                      ),
-                    });
-                  }}
-                >
-                  <option value="unknown">Por definir</option>
-                  <option value="true">Necesario</option>
-                  <option value="false">Opcional</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={() => localizar(a.actividad, a.puesto)}
-              >
-                Ir al puesto
-              </button>
-            </div>
-          ))}
-        </details>
+
         <section
           id="apoyo-programa-editor"
           tabIndex={-1}
@@ -703,7 +510,7 @@ export function HojaVidaMinisterio({
           </details>
         )}
         <datalist id={`${id}-secciones`}>
-          {secciones.map((s) => (
+          {seccionesVida.map((s) => (
             <option key={s} value={s} />
           ))}
         </datalist>

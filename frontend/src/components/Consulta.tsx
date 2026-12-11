@@ -1,3 +1,4 @@
+import { ProgramasProximos } from "./ProgramasProximos";
 import { useEffect, useState } from "react";
 import {
   endpoints,
@@ -35,12 +36,15 @@ export function Consulta({
   const [datos, setDatos] = useState<Pagina | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [busquedaProgramas, setBusquedaProgramas] = useState("");
   const [edicion, setEdicion] = useState<{
     tarea: string;
     registro?: number;
     fecha?: string;
     tipo?: "entre_semana" | "publica" | "especial";
     nuevo?: boolean;
+    elegirBase?: boolean;
+    desdeListado?: boolean;
     grupo?: number;
   } | null>(null);
   const tareas: Partial<Record<Seccion, string>> = {
@@ -59,6 +63,7 @@ export function Consulta({
   const puedeEditar = Boolean(tareaPagina && permisos?.edicion?.[tareaPagina]);
   const puedeCrear = Boolean(tareaPagina && permisos?.creacion?.[tareaPagina]);
   const tipoPagina = seccion === "reunion-publica" ? "publica" : "entre_semana";
+  const paginaDeReuniones = seccion === "entre-semana" || seccion === "reunion-publica";
   function editar(r?: Registro) {
     if (tareaPagina)
       setEdicion({
@@ -77,6 +82,12 @@ export function Consulta({
   function cerrarEdicion() {
     setEdicion(null);
     setRevision((r) => r + 1);
+    if (edicion?.tarea === "reuniones" && edicion.nuevo)
+      devolverFocoEdicion("#nuevo-programa-cartelera");
+    if (edicion?.elegirBase)
+      devolverFocoEdicion("#usar-programa-base-cartelera");
+    if (edicion?.desdeListado && busquedaProgramas.trim())
+      devolverFocoEdicion("#buscar-programa-cartelera");
     if (seccion === "territorios")
       devolverFocoEdicion(".mapa-controles > summary");
   }
@@ -95,6 +106,9 @@ export function Consulta({
     "mi-ficha",
   ].includes(seccion);
   const descriptor = secciones.find((s) => s.id === seccion)!;
+  const siguienteApoyo = seccion === "apoyo"
+    ? datos?.resultados.find(item => item.estado !== "cancelado" && Boolean(item.fecha && item.fecha >= hoy))?.id
+    : undefined;
   const endpoint = endpoints[seccion];
   const tipo =
     seccion === "entre-semana"
@@ -262,12 +276,19 @@ export function Consulta({
           aria-label="Edición de esta sección"
         >
           {puedeCrear && (
-            <button className="boton secundario" onClick={() => editar()}>
+            <button id={tareaPagina === "reuniones" ? "nuevo-programa-cartelera" : undefined}
+              className="boton secundario" onClick={() => editar()}>
               {tareaPagina === "reuniones"
                 ? "Nuevo programa"
                 : tareaPagina === "salidas"
                   ? "Preparar semana"
                   : "Agregar"}
+            </button>
+          )}
+          {puedeCrear && paginaDeReuniones && (
+            <button type="button" id="usar-programa-base-cartelera" className="boton secundario"
+              onClick={() => setEdicion({ tarea: "reuniones", tipo: tipoPagina, elegirBase: true })}>
+              Usar programa anterior como base
             </button>
           )}
           {puedeEditar &&
@@ -289,6 +310,11 @@ export function Consulta({
             )}
         </div>
       )}
+      {!edicion && puedeEditar && paginaDeReuniones && (
+        <ProgramasProximos key={seccion} tipo={tipoPagina} revision={revision}
+          busqueda={busquedaProgramas} cambiarBusqueda={setBusquedaProgramas}
+          editar={id => setEdicion({ tarea: "reuniones", tipo: tipoPagina, registro: id, desdeListado: true })} />
+      )}
       {!edicion && seccion === "grupos" && permisos?.edicion?.personas && (
         <button
           className="enlace-boton no-imprimir"
@@ -305,6 +331,8 @@ export function Consulta({
               integrado
               tipo={edicion.tipo || tipoPagina}
               registroInicial={edicion.registro}
+              nuevoInicial={edicion.nuevo}
+              elegirBaseInicial={edicion.elegirBase}
               volver={cerrarEdicion}
               onGuardado={() => setRevision((r) => r + 1)}
             />
@@ -457,6 +485,7 @@ export function Consulta({
                           registro={r}
                           seccion={seccion}
                           permisos={permisos}
+                          siguiente={r.id === siguienteApoyo}
                         />
                         {!edicion && puedeEditar && (
                           <div className="acciones no-imprimir editar-registro">

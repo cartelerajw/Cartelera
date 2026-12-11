@@ -1,5 +1,19 @@
 # Encender y apagar Cartelera en esta computadora
 
+## Acceso a los datos reales — revisión local
+
+Desde el 03/12/2026 hay accesos separados: **Encender Cartelera Real.cmd**, **Apagar Cartelera Real.cmd** y **Estado Cartelera Real.cmd**. Abren exclusivamente **http://127.0.0.9:18009/** y la base operativa `cartelera`. La franja superior dice **DATOS REALES**: cualquier edición que guardes afecta a la base real. No es un despliegue ni acceso desde otros equipos.
+
+Inicia sesión personalmente con tu cuenta operativa, sin utilizar cuentas ficticias. En Vida y Ministerio o Reunión Pública, pulsa **Ver borradores y programas** y selecciona el programa de noviembre de 2026. Los programas cargados están en borrador y no aparecen en la consulta anónima. Completar o guardar no equivale a publicar; la publicación requiere su acción y validaciones habituales.
+
+La configuración sin secretos está en `datos-locales/ejecucion-operativa/config.json`. Compilados, estáticos y logs se guardan en esa misma carpeta privada. Se reutilizan los secretos locales existentes de `backend/.env`, sin copiarlos ni crear cuentas. El arranque verifica base, rol, propietario, host y puerto; no ejecuta migraciones, cargas ni publicaciones. `scripts/operativa_local.py` admite solo comprobación, preparación de estáticos y servidor loopback.
+
+Este acceso HTTP es exclusivamente local: DEBUG desactivado, aviso visible, CSRF y permisos existentes, cookie de sesión propia y cookies sin dominio compartido. CSRF conserva el nombre `csrftoken` que espera la interfaz; el host `.9` la separa de los demás entornos. HTTPS y cookies Secure deberán configurarse antes de un futuro despliegue autorizado; esta configuración no se utiliza en producción.
+
+Los accesos sin «Real» continúan abriendo el entorno ficticio `.8`. Ninguno detiene PostgreSQL, UAT o `.6`. Desde PowerShell, añadir `-Operativa` al comando del lanzador para elegir el entorno real; omitirlo conserva el comportamiento ficticio anterior.
+
+## Acceso ficticio para pruebas
+
 Desde `C:\Users\David\Desktop\Cartelera`:
 
 1. Doble clic en **Encender Cartelera.cmd**.

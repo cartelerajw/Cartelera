@@ -1,0 +1,19 @@
+// Playwright CLI: requiere la demo ficticia del 22/11 y cartografía pública en .8.
+// Solo lecturas. No carga claves reales ni publica registros.
+async base=>{
+ const c=await base.context().browser().newContext(),p=await c.newPage(),origin='http://127.0.0.8:18008',res=[];const ok=(caso,v=true)=>{if(!v)throw Error(caso);res.push({caso,resultado:'APROBADO'});};
+ if(new URL(base.url()).origin!==origin){await c.close();throw Error('Solo demostración ficticia .8');}
+ // Fecha del fixture, independiente del día de ejecución. Solo afecta a esta página.
+ await p.clock.install({time:new Date('2026-11-21T15:00:00.000Z')});
+ await p.route('https://**/*',route=>route.fulfill({status:403,contentType:'text/plain',body:'Fallo ficticio del fondo de calles'}));
+ try{
+  await p.setViewportSize({width:1280,height:900});await p.goto(origin+'/#reunion-publica');const card=p.locator('.publica-resumen').filter({has:p.locator('time[datetime="2026-11-22"]')}).first();await card.waitFor();ok('Pública contiene solo ocho filas',await card.locator('dt').count()===8);ok('Sin horas, fin o apoyo en Pública',await card.locator('.hora,.fin-programa,.metadatos-actividad,.apoyo-cuadricula').count()===0);ok('Zoom público solo ficticio',(await card.innerText()).includes('CLAVE_FICTICIA'));ok('Campos de la reunión completos',!(await card.innerText()).includes('Pendiente'));
+  await p.goto(origin+'/#apoyo');const support=p.locator('.apoyo-resumen').filter({hasText:'Siguiente reunión'}).first();await support.waitFor();ok('Siguiente reunión del domingo 22',(await support.innerText()).toLowerCase().includes('domingo 22 de noviembre'));ok('Siete funciones de apoyo',await support.locator('.apoyo-cuadricula>div').count()===7);ok('Identifica siguiente reunión',(await support.innerText()).toLowerCase().includes('siguiente reunión'));
+  await p.goto(origin+'/#territorios');await p.waitForFunction(()=>document.querySelectorAll('.leaflet-tooltip.etiqueta-territorio').length===56);ok('56 territorios visibles',await p.locator('.etiqueta-territorio').count()===56);ok('255 manzanas sin selección',await p.locator('.punto-manzana').count()===255);
+  await p.getByRole('checkbox',{name:'Mostrar manzanas',exact:true}).uncheck();await p.waitForFunction(()=>document.querySelectorAll('.punto-manzana').length===0&&document.querySelectorAll('.etiqueta-territorio').length===56);ok('Ocultar manzanas mantiene territorios',await p.locator('.punto-manzana').count()===0&&await p.locator('.etiqueta-territorio').count()===56);await p.getByRole('checkbox',{name:'Mostrar manzanas',exact:true}).check();await p.waitForFunction(()=>document.querySelectorAll('.punto-manzana').length===255);ok('Volver a mostrar manzanas',await p.locator('.punto-manzana').count()===255);
+  const data=await(await p.request.get(origin+'/api/territorios/')).json();const selected=data.resultados.find(r=>r.manzanas.some(m=>m.latitud!==null&&m.longitud!==null));await p.locator('summary').filter({hasText:'Opciones del mapa'}).click();await p.getByLabel('Seleccionar territorio').selectOption(selected.codigo);await p.waitForFunction(n=>document.querySelectorAll('.leaflet-overlay-pane path[fill-opacity="1"]').length===n,selected.manzanas.filter(m=>m.latitud!==null&&m.longitud!==null).length);ok('Selección conserva puntos de la manzana');
+  for(const section of ['reunion-publica','apoyo','territorios']){await p.setViewportSize({width:390,height:844});await p.goto(origin+'/#'+section);await p.locator(section==='territorios'?'.leaflet-container':section==='apoyo'?'.apoyo-resumen':'.publica-resumen').first().waitFor();ok(section+' móvil sin desbordamiento',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+  return res;
+ }catch(e){throw Error(e.message+'; último caso '+res.at(-1)?.caso);}finally{await c.close();}
+}
+

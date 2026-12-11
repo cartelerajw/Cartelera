@@ -1,3 +1,6 @@
+import { HojaPreparacionReunion } from "./HojaPreparacionReunion";
+import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
+import { PieEdicionPrograma } from "./PieEdicionPrograma";
 import { useEffect, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import {
@@ -6,16 +9,17 @@ import {
   comprobarRespuestaEdicion,
   mensajeErrorEdicion,
 } from "../lib/api";
-import { fechaLegible, obtener } from "../lib/cartelera";
+import { coincideBusquedaPrograma, fechaLegible, fechaLocal, obtener } from "../lib/cartelera";
 import type { Registro } from "../lib/cartelera";
-import { colorSeccion } from "../lib/presentacionReunion";
+import { colorSeccion, seccionesVida } from "../lib/presentacionReunion";
 import { Programa } from "./Programa";
 import { SelectorPersonaIntegrado as SelectorPersona } from "./SelectorPersonaIntegrado";
 import { ImportadorGuia } from "./ImportadorGuia";
-import { BotonEditar, BotonSeleccion } from "./RenglonAdministrativo";
 import { firmaReunion } from "../lib/cambiosEdicion";
 import { useRenglonPrograma } from "../lib/useRenglonPrograma";
 import { HojaVidaMinisterio } from "./HojaVidaMinisterio";
+import { devolverFocoEdicion } from "../lib/focoEdicion";
+import { esTituloDeFormatoPublica, localizarCamposPublica, localizarPuestoPublica } from "../lib/preparacionPublica";
 
 type Persona = { id: number; nombre: string; activo: boolean };
 type Puesto = {
@@ -24,6 +28,7 @@ type Puesto = {
   persona: number | null;
   requerido: boolean | null;
 };
+type PosicionPuesto = { actividad: number; puesto: number };
 type Parte = {
   id?: number | null;
   seccion: string;
@@ -54,30 +59,50 @@ type Catalogo = {
   tipos: [string, string][];
   funciones: [string, string][];
 };
-const seccionesVida = [
-  "Encabezado",
-  "Apertura",
-  "Tesoros de la Biblia",
-  "Seamos mejores maestros",
-  "Nuestra vida cristiana",
-  "Cierre",
-];
+const nombresReunion = {
+  entre_semana: "Vida y Ministerio Cristianos",
+  publica: "Reunión Pública",
+  especial: "Reunión especial",
+};
+
+type TipoReunion = keyof typeof nombresReunion;
+
+function programaVacio(tipo: TipoReunion): Documento {
+  return {
+    estado: "borrador",
+    fecha: "",
+    hora: tipo === "entre_semana" ? "19:30" : tipo === "publica" ? "10:00" : "",
+    tipo,
+    titulo: nombresReunion[tipo],
+    notas: "",
+    acceso_virtual: "",
+    usa_imagenes: false,
+    partes: [],
+    apoyos: [],
+  };
+}
 
 export function EditorReunion({
   tipo,
   volver,
   integrado = false,
   registroInicial,
+  nuevoInicial = false,
+  elegirBaseInicial = false,
   onGuardado,
 }: {
-  tipo: "entre_semana" | "publica" | "especial";
+  tipo: TipoReunion;
   volver: () => void;
   integrado?: boolean;
   registroInicial?: number;
+  nuevoInicial?: boolean;
+  elegirBaseInicial?: boolean;
   onGuardado?: () => void;
 }) {
+  const [masOpciones, setMasOpciones] = useState(false);
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
-  const [doc, setDoc] = useState<Documento | null>(null);
+  const abrirEnBlanco = nuevoInicial && !registroInicial;
+  const [doc, setDoc] = useState<Documento | null>(() => abrirEnBlanco ? programaVacio(tipo) : null);
   // Huella de la última lectura/guardado, no una segunda copia editable.
   const guardado = useRef<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -87,13 +112,13 @@ export function EditorReunion({
   const zonaTrabajo = useRef<HTMLDivElement>(null);
   const [mensaje, setMensaje] = useState("");
   const [busy, setBusy] = useState(false);
+  const [revisionPublicacion, setRevisionPublicacion] = useState<Revision | null>(null);
   const [preview, setPreview] = useState<Registro | null>(null);
   const [textos, setTextos] = useState(false);
   const [canciones, setCanciones] = useState(false);
+  const [origenId, setOrigenId] = useState("");
   const [revision, setRevision] = useState(0);
-  const ultimoPuesto = useRef<{ actividad: number; puesto: number } | null>(
-    null,
-  );
+  const ultimoPuesto = useRef<PosicionPuesto | null>(null);
   const [buscarPrograma, setBuscarPrograma] = useState("");
   const [estadoPrograma, setEstadoPrograma] = useState("");
   const [fechaDesde, setFechaDesde] = useState("");
@@ -124,19 +149,14 @@ export function EditorReunion({
       });
     return () => controller.abort();
   }, [registroInicial, revisionEntrada]);
-  const nombre =
-    tipo === "entre_semana"
-      ? "Vida y Ministerio Cristianos"
-      : tipo === "publica"
-        ? "Reunión Pública"
-        : "Reunión especial";
+  const nombre = nombresReunion[tipo];
   const secciones =
     tipo === "entre_semana"
       ? seccionesVida
       : ["Encabezado", "Apertura", "Discurso público", "Estudio", "Cierre"];
   useEffect(() => {
     const controller = new AbortController();
-    setError("");
+    // Refrescar la lista tras un 409 no debe borrar el aviso de conflicto.
     void obtener<Catalogo>(
       `/api/editores/reuniones/?tipo=${tipo}`,
       controller.signal,
@@ -148,21 +168,38 @@ export function EditorReunion({
     return () => controller.abort();
   }, [tipo, revision]);
   useCambiosPendientes(dirty);
-  const tieneDocumento = Boolean(doc);
+  const tieneDocumento = Boolean(doc && (!abrirEnBlanco || catalogo));
+  const elegirBase = elegirBaseInicial && Boolean(catalogo) && !tieneDocumento;
   useEffect(() => {
-    if (tipo === "entre_semana" && tieneDocumento) {
+    if (!tieneDocumento) return;
+    if (abrirEnBlanco || elegirBaseInicial) {
+      devolverFocoEdicion('#datos-programa-editor input[type="date"]');
+    } else {
       zonaTrabajo.current?.focus({ preventScroll: true });
       zonaTrabajo.current?.scrollIntoView({ block: "start" });
     }
-  }, [tipo, tieneDocumento]);
+  }, [tieneDocumento, abrirEnBlanco, elegirBaseInicial]);
+  useEffect(() => {
+    if (elegirBase) devolverFocoEdicion("#programa-origen-editor", "#volver-editor-reunion");
+  }, [elegirBase]);
   useEffect(() => {
     if (error && !busy) enfocarBloque(avisoError.current);
   }, [error, busy]);
   function cambiar(nuevo: Documento) {
+    if (nuevo.partes.length !== doc?.partes.length) {
+      ultimoPuesto.current = null;
+      setErroresCampos(null);
+    }
     setDoc(nuevo);
-    setDirty(!nuevo.id || firmaReunion(nuevo) !== guardado.current);
+    const firmaInicial = abrirEnBlanco && !nuevo.id ? firmaReunion(programaVacio(tipo)) : guardado.current;
+    setDirty(firmaReunion(nuevo) !== firmaInicial);
     setPreview(null);
     setMensaje("");
+  }
+  function quitarActividadNueva(indice: number) {
+    const parte = doc?.partes[indice];
+    if (!doc || !parte || parte.id != null) return;
+    cambiar({ ...doc, partes: doc.partes.filter((_, i) => i !== indice) });
   }
   function descartar() {
     return !dirty || window.confirm("Hay cambios sin guardar. ¿Descartarlos?");
@@ -171,19 +208,7 @@ export function EditorReunion({
     if (!descartar()) return;
     ultimoPuesto.current = null;
     guardado.current = null;
-    setDoc({
-      estado: "borrador",
-      fecha: "",
-      hora:
-        tipo === "entre_semana" ? "19:30" : tipo === "publica" ? "10:00" : "",
-      tipo,
-      titulo: nombre,
-      notas: "",
-      acceso_virtual: "",
-      usa_imagenes: false,
-      partes: [],
-      apoyos: [],
-    });
+    setDoc(programaVacio(tipo));
     setDirty(true);
     setError("");
     setErroresCampos(null);
@@ -194,49 +219,54 @@ export function EditorReunion({
         : "Programa vacío. Completa fecha y hora antes de guardar.",
     );
   }
-  async function abrir(id: number, base = false) {
+  function prepararDesdeGuia(programa: Documento) {
     if (!descartar()) return;
     ultimoPuesto.current = null;
+    setMasOpciones(false);
+    cambiar(programa);
+    setError("");
+    setErroresCampos(null);
+    setMensaje("Semana preparada desde la Guía. Revisá el contenido y guardá los cambios para crear el borrador.");
+    devolverFocoEdicion('#datos-programa-editor input[type="date"]');
+  }
+  async function abrir(id: number, base = false) {
+    if (busy || !descartar()) return;
+    ultimoPuesto.current = null;
+    setBusy(true);
+    setError("");
     try {
       const d = await obtener<Documento>(`/api/editores/reuniones/${id}/`);
+      if (base && (d.tipo !== tipo || (elegirBaseInicial && (d.estado === "cancelado" || d.fecha >= fechaLocal())))) {
+        setOrigenId("");
+        setRevision(r => r + 1);
+        setError("El programa elegido ya no está disponible como base. Elegí otro.");
+        return;
+      }
       guardado.current = base ? null : firmaReunion(d);
+      if (base) setMasOpciones(false);
       setDoc(
         base
           ? {
-              ...d,
-              id: undefined,
-              version: undefined,
-              estado: "borrador",
-              fecha: "",
-              titulo: nombre,
+              ...programaVacio(tipo),
+              hora: d.hora,
+              usa_imagenes: d.usa_imagenes,
               notas: textos ? d.notas : "",
-              acceso_virtual: "",
-              apoyos: [],
-              partes: d.partes.map((p) => ({
-                ...p,
-                id: undefined,
-                titulo:
-                  p.tipo_actividad === "cancion"
-                    ? canciones
-                      ? p.titulo
-                      : ""
-                    : textos
-                      ? p.titulo
-                      : "",
-                texto:
-                  p.tipo_actividad === "cancion"
-                    ? canciones
-                      ? p.texto
-                      : ""
-                    : textos
-                      ? p.texto
-                      : "",
-                asignaciones: p.asignaciones.map((a) => ({
-                  rol: a.rol,
-                  persona: null,
-                  requerido: a.requerido ?? null,
-                })),
-              })),
+              partes: d.partes.map(p => {
+                const conservarTexto = p.tipo_actividad === "cancion" ? canciones : textos;
+                const tituloDeFormato = tipo === "publica" && esTituloDeFormatoPublica(p);
+                return {
+                  seccion: p.seccion,
+                  tipo_actividad: p.tipo_actividad,
+                  duracion_minutos: p.duracion_minutos,
+                  titulo: conservarTexto || tituloDeFormato ? p.titulo : "",
+                  texto: conservarTexto ? p.texto : "",
+                  asignaciones: p.asignaciones.map(a => ({
+                    rol: a.rol,
+                    persona: null,
+                    requerido: a.requerido ?? null,
+                  })),
+                };
+              }),
             }
           : d,
       );
@@ -251,6 +281,8 @@ export function EditorReunion({
       );
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
   async function enviar(accion: string): Promise<boolean> {
@@ -268,7 +300,7 @@ export function EditorReunion({
         ? `\nHay ${apoyosPendientes.length} funciones de apoyo sin asignar. Revisa cuáles corresponden a esta reunión; no todas son obligatorias.`
         : "";
     if (
-      ["publicar", "corregir", "retirar", "cancelar"].includes(accion) &&
+      ["retirar", "cancelar"].includes(accion) &&
       !window.confirm(pregunta + avisoApoyo)
     )
       return false;
@@ -303,7 +335,7 @@ export function EditorReunion({
           response.status === 409 ? result.detail : errorFormulario(result),
         );
       }
-      if (accion === "previsualizar") setPreview(result as Registro);
+      if (accion === "previsualizar") { setPreview(result as Registro); setRevisionPublicacion(result.revision_publicacion ?? null); }
       else {
         guardado.current = firmaReunion(result);
         setDoc(result as Documento);
@@ -345,11 +377,11 @@ export function EditorReunion({
   );
   function volverDeVistaPrevia() {
     setPreview(null);
+    if (renglon.activo === null) {
+      devolverFocoEdicion("#revisar-publicacion-reunion", ".editor-programa .barra-editor");
+      return;
+    }
     requestAnimationFrame(() => {
-      if (renglon.activo === null) {
-        enfocarBloque(zonaTrabajo.current);
-        return;
-      }
       const bloque = document.getElementById(
         `actividad-editor-${renglon.activo}`,
       );
@@ -360,6 +392,38 @@ export function EditorReunion({
         )
         ?.focus({ preventScroll: true });
     });
+  }
+  function corregirPendiente(actividad: number, puesto?: number) {
+    if (!doc) return;
+    setPreview(null);
+    if (puesto == null) {
+      const enHoja = doc.tipo === "entre_semana" || (
+        doc.tipo === "publica" && Object.values(localizarCamposPublica(doc.partes)).includes(actividad)
+      );
+      setMasOpciones(!enHoja);
+      devolverFocoEdicion(
+        `[data-contenido-actividad="${actividad}"]`,
+        "#revisar-publicacion-reunion",
+      );
+      return;
+    }
+    enfocarPuesto({ actividad, puesto });
+  }
+  function enfocarPuesto(posicion: PosicionPuesto) {
+    if (!doc) return;
+    const { actividad, puesto } = posicion;
+    const visible = doc.tipo === "publica"
+      ? (["Presidente", "Orador", "Conductor", "Lector"] as const).some(rol => {
+        const destino = localizarPuestoPublica(doc, rol);
+        return destino?.actividad === actividad && destino.puesto === puesto;
+      })
+      : doc.partes[actividad] !== referencia;
+    if (!masOpciones && !visible) setMasOpciones(true);
+    ultimoPuesto.current = posicion;
+    devolverFocoEdicion(
+      `#puesto-editor-${actividad}-${puesto} input[role="combobox"]`,
+      "#revisar-publicacion-reunion",
+    );
   }
   function agregar(seccion: string) {
     if (doc)
@@ -386,6 +450,8 @@ export function EditorReunion({
       partes[index + offset],
       partes[index],
     ];
+    ultimoPuesto.current = null;
+    setErroresCampos(null);
     cambiar({ ...doc, partes });
   }
   const publicado = doc?.estado === "publicado";
@@ -394,35 +460,20 @@ export function EditorReunion({
   );
   const puestosPendientes = (doc?.partes || []).flatMap((p, actividad) =>
     p.asignaciones.flatMap((a, puesto) =>
-      a.persona === null ? [{ actividad, puesto }] : [],
+      a.persona === null ? [{ actividad, puesto, necesario: a.requerido === true }] : [],
     ),
   );
-  function siguientePuestoPendiente() {
+  const puestosNecesarios = puestosPendientes.filter(p => p.necesario);
+  function siguientePuestoPendiente(pendientes: PosicionPuesto[]) {
     const actual = ultimoPuesto.current;
     const siguiente =
-      puestosPendientes.find(
+      pendientes.find(
         (p) =>
           !actual ||
           p.actividad > actual.actividad ||
           (p.actividad === actual.actividad && p.puesto > actual.puesto),
-      ) || puestosPendientes[0];
-    if (!siguiente) return;
-    const bloque = document.getElementById(
-      `puesto-editor-${siguiente.actividad}-${siguiente.puesto}`,
-    );
-    enfocarBloque(bloque);
-    const control = bloque?.querySelector<HTMLElement>(
-      'input[role="combobox"], select, .admin-seleccion',
-    );
-    if (control instanceof HTMLButtonElement && control.disabled) {
-      setError(
-        "Guarda o cancela la actividad en edición antes de pasar a otra.",
-      );
-      return;
-    }
-    control?.focus({ preventScroll: true });
-    if (control instanceof HTMLButtonElement) control.click();
-    ultimoPuesto.current = siguiente;
+      ) || pendientes[0];
+    if (siguiente) enfocarPuesto(siguiente);
   }
   const revisionActividades = (doc?.partes || [])
     .map((p, indice) => {
@@ -430,9 +481,6 @@ export function EditorReunion({
         (a) => a.persona === null,
       ).length;
       const avisos = [
-        ...(p.asignaciones.some((a) => a.requerido == null)
-          ? ["puestos por clasificar"]
-          : []),
         ...(p.asignaciones.some(
           (a) => a.requerido === true && a.persona === null,
         )
@@ -490,11 +538,6 @@ export function EditorReunion({
       enfocarBloque(bloque);
     } else irAActividad(Number(destino));
   }
-  const normalizar = (texto: string) =>
-    texto
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("es");
   const periodoInvalido = Boolean(
     fechaDesde && fechaHasta && fechaDesde > fechaHasta,
   );
@@ -504,9 +547,7 @@ export function EditorReunion({
       (!estadoPrograma || r.estado === estadoPrograma) &&
       (!fechaDesde || r.fecha >= fechaDesde) &&
       (!fechaHasta || r.fecha <= fechaHasta) &&
-      normalizar(`${r.titulo} ${r.fecha} ${fechaLegible(r.fecha)}`).includes(
-        normalizar(buscarPrograma.trim()),
-      ),
+      coincideBusquedaPrograma(r, buscarPrograma),
   );
   const referencia = doc?.partes.find(
     (p) => p.seccion === "Encabezado" && p.tipo_actividad === "informativa",
@@ -538,17 +579,32 @@ export function EditorReunion({
     fin.setUTCDate(inicio.getUTCDate() + 6);
     semana = `${inicio.toISOString().slice(0, 10)} a ${fin.toISOString().slice(0, 10)}`;
   }
+  const hoy = elegirBase ? fechaLocal() : "";
+  const programasBase = elegirBase ? (catalogo?.registros || []).filter(r => r.fecha < hoy && r.estado !== "cancelado") : [];
+  const origen = programasBase.find(r => String(r.id) === origenId);
+  const opcionesBase = (
+    <>
+      <label><input type="checkbox" checked={textos} onChange={e => setTextos(e.target.checked)} />
+        Conservar temas, referencias y notas públicas
+      </label>
+      <label><input type="checkbox" checked={canciones} onChange={e => setCanciones(e.target.checked)} />
+        Conservar canciones
+      </label>
+    </>
+  );
   return (
     <section
       className={`editor-programa admin-figma ${tipo === "entre_semana" && preview ? "editor-tiene-preview" : "no-imprimir"} ${tipo === "entre_semana" ? "editor-visual-vida" : ""} ${integrado ? "edicion-contextual" : ""}`}
     >
       {integrado ? (
-        <h2>{doc ? "Editar programa" : "Preparar programa"}</h2>
+        <h2>{doc?.id ? "Editar programa" : doc && (abrirEnBlanco || elegirBaseInicial) ? "Nuevo programa" : elegirBaseInicial ? "Elegir programa de origen" : "Preparar programa"}</h2>
       ) : (
         <h1>{nombre}</h1>
       )}
       <button
+        id="volver-editor-reunion"
         className="enlace-boton"
+        disabled={busy}
         onClick={() => {
           if (descartar()) volver();
         }}
@@ -570,6 +626,7 @@ export function EditorReunion({
               type="button"
               className="enlace-boton"
               onClick={() => {
+                  setError("");
                 if (!catalogo) setRevision((r) => r + 1);
                 if (registroInicial && !doc) setRevisionEntrada((r) => r + 1);
               }}
@@ -582,20 +639,30 @@ export function EditorReunion({
       {mensaje && (!doc || dirty) && <p role="status">{mensaje}</p>}
       {!catalogo && !error && <p>Cargando programas y participantes…</p>}
       {cargandoRegistro && <p role="status">Abriendo este programa…</p>}
-      {catalogo && !doc && !cargandoRegistro && (
+      {elegirBase && (
+        programasBase.length ? (
+          <fieldset className="programa elegir-base-reunion" disabled={busy}>
+            <legend>Preparar una copia</legend>
+            <label htmlFor="programa-origen-editor">Programa de origen</label>
+            <select id="programa-origen-editor" value={origen?.id ?? ""} onChange={e => setOrigenId(e.target.value)}>
+              <option value="">Elegí un programa anterior</option>
+              {programasBase.map(r => <option key={r.id} value={r.id}>
+                {fechaLegible(r.fecha)} · {r.titulo} · {r.estado === "borrador" ? "Borrador" : "Publicado"}
+              </option>)}
+            </select>
+            <p>La copia conserva la estructura, los roles, la hora y las duraciones. Completá la nueva fecha y los participantes.</p>
+            {opcionesBase}
+            <button type="button" className="boton" disabled={!origen} onClick={() => origen && void abrir(origen.id, true)}>
+              {busy ? "Preparando copia…" : "Preparar copia"}
+            </button>
+          </fieldset>
+        ) : <p role="status">No hay programas anteriores disponibles para usar como base. Podés volver y abrir un programa nuevo.</p>
+      )}
+      {catalogo && !doc && !cargandoRegistro && !elegirBaseInicial && (
         <>
+          <details className="crear-programa-avanzado"><summary>Crear, importar o reutilizar un programa</summary>
           {tipo === "entre_semana" && (
-            <ImportadorGuia
-              onPreparado={(programa) => {
-                ultimoPuesto.current = null;
-                cambiar(programa);
-                setError("");
-                setErroresCampos(null);
-                setMensaje(
-                  "Semana preparada desde la Guía. Revisa contenido y puestos; guarda explícitamente como borrador.",
-                );
-              }}
-            />
+            <ImportadorGuia onPreparado={prepararDesdeGuia} />
           )}
           <div className="acciones">
             <button className="boton" onClick={() => crear()}>
@@ -607,26 +674,12 @@ export function EditorReunion({
           </div>
           <details>
             <summary>Opciones para usar un programa anterior como base</summary>
-            <label>
-              <input
-                type="checkbox"
-                checked={textos}
-                onChange={(e) => setTextos(e.target.checked)}
-              />
-              Conservar temas, referencias y notas públicas
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={canciones}
-                onChange={(e) => setCanciones(e.target.checked)}
-              />
-              Conservar canciones
-            </label>
+            {opcionesBase}
             <p>
               Por defecto solo se conservan estructura, roles, hora y
               duraciones. Personas e información privada no se copian.
             </p>
+          </details>
           </details>
           <fieldset className="filtros-programas">
             <legend>Buscar un programa existente</legend>
@@ -699,8 +752,8 @@ export function EditorReunion({
                 {fechaLegible(r.fecha)} · {r.estado}
               </p>
               <div className="acciones">
-                <button onClick={() => void abrir(r.id)}>Editar</button>
-                <button onClick={() => void abrir(r.id, true)}>
+                <button disabled={busy} onClick={() => void abrir(r.id)}>Editar</button>
+                <button disabled={busy} onClick={() => void abrir(r.id, true)}>
                   Usar como base
                 </button>
               </div>
@@ -712,7 +765,7 @@ export function EditorReunion({
           </p>
         </>
       )}
-      {doc && (
+      {doc && tieneDocumento && (
         <fieldset disabled={busy}>
           <div
             ref={zonaTrabajo}
@@ -723,7 +776,7 @@ export function EditorReunion({
           >
             <p role="status">
               {doc.estado} ·{" "}
-              {dirty ? "Cambios sin guardar" : mensaje || "Guardado"}
+              {dirty ? "Cambios sin guardar" : mensaje || (doc.id ? "Guardado" : "Aún no guardado")}
               {publicado && " · La versión publicada sigue visible"}
             </p>
             <div className="acciones">
@@ -748,36 +801,37 @@ export function EditorReunion({
                   className="boton"
                   onClick={() => void enviar("borrador")}
                 >
-                  Guardar borrador
+                  Guardar cambios
                 </button>
               )}
-              <button onClick={() => void enviar("previsualizar")}>
-                Vista previa
+              <button id="revisar-publicacion-reunion" onClick={() => void enviar("previsualizar")}>
+                Revisar para publicar
               </button>
-              {doc.estado !== "cancelado" && (
-                <button
-                  className="boton"
-                  onClick={() =>
-                    void enviar(publicado ? "corregir" : "publicar")
-                  }
-                >
-                  {publicado ? "Publicar corrección" : "Publicar"}
-                </button>
-              )}
+              {dirty && <button type="button" onClick={() => { if (doc.id) void abrir(doc.id); else if (descartar()) { setDoc(null); setDirty(false); setPreview(null); } }}>Descartar cambios</button>}
             </div>
-            {!preview && (
+            {catalogo && !preview && doc.estado !== "cancelado" && puestosNecesarios.length > 0 && (
+              <div className="acciones puestos-necesarios-editor">
+                <button type="button" className="enlace-boton" onClick={() => siguientePuestoPendiente(puestosNecesarios)}>
+                  Siguiente puesto necesario
+                </button>
+                <span role="status" className="ayuda">{puestosNecesarios.length === 1
+                  ? "1 puesto necesario sin asignar"
+                  : `${puestosNecesarios.length} puestos necesarios sin asignar`}</span>
+              </div>
+            )}
+            {!preview && masOpciones && (
               <button
                 className="enlace-boton"
                 disabled={puestosPendientes.length === 0}
                 title="Recorre los puestos sin persona de las actividades; el apoyo se prepara en su bloque."
-                onClick={siguientePuestoPendiente}
+                onClick={() => siguientePuestoPendiente(puestosPendientes)}
               >
                 {puestosPendientes.length
                   ? `${tipo === "entre_semana" ? "Siguiente puesto sin persona (incluye opcionales)" : "Siguiente puesto pendiente"} · ${puestosPendientes.length}`
                   : "Sin puestos pendientes en las actividades"}
               </button>
             )}
-            {!preview && (
+            {!preview && masOpciones && (
               <label className="salto-seccion">
                 Ir a sección
                 <select value="" onChange={(e) => irASeccion(e.target.value)}>
@@ -794,7 +848,12 @@ export function EditorReunion({
               </label>
             )}
           </div>
-          {!preview && apoyosPendientes.length > 0 && (
+          {preview && doc.estado !== "cancelado" && (
+            <RevisionPublicacion revision={revisionPublicacion} corregir={Boolean(publicado)}
+              publicar={() => void enviar(publicado ? "corregir" : "publicar")}
+              volver={volverDeVistaPrevia} ir={corregirPendiente} />
+          )}
+          {!preview && masOpciones && apoyosPendientes.length > 0 && (
             <p className="ayuda" role="status">
               Apoyo por revisar: {apoyosPendientes.length} funciones sin
               asignar. Revisa cuáles corresponden a esta reunión; no todas son
@@ -824,7 +883,13 @@ export function EditorReunion({
             )
           ) : (
             <>
-              {tipo === "entre_semana" && catalogo ? (
+              {abrirEnBlanco && tipo === "entre_semana" && !doc.id && (
+                <ImportadorGuia onPreparado={prepararDesdeGuia} />
+              )}
+              <div className="acciones modo-preparacion no-imprimir"><button type="button" aria-pressed={!masOpciones} onClick={() => setMasOpciones(false)}>Preparar programa</button><button type="button" aria-pressed={masOpciones} onClick={() => setMasOpciones(true)}>Más opciones del programa</button></div>
+              {!masOpciones && catalogo ? <HojaPreparacionReunion onError={setError} doc={doc} personas={catalogo.personas} funciones={catalogo.funciones}
+                cambiar={cambiar} puedePrivado={catalogo.puede_acceso_virtual} quitarActividadNueva={quitarActividadNueva}
+                moverActividad={mover} /> : tipo === "entre_semana" && catalogo ? (
                 <HojaVidaMinisterio
                   doc={doc}
                   personas={catalogo.personas}
@@ -832,7 +897,6 @@ export function EditorReunion({
                   funciones={catalogo.funciones}
                   horarios={horarios}
                   cambiar={cambiar}
-                  renglon={renglon}
                   error={error}
                   onError={setError}
                   erroresCampos={erroresCampos}
@@ -852,7 +916,7 @@ export function EditorReunion({
                   <details
                     id="datos-programa-editor"
                     tabIndex={-1}
-                    open={!integrado || !doc.id}
+                    open
                     className="datos-programa"
                   >
                     <summary>Fecha, referencia y datos del programa</summary>
@@ -937,7 +1001,7 @@ export function EditorReunion({
                     {secciones.map((s) => (
                       <button
                         key={s}
-                        disabled={renglon.activo !== null}
+                        disabled={false}
                         onClick={() => agregar(s)}
                       >
                         + {s}
@@ -956,8 +1020,7 @@ export function EditorReunion({
                       <p className="ayuda">
                         Estos avisos ayudan a preparar el programa. Las
                         duraciones y los tipos pueden quedar pendientes.
-                        Clasifica los puestos y completa los necesarios antes de
-                        publicar.
+                        Completa los puestos necesarios antes de publicar.
                       </p>
                       <ul>
                         {revisionActividades.map((r) => (
@@ -988,69 +1051,6 @@ export function EditorReunion({
                         Actividad {i + 1} · {p.seccion}
                       </h2>
                       <p>{horarios[i]}</p>
-                      {renglon.activo !== i ? (
-                        <>
-                          <div className="admin-renglon-cabecera">
-                            <h3>{p.titulo || "Tema pendiente"}</h3>
-                            <BotonEditar
-                              etiqueta={`Editar actividad ${i + 1}`}
-                              disabled={renglon.activo !== null}
-                              onClick={() => renglon.abrir(i)}
-                            />
-                          </div>
-                          <p className="texto-multilinea">{p.texto}</p>
-                          <p>
-                            {p.duracion_minutos == null
-                              ? "Duración pendiente"
-                              : `${p.duracion_minutos} min`}
-                          </p>
-                          <dl className="admin-valores">
-                            {p.asignaciones.map((a, j) => (
-                              <div
-                                key={a.id || j}
-                                id={`puesto-editor-${i}-${j}`}
-                                tabIndex={-1}
-                              >
-                                <dt>{a.rol}</dt>
-                                <dd>
-                                  <BotonSeleccion
-                                    etiqueta={`Seleccionar ${a.rol} de actividad ${i + 1}`}
-                                    valor={
-                                      catalogo?.personas.find(
-                                        (v) => v.id === a.persona,
-                                      )?.nombre || "Sin asignar"
-                                    }
-                                    disabled={renglon.activo !== null}
-                                    onClick={() => {
-                                      renglon.abrir(i);
-                                      requestAnimationFrame(() => {
-                                        const selector = document
-                                          .getElementById(
-                                            `puesto-editor-${i}-${j}`,
-                                          )
-                                          ?.querySelector<HTMLInputElement>(
-                                            'input[role="combobox"]',
-                                          );
-                                        selector?.focus();
-                                        selector?.click();
-                                      });
-                                    }}
-                                  />
-                                  <small>
-                                    {" "}
-                                    ·{" "}
-                                    {a.requerido == null
-                                      ? "Por definir"
-                                      : a.requerido
-                                        ? "Necesario"
-                                        : "Opcional"}
-                                  </small>
-                                </dd>
-                              </div>
-                            ))}
-                          </dl>
-                        </>
-                      ) : (
                         <>
                           <div className="editor-cabecera">
                             <details
@@ -1104,6 +1104,7 @@ export function EditorReunion({
                                   ? "Tema del discurso"
                                   : "Tema o referencia principal"}
                               <input
+                                data-contenido-actividad={i}
                                 value={p.titulo}
                                 onChange={(e) =>
                                   parte(i, { ...p, titulo: e.target.value })
@@ -1186,52 +1187,9 @@ export function EditorReunion({
                                   })
                                 }
                               />
-                              <label>
-                                Necesario para publicar
-                                <span className="solo-lectores">
-                                  {" "}
-                                  · Actividad {i + 1} ·{" "}
-                                  {a.rol || `Puesto ${j + 1}`}
-                                </span>
-                                <select
-                                  value={
-                                    a.requerido == null
-                                      ? "unknown"
-                                      : String(a.requerido)
-                                  }
-                                  onChange={(e) =>
-                                    parte(i, {
-                                      ...p,
-                                      asignaciones: p.asignaciones.map(
-                                        (puesto, k) =>
-                                          j === k
-                                            ? {
-                                                ...puesto,
-                                                requerido:
-                                                  e.target.value === "unknown"
-                                                    ? null
-                                                    : e.target.value === "true",
-                                              }
-                                            : puesto,
-                                      ),
-                                    })
-                                  }
-                                >
-                                  <option value="unknown">Por definir</option>
-                                  <option value="true">Sí</option>
-                                  <option value="false">No</option>
-                                </select>
-                              </label>
-                              <p className="ayuda">
-                                {a.requerido == null
-                                  ? "Puesto pendiente de clasificación"
-                                  : a.requerido
-                                    ? a.persona === null
-                                      ? "Puesto requerido e incompleto"
-                                      : "Puesto requerido con participante"
-                                    : "Puesto opcional"}
-                                {a.persona === null && " · Sin participante"}
-                              </p>
+                              {a.requerido === true && a.persona === null && (
+                                <p className="ayuda">Falta un participante para publicar.</p>
+                              )}
                               {!publicado && (
                                 <button
                                   onClick={() => {
@@ -1347,21 +1305,8 @@ export function EditorReunion({
                             Guardar conserva la transacción del programa
                             completo y todos sus cambios pendientes.
                           </p>
-                          <div className="acciones">
-                            <button
-                              className="boton"
-                              onClick={() => void renglon.guardar()}
-                            >
-                              {publicado
-                                ? "Publicar corrección del programa"
-                                : "Guardar programa"}
-                            </button>
-                            <button type="button" onClick={renglon.cancelar}>
-                              Cancelar edición
-                            </button>
-                          </div>
+
                         </>
-                      )}
                     </article>
                   ))}
                   <datalist id="secciones-programa">
@@ -1428,9 +1373,10 @@ export function EditorReunion({
                   </details>
                   {catalogo?.puede_acceso_virtual && (
                     <details>
-                      <summary>Información restringida</summary>
+                      <summary>{doc.tipo === "publica" ? "Acceso virtual · Zoom público" : "Información restringida"}</summary>
+                      {doc.tipo === "publica" && <p>El enlace, ID y contraseña de Zoom se publican en la cartelera. El texto completo conserva su permiso de edición; no incluyas otras credenciales.</p>}
                       <label>
-                        Acceso virtual (no se publica)
+                        {doc.tipo === "publica" ? "Acceso Zoom (se publica)" : "Acceso virtual (no se publica)"}
                         <textarea
                           value={doc.acceso_virtual ?? ""}
                           onChange={(e) =>
@@ -1458,6 +1404,13 @@ export function EditorReunion({
                 </details>
               )}
             </>
+          )}
+          {!preview && doc.estado !== "cancelado" && (
+            <PieEdicionPrograma
+              estado={dirty ? "Cambios sin guardar" : publicado ? "Publicado" : doc.id ? "Guardado" : "Aún no guardado"}
+              guardar={publicado ? undefined : () => void enviar("borrador")}
+              revisar={() => void enviar("previsualizar")}
+            />
           )}
         </fieldset>
       )}

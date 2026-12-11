@@ -1,5 +1,9 @@
 # Etapa 4 — preparación operativa
 
+**Fuente actualizada 03/12/2026:** importadas siete VM hasta 12/01/2027 (año confirmado), cuatro Públicas de diciembre, 12 apoyos, dos Limpiezas y cinco salidas vigentes. Todo programa permanece en borrador; identidades no inequívocas pendientes. Sin sustituir los registros anteriores ni los catálogos aprobados. Agasajos y diferencias de catálogos siguen pendientes de tratamiento. [Detalle y límites de la actualización](../continuidad-local.md).
+
+**Actualización 03/12/2026:** primera carga real autorizada y verificada: Públicas 22 y 29/11, Vida y Ministerio 27/11 a las 19:30 y Limpieza 23–29 con Grupo 2, todos en borrador. Se conservaron los registros anteriores y no se publicó. Identidades sin correspondencia exacta, clasificaciones y demás datos incompletos siguen pendientes. El entorno `.8` permanece ficticio. Ver el [registro de la carga](../continuidad-local.md). Los diagnósticos y restricciones históricas que siguen describen sus respectivos cortes; no son una autorización para extender esta carga.
+
 Actualización: **19/11/2026, America/Montevideo**. Producto de referencia: **`136ed8b`**, conservando sus diez commits locales de cierre. Esta etapa no reinicia arquitectura, auditoría o diseño. Los cambios aquí son documentación y herramientas auxiliares de lectura/revisión; no modifican la aplicación ni el esquema.
 
 **Actualización operativa 20/11/2026:** el propietario autorizó seis correcciones de nombre y seis auditorías, aplicadas y verificadas con respaldo y recuperación probada. Los párrafos de lectura y el inventario del 19/11 describen el corte anterior. Ver [resultado y continuidad](13-ejecucion-seis-correcciones.md).
@@ -41,6 +45,7 @@ El corte final es del **19/11 a las 22:17:09 -03**, equivalente a `2026-11-20T01
 14. [Primera semana operativa: preparación y pruebas aisladas](14-primera-semana-operativa.md): 23–29 confirmado; Guía compatible, 72 comprobaciones en `.7`, cero cargas reales; límites de limpieza/responsabilidades identificados.
 15. [Rotación semanal de Limpieza](15-rotacion-limpieza.md): propuesta automática del grupo con ancla 16/11/2026, excepciones independientes y períodos protegidos; pruebas en `.8`, sin carga real.
 16. [Cierre funcional de toda la aplicación](16-cierre-funcional-aplicacion.md): 188 tests completos y recorridos actuales de todos los módulos; apertura directa de limpieza mejorada; datos reales, aceptación y producción distinguidos del código.
+17. [Formatos de Pública/apoyo y cartografía local](17-formatos-publica-apoyo-mapa.md): tabla específica, Zoom público autorizado, siete funciones de apoyo y 56 territorios/255 puntos en `.8`, sin carga personal real.
 
 Herramientas: [instrucciones y pruebas](herramientas/README.md). No existe comando de aplicación de conciliaciones ni un importador de las decisiones CSV.
 

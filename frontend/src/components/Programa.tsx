@@ -2,6 +2,7 @@ import { fechaLegible } from "../lib/cartelera";
 import type { Permisos, Registro, Seccion } from "../lib/cartelera";
 import { InformacionPrivada } from "./InformacionPrivada";
 import { PartesReunion } from "./PartesReunion";
+import { ProgramaApoyo, ProgramaPublica } from "./ProgramaPublica";
 
 function DatosReunion({ registro: r }: { registro: Registro }) {
   return (
@@ -27,16 +28,17 @@ export function Programa({
   registro: r,
   seccion,
   permisos,
+  siguiente = false,
 }: {
   registro: Registro;
   seccion: Seccion;
   permisos: Permisos | null;
+  siguiente?: boolean;
 }) {
-  const reunion = ["entre-semana", "reunion-publica", "apoyo"].includes(
-    seccion,
-  );
-  const programaIntegrado =
-    seccion === "entre-semana" || seccion === "reunion-publica";
+  if (seccion === "reunion-publica") return <ProgramaPublica registro={r} />;
+  if (seccion === "apoyo") return <ProgramaApoyo registro={r} siguiente={siguiente} />;
+  const reunion = seccion === "entre-semana";
+  const programaIntegrado = seccion === "entre-semana";
   return (
     <article
       className={`programa programa-${seccion} ${r.estado === "cancelado" ? "cancelado" : ""}`}
@@ -83,9 +85,6 @@ export function Programa({
                 ))}
               </ul>
             </section>
-          )}
-          {seccion === "apoyo" && !r.apoyos?.length && (
-            <p>Sin asignaciones de apoyo publicadas.</p>
           )}
           {permisos?.reuniones_privadas && (
             <InformacionPrivada conjunto="reuniones" id={r.id} />

@@ -497,8 +497,9 @@ export function Panel({
                   : " (opcional)"}
               </summary>
               <p className="ayuda">
-                Solo visible para quienes tengan permiso. No se publica en la
-                cartelera.
+                {tarea.id === "reuniones"
+                  ? "El texto completo está restringido. En Reunión Pública, el enlace, ID y contraseña de Zoom son públicos; no incluyas otras credenciales."
+                  : "Solo visible para quienes tengan permiso. No se publica en la cartelera."}
               </p>
               {lista.campos
                 .filter((c) => c.privado)

@@ -89,8 +89,8 @@ class PuestosRequeridosTests(TestCase):
 
     def test_matriz_de_publicacion(self):
         for requerido, persona, status in [
-            (None, None, 400),
-            (None, self.persona, 400),
+            (None, None, 200),
+            (None, self.persona, 200),
             (True, None, 400),
             (False, None, 200),
             (True, self.persona, 200),
@@ -107,6 +107,10 @@ class PuestosRequeridosTests(TestCase):
                 self.assertContains(r, "Puesto 1 (Lector)", status_code=400)
                 self.reunion.refresh_from_db()
                 self.assertEqual(self.reunion.estado, "borrador")
+            else:
+                self.assertEqual(r.json()["estado"], "publicado")
+            self.puesto.refresh_from_db()
+            self.assertIs(self.puesto.requerido, requerido)
 
     def test_omision_conserva_clasificacion_y_nuevo_sin_campo_es_null(self):
         self.puesto.requerido = False
@@ -121,7 +125,8 @@ class PuestosRequeridosTests(TestCase):
         d["partes"][0]["asignaciones"].append({"rol": "Ayudante", "persona": None})
         self.assertEqual(self.enviar(d).status_code, 200)
         self.assertIsNone(Asignacion.objects.get(rol="Ayudante").requerido)
-        self.assertEqual(self.enviar(self.doc(), "publicar").status_code, 400)
+        self.assertEqual(self.enviar(self.doc(), "publicar").status_code, 200)
+        self.assertIsNone(Asignacion.objects.get(rol="Ayudante").requerido)
 
     def test_auditoria_anterior_nuevo_autor_y_asignacion(self):
         self.test_borradores_tres_estados_y_reapertura()
@@ -172,7 +177,8 @@ class PuestosRequeridosTests(TestCase):
             for k, v in self.admin_datos().items()
             if not k.startswith(("partes-", "apoyos-", "_"))
         }
-        for valor, status in [(None, 400), (True, 400), (False, 200)]:
+        for valor, status in [(None, 200), (True, 400), (False, 200)]:
+            Reunion.objects.filter(pk=self.reunion.pk).update(estado="borrador")
             self.puesto.requerido = valor
             self.puesto.save()
             v = self.client.get("/api/panel/reuniones/").json()["registros"][0][
@@ -182,9 +188,14 @@ class PuestosRequeridosTests(TestCase):
                 url, data, content_type="application/json", HTTP_IF_MATCH=v
             )
             self.assertEqual(r.status_code, status, r.content)
+            self.reunion.refresh_from_db()
+            self.assertEqual(self.reunion.estado, "publicado" if status == 200 else "borrador")
+            self.puesto.refresh_from_db()
+            self.assertIs(self.puesto.requerido, valor)
 
     def test_admin_publicacion_misma_regla(self):
-        for valor, redireccion in [(None, False), (True, False), (False, True)]:
+        for valor, redireccion in [(None, True), (True, False), (False, True)]:
+            Reunion.objects.filter(pk=self.reunion.pk).update(estado="borrador")
             self.puesto.requerido = valor
             self.puesto.save()
             r = self.client.post(
@@ -206,6 +217,8 @@ class PuestosRequeridosTests(TestCase):
             self.assertEqual(
                 self.reunion.estado, "publicado" if redireccion else "borrador"
             )
+            self.puesto.refresh_from_db()
+            self.assertIs(self.puesto.requerido, valor)
 
     def test_admin_clasifica_en_actividad_y_audita(self):
         datos = {

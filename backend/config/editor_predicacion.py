@@ -275,6 +275,14 @@ def guardar(request):
             "Solo puedes quitar salidas en borrador con permiso específico."
         )
     if accion == "previsualizar":
+        bloqueos = []
+        for i, original in enumerate(request.data['filas']):
+            if original.get('estado') == 'cancelado':
+                continue
+            revision = Fila(data={**original, 'estado': 'publicado'})
+            if not revision.is_valid():
+                from reuniones.publicacion import mensajes_revision
+                bloqueos.extend({'mensaje': f"Salida {i + 1}: {m}", 'salida': i} for m in mensajes_revision(revision.errors))
         resultado = []
         for anterior, data in filas:
             territorios = data.pop("territorios", [])
@@ -299,7 +307,7 @@ def guardar(request):
                     "notas": data.get("notas", ""),
                 }
             )
-        return Response({"resultados": resultado})
+        return Response({"resultados": resultado, "revision_publicacion": {"bloqueos": bloqueos, "avisos": []}})
     for ident in eliminar:
         auditar(request.user, actuales[ident], DELETION)
         actuales[ident].delete()

@@ -1,4 +1,4 @@
-"""Campos públicos explícitos; ningún serializador publica contactos o accesos."""
+"""Campos públicos explícitos; Zoom de Pública autorizado, contactos restringidos."""
 
 from rest_framework import serializers
 from django.utils import timezone
@@ -117,6 +117,12 @@ class ApoyoSerializer(serializers.ModelSerializer):
 
 
 class ReunionSerializer(serializers.ModelSerializer):
+    zoom_publico = serializers.SerializerMethodField()
+
+    def get_zoom_publico(self, obj):
+        from reuniones.zoom import zoom_publico
+        return zoom_publico(obj.acceso_virtual) if obj.tipo == "publica" else None
+
     partes = serializers.SerializerMethodField()
     fin_previsto = serializers.SerializerMethodField()
 
@@ -155,6 +161,7 @@ class ReunionSerializer(serializers.ModelSerializer):
             "estado",
             "partes",
             "apoyos",
+            "zoom_publico",
         ]
 
 

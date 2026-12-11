@@ -1,5 +1,26 @@
 # Uso de la aplicación local
 
+## Preparar como una hoja — 05/12/2026
+
+Al abrir un programa se muestra **Preparar programa** (o **Preparar semana**). VM utiliza filas con tema, minutos y participantes; Pública muestra sus datos propios; Predicación presenta las salidas en tabla. Escribir modifica el documento local y Tab continúa al campo siguiente. **Guardar cambios** guarda el conjunto sin publicar. Para ajustar estructura, roles, tipos, notas, información restringida, reordenación u otras funciones, abrir **Más opciones**: los cambios permanecen al volver a la hoja.
+
+Los apoyos están en su bloque desplegable. **Confirmar publicación** continúa siendo una acción independiente, con validaciones de Django. Las correcciones de publicados conservan la versión visible hasta confirmar.
+
+**Agregar actividad** lleva el cursor al tema nuevo; **Agregar participante**, al selector correspondiente. La referencia o detalle permanece editable aunque esté vacío o ya hayas completado el tema. En Predicación, **Agregar salida** lleva el cursor a la hora de la fila nueva. Estas acciones preparan cambios locales: usá **Guardar cambios** para conservarlos.
+
+En la entrada de reuniones, **Esta semana y próximos programas** incluye los programas de la semana actual aunque la reunión haya pasado. Los anteriores siguen disponibles en la búsqueda completa. No existe sincronización automática con Excel o Sheets ni pegado de rangos completos de una planilla; la hoja es una interfaz sobre los mismos datos de Django.
+
+En Predicación, esperá a que termine Guardar o Revisar antes de cambiar de semana o volver al programa. Esos controles se habilitan al finalizar la operación. Si cambiás de semana con ediciones pendientes, cancelar la confirmación conserva lo que estabas preparando; aceptar descarta los cambios locales y abre la otra semana. Elegir otro día de la misma semana conserva el documento sin pedir descarte.
+
+## Recorrido simplificado — 04/12/2026
+
+1. Iniciar sesión y entrar en Vida y Ministerio o Reunión Pública. **Programas próximos** muestra los programas futuros, incluidos borradores, con **Editar**. Los visitantes no ven ese bloque. Crear/importar/reutilizar e históricos siguen disponibles como opciones secundarias.
+2. Modificar temas, minutos y participantes directamente, pasando de una actividad a otra sin guardados intermedios. Predicación también permite editar varias salidas seguidas. **Guardar cambios** guarda el documento completo; no publica. **Descartar cambios** recupera lo guardado, previa confirmación cuando corresponde.
+3. Pulsar **Revisar para publicar**. La revisión de Django muestra los bloqueos y una vista previa. **Corregir este pendiente** lleva al tema, selector de participante o salida correspondiente. Las duraciones pendientes se muestran como recomendaciones.
+4. Solo después de revisar, pulsar **Confirmar publicación**. El servidor vuelve a validar datos, permisos y conflictos. Para publicados, se confirma la corrección; la versión anterior sigue visible hasta completar esa operación. No se guarda una segunda versión paralela en el servidor.
+
+La revisión no sustituye la validación transaccional final: un cambio concurrente u otra condición del servidor puede impedir publicar. Retirar y cancelar siguen siendo acciones independientes y confirmadas. No hay autoguardado. La aceptación con responsables continúa pendiente; los ensayos técnicos utilizan datos ficticios.
+
 Actualización de seguridad19/10: los campos privados de Predicación solo aparecen con el permiso privado específico; su ausencia no significa que estén vacíos. Guardar otros cambios autorizados por omisión los conserva. En Django Admin, un formulario obsoleto no guarda y mantiene lo enviado para revisión: abre la versión actual en otra pestaña antes de reintentar, sin fusionar automáticamente. Ver [Entrega P0](correcciones-p0-2026-10-19.md).
 
 Estado: Etapa 3 en validación y estabilización local. Existe una carga pública parcial, con programas en borrador y datos por conciliar. No hay despliegue nuevo ni aprobación de uso operativo.
@@ -14,9 +35,11 @@ Los cambios se guardan explícitamente. Si intentas cambiar de sección, usar At
 
 En reuniones, un error de guardado o conflicto lleva el foco al aviso y conserva tus cambios. El aviso identifica actividad/campo cuando Django dispone de ese detalle. Un conflicto actualiza la lista disponible, pero no reemplaza lo que estás preparando: decide si conservarlo o descartar y reabrir la versión nueva. El mensaje de guardado correcto aparece en la barra de acciones.
 
-El acceso virtual de reuniones solo aparece si tu cuenta tiene el permiso privado específico. Si no lo tienes, puedes guardar otros cambios autorizados sin borrar ni modificar ese acceso. La ausencia del campo no significa que la reunión carezca de acceso. El apoyo pendiente muestra avisos; no se exigen automáticamente todas las funciones.
+En Reunión Pública, el tema y el orador se completan sobre el mismo discurso, en cualquier orden. Si un programa anterior utiliza «Conferenciante» o «Conductor del estudio», sus participantes aparecen en los campos correspondientes y pueden sustituirse conservando sus puestos y clasificaciones.
 
-En cada puesto de reuniones elige **Necesario para publicar: Por definir / Sí / No**. Puedes guardar un borrador con cualquier estado y participantes pendientes. Para publicar, todos los puestos deben estar clasificados y los marcados **Sí** deben tener participante; un puesto **No** puede quedar vacío. Django identifica actividad y rol si falta completar algo. Importar una Guía no decide esta clasificación: los puestos nuevos comienzan **Por definir**. Usar un programa anterior conserva sus clasificaciones y limpia participantes por defecto. Consulta la [validación de A02](implementacion-a02-validacion.md).
+El propietario autorizó publicar Zoom de Reunión Pública: su enlace e identificación aparecen en esa tabla cuando están configurados como un acceso Zoom válido. El texto completo del campo de acceso y los accesos de entre semana siguen restringidos. Editar ese campo conserva el permiso específico; sin él puedes guardar otros cambios sin borrarlo. El apoyo pendiente muestra avisos; no se exigen automáticamente todas las funciones.
+
+Podés guardar borradores con participantes pendientes. Al publicar, Django indica qué actividad y rol faltan cuando un puesto ya marcado como necesario está vacío. Los demás puestos pueden quedar sin asignar, incluidos los incorporados desde la Guía. Reutilizar un programa conserva los requisitos del original y limpia los participantes por defecto.
 
 Si Django rechaza un formulario, los errores anidados indican la posición correspondiente, por ejemplo **Actividad 2 · Puesto 1 · Participante** o **Salida 3 · Territorios**. Varios problemas aparecen en líneas separadas. Corrige los campos y vuelve a guardar; las reglas de validación permanecen en el servidor.
 

@@ -18,7 +18,7 @@ from congregacion.models import Persona
 from reuniones.models import Reunion, Parte, Asignacion, Apoyo
 from reuniones.horarios import calcular
 from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
-from reuniones.publicacion import validar_puestos, auditar_clasificacion
+from reuniones.publicacion import auditar_clasificacion, pendientes_puestos, validar_puestos
 from django.core.exceptions import ValidationError as ErrorDjango
 from .panel import permitido, bloquear_edicion
 
@@ -71,6 +71,21 @@ class Soporte(Estricto):
     persona = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.all())
 
 
+def pendientes_contenido(partes):
+    if not partes:
+        return [{"mensaje": "Agrega al menos una actividad antes de publicar."}]
+    pendientes = []
+    for i, parte in enumerate(partes):
+        if parte["titulo"] or parte["texto"]:
+            continue
+        seccion = f" ({parte['seccion']})" if parte["seccion"] else ""
+        pendientes.append({
+            "mensaje": f"Completa el tema o texto de la actividad {i + 1}{seccion}.",
+            "actividad": i,
+        })
+    return pendientes
+
+
 class Entrada(Estricto):
     fecha = serializers.DateField()
     hora = serializers.TimeField()
@@ -97,15 +112,9 @@ class Entrada(Estricto):
         if len(funciones) != len(set(funciones)):
             raise ValidationError("Una función de apoyo está repetida.")
         if data["accion"] in ("publicar", "corregir"):
-            if not data["partes"]:
-                raise ValidationError(
-                    "Agrega al menos una actividad antes de publicar."
-                )
-            for i, p in enumerate(data["partes"]):
-                if not p["titulo"] and not p["texto"]:
-                    raise ValidationError(
-                        f"Completa el tema o texto de la actividad {i + 1}."
-                    )
+            pendientes = pendientes_contenido(data["partes"])
+            if pendientes:
+                raise ValidationError(pendientes[0]["mensaje"])
         return data
 
 
@@ -182,6 +191,7 @@ def ids_validos(filas, existentes):
 
 
 def vista_publica(datos):
+    from reuniones.zoom import zoom_publico
     inicios, fin = calcular(datos["fecha"], datos["hora"], datos["partes"])
     partes = []
     for i, p in enumerate(datos["partes"]):
@@ -215,6 +225,7 @@ def vista_publica(datos):
         },
         "id": 0,
         "estado": "borrador",
+        "zoom_publico": zoom_publico(datos.get("acceso_virtual", "")) if datos["tipo"] == "publica" else None,
         "partes": partes,
         "apoyos": [
             {
@@ -283,7 +294,13 @@ def previsualizar(request):
     comprobar_campo_privado(request.user, request.data)
     serializer = Entrada(data={**request.data, "accion": "previsualizar"})
     serializer.is_valid(raise_exception=True)
-    return Response(vista_publica(serializer.validated_data))
+    datos = serializer.validated_data
+    bloqueos = pendientes_puestos(datos["partes"]) + pendientes_contenido(datos["partes"])
+    avisos = []
+    for i, p in enumerate(datos['partes']):
+        if p['tipo_actividad'] != 'informativa' and p['duracion_minutos'] is None:
+            avisos.append({'mensaje': f"Actividad {i + 1}: duración pendiente; el horario final puede quedar sin calcular.", 'actividad': i})
+    return Response({**vista_publica(datos), 'revision_publicacion': {'bloqueos': bloqueos, 'avisos': avisos}})
 
 
 @transaction.atomic

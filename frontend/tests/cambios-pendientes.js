@@ -332,17 +332,6 @@ async (page) => {
       await titulo.press("Enter");
       await predPendiente(false);
       ok("Vida y Ministerio: restaurar el título elimina el aviso");
-      const revision = page.locator(".hoja-revision");
-      if (!(await revision.evaluate((d) => d.open)))
-        await revision.locator("summary").click();
-      const puesto = revision.locator("select").first(),
-        inicial = await puesto.inputValue();
-      await puesto.selectOption(inicial === "unknown" ? "true" : "unknown");
-      await predPendiente(true);
-      ok("Vida y Ministerio: clasificación modificada sigue pendiente");
-      await puesto.selectOption(inicial);
-      await predPendiente(false);
-      ok("Vida y Ministerio: restaurar clasificación elimina solo ese cambio");
     }
   }
   return resultados;

@@ -1,5 +1,7 @@
 # API mínima — Etapa 2
 
+Actualización 04/12/2026: las vistas previas autenticadas de reuniones y Predicación conservan su DTO y añaden `revision_publicacion: {bloqueos, avisos}`. Cada elemento lleva `mensaje`; los bloqueos localizables indican `actividad`/`puesto` o `salida`, con índices desde cero. Se calculan sin persistencia mediante validadores/serializers del servidor. No constituyen autorización ni garantía de publicación: las escrituras finales conservan permisos, validación transaccional e If-Match. No se modifica la API anónima.
+
 Estos endpoints se conservan. La API funcional de Etapa 3 se resume al final del documento.
 
 Las rutas terminan en /. Django REST Framework devuelve JSON. La autenticación de API usa exclusivamente SessionAuthentication. La comprobación pública de estado no autentica: puede informar una caída de PostgreSQL sin intentar leer una sesión de esa misma base.
@@ -96,12 +98,14 @@ Actualización P0 del19/10: los campos privados de Predicación se filtran tambi
 
 ### Acceso virtual de reuniones — C01, 18/10/2026
 
+**Excepción autorizada el 21/11/2026:** el propietario decidió hacer público Zoom de Reunión Pública. Sus respuestas y vista previa incorporan `zoom_publico` con `enlace`, `id_reunion` y `contrasena`, únicamente si `acceso_virtual` contiene un enlace HTTPS de Zoom válido. No se devuelve el campo completo, notas adjuntas o parámetros ajenos al acceso; para entre semana/especial es `null`. La lectura pública del programa conserva su filtro de borradores. La consulta del texto completo y su edición mantienen los permisos descritos debajo. Ver [formatos y política actual](preparacion-operativa/17-formatos-publica-apoyo-mapa.md).
+
 `Reunion.acceso_virtual` solo se devuelve con `reuniones.consultar_acceso_virtual`; staff/editor/lectura del modelo no bastan. El catálogo del editor devuelve `puede_acceso_virtual` para presentar el control. Sin permiso, el campo se omite de documentos, formularios, iniciales y registros, no se envía vacío. Las respuestas públicas y vistas previas siempre lo excluyen.
 
 En POST/PUT el campo es opcional: omitirlo conserva el existente (o el vacío predeterminado en un alta). Enviarlo explícitamente sin permiso devuelve 403, incluso vacío o idéntico. Tener el permiso privado no concede permisos de creación/cambio de reuniones ni de sus componentes. Se aplica también a creación desde una base, panel y Django Admin. Las versiones opacas siguen detectando cambios privados concurrentes sin devolver el secreto. Consultar el [informe de correcciones](estabilizacion-vida-y-ministerio.md) para matriz de rutas, auditoría y filtros Admin.
 
 ### Puestos requeridos — A02, 18/10/2026
 
-Los puestos del documento integrado de reuniones añaden `requerido: true | false | null`. En borrador se permiten los tres estados y participantes pendientes. Publicar/corregir bloquea todo null y todo true sin persona; false vacío se admite, sujeto al resto de validaciones. La regla compartida se aplica también al panel y Admin. El error identifica actividad, rol y número de puesto. No hay excepción genérica ni siete apoyos obligatorios.
+Los puestos del documento integrado de reuniones incluyen `requerido: true | false | null`. En borrador se permiten los tres estados y participantes pendientes. Publicar o corregir un programa exige participante en los puestos con `requerido: true`. Los puestos con `false` o `null` pueden quedar vacíos, sujetos al resto de validaciones. La regla compartida se aplica también al panel y Admin. El error identifica la actividad, el rol y el número de puesto.
 
-En actualizaciones, omitir `requerido` conserva el valor existente; en puestos nuevos la omisión equivale a null. Null explícito vuelve a pendiente. La versión del documento incluye este campo y exige `If-Match`. El panel representa su formulario nullable con opciones `unknown`/`true`/`false`. Cambiar clasificación exige los permisos existentes de edición del programa; registra anterior/nuevo en LogEntry. Guía deja null; copia conserva la clasificación explícita sin copiar personas. Ver [informe A02](implementacion-a02-validacion.md).
+En actualizaciones del editor integrado, omitir `requerido` conserva el valor existente. En puestos nuevos la omisión equivale a `null`, y enviarlo explícitamente elimina la clasificación. La versión del documento incluye este campo y exige `If-Match`. El panel administrativo representa su formulario nullable con opciones `unknown`/`true`/`false`. Cambiar el valor exige los permisos de edición existentes y registra anterior y nuevo en LogEntry. La Guía deja `null` y la copia conserva el valor del puesto sin copiar personas.

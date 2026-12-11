@@ -5,6 +5,8 @@ import "./styles/main.css";
 import "./styles/hoja-vida.css";
 import "./styles/admin-figma.css";
 import "./styles/mapa-pantalla.css";
+import "./styles/programas-resumen.css";
+import "./styles/hojas-preparacion.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No se encontró el elemento raíz de React.");
