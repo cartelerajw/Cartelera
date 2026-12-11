@@ -2,6 +2,7 @@ import { ProgramasProximos } from "./ProgramasProximos";
 import { useEffect, useState } from "react";
 import {
   endpoints,
+  esDemostracionPages,
   fechaLegible,
   fechaLocal,
   obtener,
@@ -256,7 +257,7 @@ export function Consulta({
               >
                 Imprimir
               </button>
-              {seccion === "predicacion" && (
+              {!esDemostracionPages && seccion === "predicacion" && (
                 <a
                   className="boton"
                   href={`/api/salidas/pdf/?desde=${periodo.desde}&hasta=${periodo.hasta}`}

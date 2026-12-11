@@ -14,6 +14,8 @@ export type Seccion =
   | "mi-ficha"
   | "panel"
   | "sistema";
+export const esDemostracionPages = import.meta.env?.MODE === "pages";
+
 export const secciones: {
   id: Seccion;
   titulo: string;
@@ -216,6 +218,11 @@ export async function obtener<T>(
   url: string,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (esDemostracionPages) {
+    const { consultarDemostracionPages } = await import("../data/demostracionPages");
+    signal?.throwIfAborted();
+    return consultarDemostracionPages(url) as T;
+  }
   let r: Response;
   try {
     r = await fetch(url, { credentials: "same-origin", signal });

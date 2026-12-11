@@ -1,0 +1,54 @@
+name: Cartelera de demostración en GitHub Pages
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Leer configuración de Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Preparar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Compilar la demostración
+        env:
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: npm run build:pages -- --base "${PAGES_BASE_PATH%/}/"
+      - name: Empaquetar los archivos de Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: frontend/dist-pages
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar la demostración
+        id: deployment
+        uses: actions/deploy-pages@v4

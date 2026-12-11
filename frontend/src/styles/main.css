@@ -232,6 +232,14 @@ button:disabled {
   font-weight: 400;
   color: #587084;
 }
+.aviso-demostracion {
+  font-size: 0.875rem;
+  color: #624a13;
+  background: #fff5d7;
+  border: 1px solid #e7d5a3;
+  border-radius: 0.5rem;
+  padding: 0.3rem 0.55rem;
+}
 .marca-icono {
   display: grid;
   place-items: center;

@@ -13,7 +13,9 @@
     "test:publica": "node --experimental-strip-types --test tests/programa-publica.mjs tests/preparacion-publica.mjs",
     "test:formularios": "node --experimental-strip-types --test tests/formularios.mjs",
     "build": "npm run check && vite build",
-    "preview": "vite preview"
+    "build:pages": "npm run check && vite build --mode pages --outDir dist-pages",
+    "preview": "vite preview",
+    "preview:pages": "vite preview --mode pages --outDir dist-pages"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

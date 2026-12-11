@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { consultarSesion, leerTokenCsrf } from "../lib/api";
 import type { Sesion } from "../lib/api";
-import { obtener, secciones } from "../lib/cartelera";
+import { esDemostracionPages, obtener, secciones } from "../lib/cartelera";
 import type { Permisos, Seccion } from "../lib/cartelera";
 import { Sistema } from "../components/Sistema";
 import { Consulta } from "../components/Consulta";
@@ -40,7 +40,7 @@ export function App() {
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [permisos, setPermisos] = useState<Permisos | null>(null);
   const [errorSesion, setErrorSesion] = useState("");
-  const [sesionCargada, setSesionCargada] = useState(false);
+  const [sesionCargada, setSesionCargada] = useState(esDemostracionPages);
   const [letraGrande, setLetraGrande] = useState(
     () => localStorage.getItem("letraGrande") === "true",
   );
@@ -70,6 +70,7 @@ export function App() {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   useEffect(() => {
+    if (esDemostracionPages) return;
     let activo = true;
     void consultarSesion()
       .then((s) => {
@@ -148,29 +149,33 @@ export function App() {
             Punta Gorda<small>Cartelera Digital</small>
           </span>
         </a>
-        <div className="acciones no-imprimir">
-          {sesion?.autenticado && <a href="#mi-ficha">Mi ficha</a>}
-          {sesion?.usuario?.es_personal && <a href="/panel/">Administración</a>}
-          {sesion?.autenticado ? (
-            <form method="post" action="/cuenta/salir/">
-              <input
-                type="hidden"
-                name="csrfmiddlewaretoken"
-                value={leerTokenCsrf()}
-              />
-              <button className="enlace-boton" type="submit">
-                Cerrar sesión
-              </button>
-            </form>
-          ) : (
-            <a
-              className="acceso-discreto"
-              href={`/cuenta/ingresar/?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`}
-            >
-              Iniciar sesión
-            </a>
-          )}
-        </div>
+        {esDemostracionPages ? (
+          <strong className="aviso-demostracion">Demostración · Datos ficticios</strong>
+        ) : (
+          <div className="acciones no-imprimir">
+            {sesion?.autenticado && <a href="#mi-ficha">Mi ficha</a>}
+            {sesion?.usuario?.es_personal && <a href="/panel/">Administración</a>}
+            {sesion?.autenticado ? (
+              <form method="post" action="/cuenta/salir/">
+                <input
+                  type="hidden"
+                  name="csrfmiddlewaretoken"
+                  value={leerTokenCsrf()}
+                />
+                <button className="enlace-boton" type="submit">
+                  Cerrar sesión
+                </button>
+              </form>
+            ) : (
+              <a
+                className="acceso-discreto"
+                href={`/cuenta/ingresar/?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`}
+              >
+                Iniciar sesión
+              </a>
+            )}
+          </div>
+        )}
         {mapa && (
           <details className="mapa-accesibilidad">
             <summary>Accesibilidad</summary>

@@ -17,6 +17,7 @@ No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse 
 
 ## Documentación
 
+- [Demostración de consulta en GitHub Pages](docs/github-pages.md).
 - [Preparación operativa: diagnóstico real, matrices privadas y decisiones pendientes](docs/preparacion-operativa/README.md).
 - [Cierre integral local — pruebas del 18–19/11/2026, manual y aceptación pendiente](docs/cierre-operativo/README.md).
 - [Estado y próximos pasos — revisión del 18/11/2026](docs/estado-actual-2026-11-18.md).

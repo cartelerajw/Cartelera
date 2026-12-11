@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Geometry } from "geojson";
-import { fechaLegible, fechaLocal, obtener, sumarDias } from "../lib/cartelera";
+import { esDemostracionPages, fechaLegible, fechaLocal, obtener, sumarDias } from "../lib/cartelera";
 import type { Permisos, Registro } from "../lib/cartelera";
 import { colorTerritorio, leyendas } from "../lib/mapa";
 import type { ActividadTerritorio, VistaMapa } from "../lib/mapa";
@@ -228,7 +228,8 @@ export function MapaTerritorios({
           )}
           <p className="ayuda">
             Selecciona un territorio en el mapa o en la lista desplegable para
-            consultar sus manzanas. Las calles proceden de un servicio externo.
+            consultar sus manzanas.
+            {!esDemostracionPages && " Las calles proceden de un servicio externo."}
           </p>
         </div>
       </details>
@@ -319,7 +320,7 @@ function Cartografia({
   const mapRef = useRef<L.Map | null>(null);
   const layers = useRef<L.FeatureGroup | null>(null);
   const region = useRef<L.LatLngBounds | null>(null);
-  const [calles, setCalles] = useState(true);
+  const [calles, setCalles] = useState(!esDemostracionPages);
   const [mostrarManzanas, setMostrarManzanas] = useState(true);
   const [falloCalles, setFalloCalles] = useState(false);
   const [revisionCalles, setRevisionCalles] = useState(0);
@@ -347,7 +348,7 @@ function Cartografia({
   }, [conLimites]);
   useEffect(() => {
     const mapa = mapRef.current;
-    if (!mapa || !calles) return;
+    if (esDemostracionPages || !mapa || !calles) return;
     setFalloCalles(false);
     const tile = L.tileLayer(
       import.meta.env.VITE_MAP_TILES_URL ||
@@ -442,14 +443,16 @@ function Cartografia({
   return conLimites ? (
     <div className="mapa-panel">
       <div className="acciones no-imprimir">
-        <label>
-          <input
-            type="checkbox"
-            checked={calles}
-            onChange={(e) => setCalles(e.target.checked)}
-          />{" "}
-          Mostrar calles
-        </label>
+        {!esDemostracionPages && (
+          <label>
+            <input
+              type="checkbox"
+              checked={calles}
+              onChange={(e) => setCalles(e.target.checked)}
+            />{" "}
+            Mostrar calles
+          </label>
+        )}
         <label>
           <input type="checkbox" checked={mostrarManzanas} onChange={(e) => setMostrarManzanas(e.target.checked)} />
           Mostrar manzanas

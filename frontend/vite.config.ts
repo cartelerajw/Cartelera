@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig(({ mode }) => {
+  const pages = mode === "pages";
   // Estas variables se leen en Node, no se exponen al código del navegador.
   const env = loadEnv(mode, process.cwd(), "");
   const proxy = {
@@ -12,11 +13,12 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    ...(pages && { publicDir: false }),
     server: {
       host: "127.0.0.1",
       port: 5173,
       strictPort: true,
-      proxy: {
+      proxy: pages ? undefined : {
         "/api/": proxy,
         "/cuenta/": proxy,
         "/admin/": proxy,

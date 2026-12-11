@@ -11,6 +11,7 @@ htmlcov/
 # Archivos generados
 frontend/node_modules/
 frontend/dist/
+frontend/dist-pages/
 backend/staticfiles/
 *.tsbuildinfo
 *.log
