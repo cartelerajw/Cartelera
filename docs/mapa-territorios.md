@@ -70,3 +70,37 @@ Diseño propuesto, **no implementado ni migrado**:
 Chromium contra Django y PostgreSQL en base temporal ficticia: login, API real, conteos/colores, fechas de trabajo, selección/centrado/manzana, móvil 390 px sin desbordamiento, rechazo público de métricas. Fondo real OpenStreetMap cargado; fallo de teselas simulado sin perder límites. Estado vacío ensayado con respuesta artificial; se respeta el mensaje de consulta vacía existente. La prueba no acredita la corrección de límites reales ni políticas futuras de campaña.
 
 Capturas ficticias en output/playwright, ignoradas por Git. La base/cuenta temporal y credencial local se retiran al terminar. No se sustituyó ni modificó el sitio publicado.
+## Cruces para el punto de encuentro
+
+El editor presencial muestra las esquinas de un territorio asignado a la salida. Cuando hay varios, se elige el territorio del cruce antes de seleccionar las calles. Se puede seleccionar cualquiera de las dos calles primero. El cruce completa el campo público que ya usa la salida. El encuentro de texto libre sigue disponible para direcciones y sitios fuera del catálogo.
+
+El catálogo se genera a partir de la [capa de cruces del Servicio de Geomática de la Intendencia de Montevideo](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/8d2f8725-4761-447a-8bad-b667581ad1cb) y del GeoJSON de los territorios, con su código en `properties.codigo`. Volvé a generarlo cuando cambien los límites o se actualice la capa municipal. Los cruces sobre un borde compartido se incluyen en ambos territorios. Un punto situado fuera del límite queda fuera de las sugerencias.
+
+```sh
+uv run --no-project --with pyshp --with pyproj python scripts/generar_cruces_territorios.py territorios.geojson cruces-montevideo.zip frontend/src/data/crucesTerritorios.json
+```
+
+La primera versión usa los 56 polígonos de referencia y contiene 79 cruces por territorio en 30 de ellos. La aplicación consulta el catálogo generado sin conectarse al servicio municipal.
+
+### Exportar un territorio a Excel
+
+En la computadora del proyecto, abrí **Generar cruces por territorio.cmd** y escribí el código que querés consultar. El CSV queda en `datos-locales/cruces-exportados/`. El lanzador incluye cruces oficiales dentro del territorio y hasta 10 metros fuera del borde. La columna **Ubicación** distingue los cercanos y muestra su distancia para facilitar la revisión. Si no hay resultados, el CSV contiene solo los encabezados.
+
+Para usar otros archivos de entrada, indicá sus rutas y el código directamente. Guardá un GeoJSON WGS84 de polígonos con `properties.codigo` y el ZIP del Shapefile municipal.
+
+```sh
+uv run --no-project --with pyshp --with pyproj python scripts/generar_cruces_territorios.py territorios.geojson cruces-montevideo.zip cruces-29.csv --territorio 29 --margen-metros 10
+```
+
+### Revisar los territorios por manzana
+
+En la computadora del proyecto, abrí `datos-locales/mapa-manzanas-cartelera.html`. El mapa funciona como archivo autónomo. Usá **Territorio** para centrar el límite anterior, hacé clic en las manzanas o seleccionalas en la lista de manzanas cercanas y revisá los cruces que aparecen. **Exportar selección** guarda los identificadores de manzana por territorio en un JSON que podés volver a abrir. **Exportar cruces** guarda un CSV de la selección completa con coordenadas e identificadores asociados.
+
+La preselección toma las [manzanas materializadas](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/d652902a-4878-449a-9aab-ad5fa1865e45) con más del 50 % de su área en un límite anterior. Una manzana puede quedar sin asignar. La asociación de un [cruce oficial](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/8d2f8725-4761-447a-8bad-b667581ad1cb) con una manzana es una sugerencia geométrica basada en distancia a la manzana y visibilidad del trayecto, limitada a 42 metros. Se deduce a partir de los contornos urbanos y requiere revisión, especialmente en avenidas anchas, plazas y límites irregulares.
+
+```sh
+uv run --no-project --with pyshp --with pyproj --with shapely python scripts/preparar_mapa_manzanas.py territorios.geojson manzanas-materializadas.zip cruces-montevideo.zip datos-locales/mapa-manzanas-cartelera.html
+```
+
+La generación usa la copia local de Leaflet de `frontend/node_modules`. El HTML no consulta servicios externos y la exportación no escribe en la base de Cartelera.
+

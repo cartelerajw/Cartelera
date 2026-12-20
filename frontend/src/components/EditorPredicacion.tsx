@@ -43,7 +43,7 @@ export type Documento = {
 export type Catalogos = {
   puede_privado: boolean;
   personas: { id: number; nombre: string; activo: boolean }[];
-  lugares: { id: number; nombre: string }[];
+  lugares: { id: number; nombre: string; direccion?: string }[];
   territorios: { id: number; codigo: string }[];
 };
 function lunes(fecha: string) {
@@ -566,7 +566,7 @@ export function EditorPredicacion({
                           </select>
                         </label>
                         {f.modalidad === "presencial" && (
-                          <CampoEncuentro salida={f} lugares={catalogos.lugares} numero={i + 1}
+                          <CampoEncuentro salida={f} lugares={catalogos.lugares} territorios={catalogos.territorios} numero={i + 1}
                             cambiar={valores => fila(i, valores)} />
                         )}
                         {(["conductor", "auxiliar"] as const).map((campo) => (

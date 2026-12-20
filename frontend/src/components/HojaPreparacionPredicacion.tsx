@@ -37,7 +37,7 @@ export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemana
           </button>}
         </td>
         <td><select aria-label={`Modalidad de salida ${i + 1}`} value={f.modalidad} onChange={e => fila(i, { modalidad: e.target.value })}><option value="presencial">Presencial</option><option value="telefonica">Telefónica / virtual</option></select></td>
-        <td>{f.modalidad === "presencial" ? <CampoEncuentro salida={f} lugares={catalogos.lugares}
+        <td>{f.modalidad === "presencial" ? <CampoEncuentro salida={f} lugares={catalogos.lugares} territorios={catalogos.territorios}
           numero={i + 1} cambiar={valores => fila(i, valores)} /> : <span>Telefónica</span>}</td>
         <td>{(["conductor", "auxiliar"] as const).map(campo => <SelectorPersonaIntegrado key={campo} etiqueta={campo === "conductor" ? "Conductor" : "Auxiliar"} contexto={`Salida ${i + 1}`} personas={catalogos.personas} indice={indice} valor={f[campo]} fechaReferencia={f.fecha} onChange={persona => fila(i, { [campo]: persona })} />)}</td>
         <td><SelectorTerritorios territorios={catalogos.territorios} seleccionados={f.territorios} onChange={territorios => fila(i, { territorios })} /></td>

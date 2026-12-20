@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manzanas y cruces de Cartelera</title>
+<style>
+/* ESTILOS DE LEAFLET */
+* { box-sizing: border-box; }
+body { margin: 0; font: 1rem/1.45 system-ui, sans-serif; color: #142b36; background: #f7f6f1; }
+header { padding: 1rem clamp(1rem, 3vw, 3rem); background: #143746; color: white; }
+h1 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.65rem); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem); gap: 1rem; padding: 1rem; }
+#mapa { height: calc(100vh - 7rem); min-height: 27rem; background: #e7ecec; border: 1px solid #a9bdc4; border-radius: .7rem; }
+aside { background: white; padding: 1rem; border-radius: .7rem; border: 1px solid #c6d4d8; }
+button, select, input { font: inherit; color: inherit; }
+button, select { padding: .45rem .65rem; border: 1px solid #65828c; border-radius: .35rem; background: white; }
+button { cursor: pointer; }
+:focus-visible { outline: .2rem solid #ae6800; outline-offset: .15rem; }
+label { display: block; margin-bottom: .6rem; }
+label select { display: block; width: 100%; margin-top: .25rem; }
+.acciones { display: flex; flex-wrap: wrap; gap: .5rem; }
+#estado { min-height: 1.5rem; }
+ul { padding-left: 1.2rem; }
+li { margin: .2rem 0; }
+h2 { font-size: 1.08rem; margin-bottom: .3rem; }
+small { display: block; }
+@media (max-width: 48rem) {
+  main { grid-template-columns: 1fr; }
+  #mapa { height: 54vh; min-height: 17rem; }
+  aside { grid-row: 2; }
+}
+</style>
+<header><h1>Manzanas y cruces de Cartelera</h1></header>
+<main>
+  <div id="mapa" aria-label="Mapa de territorios y manzanas"></div>
+  <aside>
+    <label>Territorio <select id="territorio"></select></label>
+    <p>Hacé clic en una manzana para agregarla o quitarla. Los círculos marcan cruces oficiales asociados.</p>
+    <label><input id="verCruces" type="checkbox" checked> Mostrar cruces</label>
+    <div class="acciones">
+      <button id="ajustar" type="button">Centrar territorio</button>
+      <button id="guardar" type="button">Exportar selección</button>
+      <button id="csv" type="button">Exportar cruces</button>
+    </div>
+    <p id="estado" role="status"></p>
+    <label>Retomar una selección <input id="cargar" type="file" accept=".json"></label>
+    <small>La preselección se calcula por superposición con los límites anteriores. Revisala en el mapa antes de usarla.</small>
+    <details>
+      <summary>Manzanas cercanas</summary>
+      <ul id="listaManzanas"></ul>
+    </details>
+    <h2>Cruces del territorio</h2>
+    <ul id="listaCruces"></ul>
+  </aside>
+</main>
+<script>
+/* CÓDIGO DE LEAFLET */
+</script>
+<script>
+"use strict";
+const datos = /* CATÁLOGO GEOGRÁFICO */;
+const elegir = document.querySelector("#territorio");
+const estado = document.querySelector("#estado");
+const listaManzanas = document.querySelector("#listaManzanas");
+const listaCruces = document.querySelector("#listaCruces");
+const verCruces = document.querySelector("#verCruces");
+const codigoDe = elemento => elemento.properties.codigo;
+const comparar = new Intl.Collator("es", { numeric: true }).compare;
+const seleccion = new Map(Object.entries(datos.asignacion).map(([codigo, ids]) => [codigo, new Set(ids)]));
+const origen = new Map(datos.territorios.features.map(f => [String(codigoDe(f)), f]));
+const capasPorId = new Map();
+const manzanasPorId = new Map(datos.manzanas.features.map(f => [f.properties.id, f]));
+let cambios = false;
+
+const mapa = L.map("mapa", { maxZoom: 21, minZoom: 12 });
+mapa.attributionControl.addAttribution('<a href="https://sig.montevideo.gub.uy/">Cartografía de la Intendencia de Montevideo</a>');
+const limites = L.geoJSON(datos.territorios, {
+  interactive: false,
+  style: f => ({
+    color: f && String(codigoDe(f)) === elegir.value ? "#253d56" : "#9eabb0",
+    weight: 2, dashArray: "5 4", fill: false,
+  }),
+}).addTo(mapa);
+const manzanas = L.geoJSON(datos.manzanas, {
+  style: estiloManzana,
+  onEachFeature(f, capa) {
+    const id = f.properties.id;
+    capasPorId.set(id, capa);
+    capa.bindTooltip("Manzana " + id);
+    capa.on("click", () => cambiarManzana(id));
+  },
+}).addTo(mapa);
+const marcadores = L.layerGroup().addTo(mapa);
+
+for (const codigo of Array.from(seleccion.keys()).sort(comparar)) {
+  elegir.add(new Option("Territorio " + codigo, codigo));
+}
+
+function estiloManzana(f) {
+  const activa = seleccion.get(elegir.value)?.has(f.properties.id);
+  return { color: activa ? "#006554" : "#81949c", weight: activa ? 2 : 1,
+    fillColor: activa ? "#26ac8d" : "#c8d6da", fillOpacity: activa ? .66 : .35 };
+}
+
+function cambiarManzana(id) {
+  const codigo = elegir.value;
+  const ids = seleccion.get(codigo);
+  if (ids.has(id)) {
+    ids.delete(id);
+  } else {
+    const otro = Array.from(seleccion).find(([clave, conjunto]) => clave !== codigo && conjunto.has(id));
+    if (otro && !window.confirm("Esta manzana está en el territorio " + otro[0] + ". ¿Moverla al territorio " + codigo + "?")) return;
+    if (otro) otro[1].delete(id);
+    ids.add(id);
+  }
+  cambios = true;
+  mostrar();
+}
+
+function crucesDe(codigo) {
+  const ids = seleccion.get(codigo);
+  return datos.cruces.filter(cruce => cruce.manzanas.some(id => ids.has(id)));
+}
+
+function mostrar() {
+  manzanas.setStyle(estiloManzana);
+  limites.setStyle(f => ({ color: String(codigoDe(f)) === elegir.value ? "#253d56" : "#9eabb0" }));
+  marcadores.clearLayers();
+  const ids = seleccion.get(elegir.value);
+  const cruces = crucesDe(elegir.value);
+  listaCruces.replaceChildren();
+  const nombres = new Set();
+  for (const cruce of cruces) {
+    const nombre = cruce.calles.join(" y ");
+    nombres.add(nombre);
+    if (verCruces.checked) {
+      const etiqueta = document.createElement("span");
+      etiqueta.textContent = nombre;
+      L.circleMarker(cruce.punto, {
+        radius: 5, color: "#753000", fillColor: "#f6a84c", fillOpacity: 1, weight: 2,
+      }).bindTooltip(etiqueta).addTo(marcadores);
+    }
+  }
+  for (const nombre of Array.from(nombres).sort(comparar)) {
+    const item = document.createElement("li");
+    item.textContent = nombre;
+    listaCruces.append(item);
+  }
+  estado.textContent = ids.size + " manzanas · " + cruces.length + " cruces oficiales";
+  mostrarManzanas();
+}
+
+function mostrarManzanas() {
+  const ids = seleccion.get(elegir.value);
+  listaManzanas.replaceChildren();
+  for (const [id, capa] of capasPorId) {
+    if (!ids.has(id) && !mapa.getBounds().intersects(capa.getBounds())) continue;
+    const item = document.createElement("li");
+    const marca = document.createElement("input");
+    marca.type = "checkbox";
+    marca.checked = ids.has(id);
+    marca.addEventListener("change", () => cambiarManzana(id));
+    const etiqueta = document.createElement("label");
+    etiqueta.append(marca, " Manzana " + id);
+    item.append(etiqueta);
+    listaManzanas.append(item);
+  }
+}
+
+function centrar() {
+  const limitesElegidos = L.geoJSON(origen.get(elegir.value)).getBounds();
+  for (const id of seleccion.get(elegir.value)) limitesElegidos.extend(capasPorId.get(id).getBounds());
+  mapa.fitBounds(limitesElegidos, { padding: [25, 25], maxZoom: 18 });
+}
+
+function descargar(nombre, contenido, tipo) {
+  const url = URL.createObjectURL(new Blob([contenido], { type: tipo }));
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  enlace.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.querySelector("#guardar").addEventListener("click", () => {
+  const resultado = { formato: 1, territorios: Object.fromEntries(
+    Array.from(seleccion, ([codigo, ids]) => [codigo, Array.from(ids).sort(comparar)]),
+  ) };
+  descargar("seleccion-manzanas.json", JSON.stringify(resultado, null, 2), "application/json");
+  cambios = false;
+});
+document.querySelector("#csv").addEventListener("click", () => {
+  const escapar = valor => '"' + String(valor).replaceAll('"', '""') + '"';
+  const filas = [["Territorio", "Primera calle", "Calle que cruza", "Latitud", "Longitud", "Manzanas"]];
+  for (const [codigo, ids] of seleccion) {
+    for (const cruce of crucesDe(codigo)) {
+      filas.push([codigo, ...cruce.calles, ...cruce.punto, cruce.manzanas.filter(id => ids.has(id)).join(", ")]);
+    }
+  }
+  descargar("cruces-por-manzana.csv", "\ufeff" + filas.map(f => f.map(escapar).join(";")).join("\r\n"), "text/csv;charset=utf-8");
+});
+document.querySelector("#cargar").addEventListener("change", async evento => {
+  const archivo = evento.target.files[0];
+  evento.target.value = "";
+  if (!archivo || (cambios && !window.confirm("¿Reemplazar la selección que todavía no exportaste?"))) return;
+  try {
+    const carga = JSON.parse(await archivo.text());
+    const vistos = new Set();
+    if (carga.formato !== 1 || Object.keys(carga.territorios).length !== seleccion.size) throw Error();
+    for (const codigo of seleccion.keys()) {
+      const ids = carga.territorios[codigo];
+      if (!Array.isArray(ids)) throw Error();
+      for (const id of ids) {
+        if (!manzanasPorId.has(id) || vistos.has(id)) throw Error();
+        vistos.add(id);
+      }
+    }
+    for (const codigo of seleccion.keys()) seleccion.set(codigo, new Set(carga.territorios[codigo]));
+    cambios = false;
+    centrar();
+    mostrar();
+  } catch {
+    estado.textContent = "No se pudo abrir la selección. Revisá que se haya exportado con este mapa.";
+  }
+});
+elegir.addEventListener("change", () => { centrar(); mostrar(); });
+verCruces.addEventListener("change", mostrar);
+document.querySelector("#ajustar").addEventListener("click", centrar);
+mapa.on("moveend", mostrarManzanas);
+window.addEventListener("beforeunload", evento => {
+  if (cambios) { evento.preventDefault(); evento.returnValue = ""; }
+});
+centrar();
+mostrar();
+</script>
+</html>

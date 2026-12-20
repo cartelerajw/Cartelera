@@ -138,7 +138,9 @@ def editor(request):
             "personas": list(
                 Persona.objects.order_by("nombre").values("id", "nombre", "activo")
             ),
-            "lugares": list(Lugar.objects.filter(activo=True).values("id", "nombre")),
+            "lugares": list(
+                Lugar.objects.filter(activo=True).values("id", "nombre", "direccion")
+            ),
             "territorios": list(
                 Territorio.objects.filter(activo=True).values("id", "codigo")
             ),
