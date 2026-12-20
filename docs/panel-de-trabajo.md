@@ -1,14 +1,10 @@
 # Panel de trabajo dentro de la aplicación
 
-**Corrección de interfaz 14/10:** la edición cotidiana se hace en la página correspondiente de la cartelera, con botones según permisos tras iniciar sesión. `/panel/` es Administración adicional para encargados. Los editores pueden trabajar sin Es personal; no deben comenzar en este panel. Ver [interfaz y perfiles vigentes](editores-integrados.md).
-
-**Actualización 14/10:** usar los tres botones Preparar para editar programas completos. Ver [guía vigente](editores-integrados.md). Son 18 tareas generales incluyendo campañas. Los pasos individuales siguientes describen el flujo anterior para borradores; publicados se corrigen/retiran/cancelan desde los editores. Usar como base ya limpia temas/textos y conserva puestos pendientes, en lugar de copiar temas anteriores automáticamente.
-
-Implementado localmente el 12/10/2026 a solicitud del usuario: todas las tareas habituales con lista, Editar y Crear nuevo. No requiere conocer Django ni editar código. No se desplegó ni se cargaron datos reales.
+La edición cotidiana se hace en la página correspondiente de la cartelera. **Administración** reúne los accesos a los editores disponibles y la gestión de personas, grupos, integrantes y lugares. **Más herramientas** muestra el resto de las tareas autorizadas al abrirlo. Consulta los [editores y perfiles](editores-integrados.md).
 
 ## Empezar
 
-La portada pública muestra un enlace discreto Iniciar sesión, sin herramientas de edición. Los editores pueden usarlo o guardar el enlace directo `/cuenta/ingresar/?next=/panel/` del mismo origen. Después de entrar, aparece **Panel de trabajo** en la cabecera para cuentas de personal. En desarrollo Vite también admite esa ruta. El administrador asigna los grupos de permisos existentes y activa «Es personal» para los editores. No compartir una única cuenta entre todos.
+Inicia sesión desde la portada. Las cuentas de personal tienen el acceso **Administración** en la cabecera. Cada editor puede trabajar desde su sección de la cartelera con los permisos asignados a su cuenta.
 
 1. Elige una tarea: predicación, reuniones, personas/grupos, organización o territorios/lugares.
 2. Busca un registro y pulsa **Editar**, o pulsa **Crear nuevo**.
@@ -24,13 +20,13 @@ Los campos privados se agrupan en **Información privada (opcional)** y no pasan
 
 | Área | Tareas |
 | --- | --- |
-| Predicación | Salidas/conductores, turnos de exhibidores |
+| Predicación | Salidas/conductores, campañas |
 | Reuniones | Reuniones, partes ordenadas, personas asignadas a partes, audio/video/acomodadores |
 | Personas y grupos | Personas, grupos, integrantes y pertenencias activas/inactivas |
 | Organización | Limpieza, precursores, responsabilidades |
 | Territorios y lugares | Lugares, territorios, puntos de manzana, trabajo territorial, No llegar |
 
-Son 17 tareas. La lista incluye registros antiguos y borradores, paginados de 50 en 50. Los botones de creación/edición aparecen según permisos; un catálogo puede estar disponible solo para consultar. No hay eliminación desde el panel.
+La lista incluye registros antiguos y borradores, paginados de 50 en 50. Los botones de creación y edición aparecen según permisos. Los catálogos de solo consulta se muestran en **Más herramientas**.
 
 Para reuniones: crear primero la reunión; después sus partes; después las personas asignadas y el apoyo. Los selectores de partes incluyen la reunión para distinguir programas. Para grupos: crear el grupo y añadir integrantes. Para predicación: preparar personas/lugares/territorios antes de crear el programa.
 

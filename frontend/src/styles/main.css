@@ -723,6 +723,18 @@ footer {
   }
 }
 
+.panel-accesos + .panel-accesos {
+  margin-top: 1.25rem;
+}
+.panel-accesos h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.panel-accesos a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
 .panel-tareas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -738,7 +750,7 @@ footer {
   margin-bottom: 0.5rem;
   text-align: left;
 }
-.panel-tareas [aria-pressed="true"] {
+.panel-trabajo :is(.panel-accesos, .panel-tareas) [aria-pressed="true"] {
   background: #163f5c;
   color: white;
 }

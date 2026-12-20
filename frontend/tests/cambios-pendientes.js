@@ -44,22 +44,21 @@ async (page) => {
       ),
     );
   async function tarea(nombre) {
-    const menu = page.getByRole("navigation", {
-      name: "Tareas de edición",
+    const menus = page.locator('nav[aria-label="Tareas de edición"], nav[aria-label="Herramientas adicionales"]');
+    const boton = menus.getByRole("button", {
+      name: nombre,
+      exact: true,
       includeHidden: true,
     });
     try {
-      await menu.waitFor({ state: "attached", timeout: 7000 });
+      await boton.waitFor({ state: "attached", timeout: 7000 });
     } catch {
       throw Error(
         `Tarea ${nombre}; casos aprobados ${resultados.length}; errores UI: ${errores.join(" / ")}`,
       );
     }
-    if (!(await menu.isVisible()))
-      await page
-        .locator("summary")
-        .filter({ hasText: /Cambiar tarea|Elegir una tarea/ })
-        .click();
+    const resumen = boton.locator("xpath=ancestor::details[not(@open)][1]/summary");
+    if (await resumen.count()) await resumen.click();
     const tareas = await page.evaluate(
       async () => (await (await fetch("/api/panel/")).json()).tareas,
     );
@@ -68,7 +67,7 @@ async (page) => {
     const carga = page.waitForResponse((r) =>
       r.url().includes(`/api/panel/${id}/?`),
     );
-    await menu.getByRole("button", { name: nombre, exact: true }).click();
+    await boton.click();
     await carga;
     await page.locator(".admin-renglon").first().waitFor();
   }

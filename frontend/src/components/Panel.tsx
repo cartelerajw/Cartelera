@@ -9,6 +9,7 @@ import {
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { firmaFormulario } from "../lib/cambiosEdicion";
 import { fechaLegible, obtener } from "../lib/cartelera";
+import type { Permisos } from "../lib/cartelera";
 
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
@@ -23,6 +24,14 @@ interface Tarea {
   editar: boolean;
   reutilizar: boolean;
 }
+const tareasHabituales = new Set(["personas", "grupos", "integrantes", "lugares"]);
+const editoresCartelera = [
+  { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio" },
+  { seccion: "reunion-publica", tarea: "reuniones", titulo: "Reunión Pública" },
+  { seccion: "predicacion", tarea: "salidas", titulo: "Predicación" },
+  { seccion: "limpieza", tarea: "limpieza", titulo: "Limpieza" },
+];
+
 interface Campo {
   nombre: string;
   etiqueta: string;
@@ -66,6 +75,7 @@ export function Panel({
   contexto,
   onCerrar,
   onGuardado,
+  permisos,
 }: {
   contexto?: {
     tarea: string;
@@ -75,6 +85,7 @@ export function Panel({
   };
   onCerrar?: () => void;
   onGuardado?: () => void;
+  permisos?: Permisos | null;
 } = {}) {
   const focoRetorno = useRef<{
     selector: string;
@@ -97,7 +108,6 @@ export function Panel({
   const [firmaInicial, setFirmaInicial] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [abriendoSemana, setAbriendoSemana] = useState(false);
-  const [menuAbierto, setMenuAbierto] = useState(true);
   const [base, setBase] = useState<Registro | null>(null);
   const [propuestaLimpieza, setPropuestaLimpieza] = useState<PropuestaLimpieza | null>(null);
   const [errorRotacion, setErrorRotacion] = useState("");
@@ -157,7 +167,6 @@ export function Panel({
           const seleccionada = r.tareas.find((t) => t.id === contexto.tarea);
           if (seleccionada) {
             setTarea(seleccionada);
-            setMenuAbierto(false);
           } else setError("No tienes permiso para editar esta información.");
         }
       })
@@ -224,6 +233,22 @@ export function Panel({
       !cambiado ||
       window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?")
     );
+  }
+  function abrirTarea(destino: Tarea) {
+    if (destino.id !== tarea?.id) {
+      if (!descartar()) return;
+      focoRetorno.current = null;
+      setTarea(destino);
+      setLista(null);
+      setBase(null);
+      setEdicion(null);
+      setErrores({});
+      setPagina(1);
+      setFiltro("");
+      setBuscar("");
+      setMensaje("");
+    }
+    devolverFocoEdicion("#titulo-tarea-administracion");
   }
   useEffect(() => {
     const retorno = focoRetorno.current;
@@ -598,6 +623,28 @@ export function Panel({
         )}
       </section>
     );
+  const herramientas = tareas.filter((t) => t.id !== "exhibidores");
+  const principales = herramientas.filter(
+    (t) => tareasHabituales.has(t.id) && (t.crear || t.editar),
+  );
+  const adicionales = herramientas.filter((t) => !principales.includes(t));
+  const enlacesCartelera = editoresCartelera.filter(
+    ({ tarea }) => permisos?.edicion?.[tarea] || permisos?.creacion?.[tarea],
+  );
+  function botonTarea(t: Tarea) {
+    return (
+      <button
+        key={t.id}
+        type="button"
+        className="boton secundario"
+        disabled={guardando}
+        aria-pressed={tarea?.id === t.id}
+        onClick={() => abrirTarea(t)}
+      >
+        {t.titulo}
+      </button>
+    );
+  }
   return (
     <section
       id={`panel-tarea-${tarea?.id || "inicio"}`}
@@ -622,77 +669,39 @@ export function Panel({
       )}
       {!contexto && (
         <>
-          <p>
-            La edición diaria se realiza en las mismas páginas de la cartelera.
-          </p>
-          <nav className="acciones">
-            <a href="/#entre-semana">Vida y Ministerio</a>
-            <a href="/#reunion-publica">Reunión Pública</a>
-            <a href="/#predicacion">Predicación</a>
-          </nav>
-          <p>
-            Elige una tarea, crea un registro o edita uno existente. Los cambios
-            se guardan al pulsar Guardar.
-          </p>
-          <details>
-            <summary>Cómo organizar el trabajo</summary>
-            <p>
-              Reuniones: crea la reunión, sus partes, las personas asignadas y
-              el apoyo. Grupos: crea el grupo y añade sus integrantes. Prepara
-              los programas como borradores y publícalos cuando estén revisados.
-            </p>
-            <p>
-              Los campos privados solo los ven cuentas autorizadas. No incluyas
-              teléfonos, direcciones ni claves en notas públicas.
-            </p>
-          </details>
-        </>
-      )}
-      {!tareas.length && (
-        <p className="aviso">
-          Tu cuenta no tiene tareas de edición asignadas. Solicita los permisos
-          al administrador.
-        </p>
-      )}
-      {!contexto && (
-        <details
-          open={menuAbierto}
-          onToggle={(e) => setMenuAbierto(e.currentTarget.open)}
-        >
-          <summary>{tarea ? "Cambiar tarea" : "Elegir una tarea"}</summary>
-          <nav className="panel-tareas" aria-label="Tareas de edición">
-            {[...new Set(tareas.map((t) => t.grupo))].map((grupo) => (
-              <div key={grupo}>
-                <h2>{grupo}</h2>
-                {tareas
-                  .filter((t) => t.grupo === grupo)
-                  .map((t) => (
-                    <button
-                      key={t.id}
-                      className="boton secundario"
-                      disabled={guardando}
-                      aria-pressed={tarea?.id === t.id}
-                      onClick={() => {
-                        if (descartar()) {
-                          setTarea(t);
-                          setBase(null);
-                          setMenuAbierto(false);
-                          setEdicion(null);
-
-                          setPagina(1);
-                          setFiltro("");
-                          setBuscar("");
-                          setMensaje("");
-                        }
-                      }}
-                    >
-                      {t.titulo}
-                    </button>
-                  ))}
+          {enlacesCartelera.length > 0 && (
+            <nav className="panel-accesos" aria-labelledby="editores-cartelera">
+              <h2 id="editores-cartelera">Editar en la cartelera</h2>
+              <div className="acciones">
+                {enlacesCartelera.map(({ seccion, titulo }) => (
+                  <a key={seccion} href={`/#${seccion}`}>{titulo}</a>
+                ))}
               </div>
-            ))}
-          </nav>
-        </details>
+            </nav>
+          )}
+          {principales.length > 0 && (
+            <nav className="panel-accesos" aria-label="Tareas de edición">
+              <h2>Personas, grupos y lugares</h2>
+              <div className="acciones">{principales.map(botonTarea)}</div>
+            </nav>
+          )}
+          {adicionales.length > 0 && (
+            <details>
+              <summary>Más herramientas</summary>
+              <nav className="panel-tareas" aria-label="Herramientas adicionales">
+                {[...new Set(adicionales.map((t) => t.grupo))].map((grupo) => (
+                  <div key={grupo}>
+                    <h2>{grupo}</h2>
+                    {adicionales.filter((t) => t.grupo === grupo).map(botonTarea)}
+                  </div>
+                ))}
+              </nav>
+            </details>
+          )}
+          {!herramientas.length && (
+            <p className="aviso">Tu cuenta no tiene tareas asignadas en este panel.</p>
+          )}
+        </>
       )}
       {mensaje && (
         <p id="panel-resultado" tabIndex={-1} className="aviso" role="status">
@@ -710,7 +719,7 @@ export function Panel({
           </button>
         </p>
       )}
-      {tarea && <h2>{tarea.titulo}</h2>}
+      {tarea && <h2 id={contexto ? undefined : "titulo-tarea-administracion"} tabIndex={contexto ? undefined : -1}>{tarea.titulo}</h2>}
       {tarea && !lista && !error && <p role="status">Cargando registros…</p>}
       {tarea && lista && edicion !== "nuevo" && (
         <>

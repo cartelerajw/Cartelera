@@ -54,8 +54,8 @@ MODULOS = {
         Salida,
         "Predicación",
         "Salidas y conductores",
-        "fecha hora modalidad lugar conductor auxiliar territorios notas estado telefono_conductor telefono_auxiliar acceso_virtual notas_privadas",
-        "conductor__nombre lugar__nombre",
+        "fecha hora modalidad lugar encuentro conductor auxiliar territorios notas estado telefono_conductor telefono_auxiliar acceso_virtual notas_privadas",
+        "conductor__nombre lugar__nombre encuentro",
     ),
     "exhibidores": (
         TurnoExhibidor,
@@ -400,6 +400,7 @@ def tareas(request):
         }
         for name, (model, group, title, _, _) in MODULOS.items()
         if permitido(request.user, model, "view")
+        and (model is not RestriccionVisita or privado_predicacion(request.user))
         and (
             request.user.is_staff
             or any(permitido(request.user, model, a) for a in ("add", "change"))

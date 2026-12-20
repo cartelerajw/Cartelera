@@ -16,12 +16,14 @@ import { firmaSalidas } from "../lib/cambiosEdicion";
 import { Programa } from "./Programa";
 import { SelectorPersonaIntegrado as SelectorPersona } from "./SelectorPersonaIntegrado";
 import { SelectorTerritorios } from "./SelectorTerritorios";
+import { CampoEncuentro } from "./CampoEncuentro";
 export type Fila = {
   id?: number | null;
   fecha: string;
   hora: string;
   modalidad: string;
   lugar: number | null;
+  encuentro: string;
   conductor: number | null;
   auxiliar: number | null;
   territorios: number[];
@@ -140,6 +142,7 @@ export function EditorPredicacion({
           hora: "",
           modalidad: "presencial",
           lugar: null,
+          encuentro: "",
           conductor: null,
           auxiliar: null,
           territorios: [],
@@ -183,6 +186,7 @@ export function EditorPredicacion({
         hora: f.hora,
         modalidad: f.modalidad,
         lugar: f.lugar,
+        encuentro: f.encuentro,
         conductor: null,
         auxiliar: null,
         territorios: opciones.conservarTerritorios ? f.territorios : [],
@@ -310,8 +314,8 @@ export function EditorPredicacion({
       ...(!f.fecha ? ["fecha pendiente"] : []),
       ...(!f.hora ? ["hora pendiente"] : []),
       ...(f.conductor === null ? ["conductor sin asignar"] : []),
-      ...(f.modalidad === "presencial" && f.lugar === null
-        ? ["lugar de encuentro sin seleccionar"]
+      ...(f.modalidad === "presencial" && f.lugar === null && !f.encuentro?.trim()
+        ? ["punto de encuentro pendiente"]
         : []),
       ...(f.territorios.length === 0 ? ["sin territorios seleccionados"] : []),
     ];
@@ -562,26 +566,8 @@ export function EditorPredicacion({
                           </select>
                         </label>
                         {f.modalidad === "presencial" && (
-                          <label>
-                            Esquina/lugar de encuentro
-                            <select
-                              value={f.lugar || ""}
-                              onChange={(e) =>
-                                fila(i, {
-                                  lugar: e.target.value
-                                    ? Number(e.target.value)
-                                    : null,
-                                })
-                              }
-                            >
-                              <option value="">Pendiente</option>
-                              {catalogos.lugares.map((l) => (
-                                <option key={l.id} value={l.id}>
-                                  {l.nombre}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                          <CampoEncuentro salida={f} lugares={catalogos.lugares} numero={i + 1}
+                            cambiar={valores => fila(i, valores)} />
                         )}
                         {(["conductor", "auxiliar"] as const).map((campo) => (
                           <div key={campo} data-campo={campo}>

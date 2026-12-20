@@ -34,7 +34,7 @@ class SalidaSerializer(serializers.ModelSerializer):
 
     conductor = serializers.StringRelatedField()
     auxiliar = serializers.StringRelatedField()
-    lugar = serializers.StringRelatedField()
+    lugar = serializers.CharField(source="nombre_encuentro", read_only=True, allow_null=True)
     territorios = serializers.SlugRelatedField(
         many=True, read_only=True, slug_field="codigo"
     )

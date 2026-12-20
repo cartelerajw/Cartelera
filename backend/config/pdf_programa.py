@@ -84,7 +84,7 @@ def programa_predicacion(request):
         bloque.append(
             Paragraph(
                 "Lugar: "
-                + text(obj.lugar or obj.get_modalidad_display())
+                + text(obj.nombre_encuentro or obj.get_modalidad_display())
                 + (
                     "<br/>Dirección: " + text(obj.lugar.direccion)
                     if obj.modalidad == "presencial" and obj.lugar and obj.lugar.direccion

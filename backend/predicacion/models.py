@@ -164,6 +164,12 @@ class Salida(models.Model):
     lugar = models.ForeignKey(
         Lugar, null=True, blank=True, on_delete=models.PROTECT, verbose_name="lugar"
     )
+    encuentro = models.CharField(
+        "encuentro escrito (público)",
+        max_length=250,
+        blank=True,
+        help_text="Escribe una esquina, un hogar o un sitio de interés cuando no uses un lugar guardado.",
+    )
     conductor = models.ForeignKey(
         Persona,
         on_delete=models.PROTECT,
@@ -210,6 +216,9 @@ class Salida(models.Model):
         ]
 
     def clean(self):
+        self.encuentro = (self.encuentro or "").strip()
+        if self.lugar_id and self.encuentro:
+            raise ValidationError({"encuentro": "Escribe el encuentro o elige un lugar guardado."})
         if self.estado == "publicado" and not self.conductor_id:
             raise ValidationError(
                 {"conductor": "Selecciona un conductor antes de publicar."}
@@ -220,8 +229,15 @@ class Salida(models.Model):
             self.estado != "borrador"
             and self.modalidad == "presencial"
             and not self.lugar_id
+            and not self.encuentro
         ):
-            raise ValidationError({"lugar": "Una salida presencial necesita un lugar."})
+            raise ValidationError({"encuentro": "Indica el punto de encuentro presencial."})
+
+    @property
+    def nombre_encuentro(self):
+        return (self.encuentro if self.modalidad == "presencial" else "") or (
+            str(self.lugar) if self.lugar_id else None
+        )
 
     def __str__(self):
         return f"{self.fecha} {self.hora:%H:%M} — {self.get_modalidad_display()}"

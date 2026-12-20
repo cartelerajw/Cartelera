@@ -86,11 +86,16 @@ class SalidaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
             and obj.estado == "borrador"
         )
 
-    list_display = ["fecha", "hora", "modalidad", "lugar", "conductor", "estado"]
+    list_display = ["fecha", "hora", "modalidad", "punto_encuentro", "conductor", "estado"]
     list_filter = ["estado", "modalidad", "territorios"]
-    search_fields = ["conductor__nombre", "auxiliar__nombre", "lugar__nombre"]
+    search_fields = ["conductor__nombre", "auxiliar__nombre", "lugar__nombre", "encuentro"]
     autocomplete_fields = ["lugar", "conductor", "auxiliar", "territorios"]
     date_hierarchy = "fecha"
+
+    @admin.display(description="Encuentro")
+    def punto_encuentro(self, obj):
+        return obj.nombre_encuentro
+
     fieldsets = [
         (
             "Programa",
@@ -100,6 +105,7 @@ class SalidaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
                     "hora",
                     "modalidad",
                     "lugar",
+                    "encuentro",
                     "conductor",
                     "auxiliar",
                     "territorios",

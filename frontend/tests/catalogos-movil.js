@@ -14,36 +14,57 @@ async (page) => {
   for (const ancho of [390, 320]) {
     await page.setViewportSize({ width: ancho, height: 844 });
     await page.goto(`${origen}/panel/?movil=${ancho}`);
+    const menus = page.locator('nav[aria-label="Tareas de edición"], nav[aria-label="Herramientas adicionales"]');
+    await menus.first().waitFor({ state: "attached" });
     const tareas = await page.evaluate(
       async () => (await (await fetch("/api/panel/")).json()).tareas,
     );
-    ok(`${ancho}: están disponibles las 18 tareas`, tareas.length === 18);
-    for (const tarea of tareas) {
-      const menu = page.locator('nav[aria-label="Tareas de edición"]');
-      const boton = menu.getByRole("button", {
+    const adicionales = page.locator('nav[aria-label="Herramientas adicionales"]');
+    const tieneAdicionales = (await adicionales.count()) > 0;
+    const disponibles = tieneAdicionales ? tareas.filter((t) => t.id !== "exhibidores") : tareas;
+    ok(`${ancho}: el menú muestra cada tarea disponible una sola vez`,
+      (await menus.getByRole("button", { includeHidden: true }).count()) === disponibles.length,
+    );
+    if (tieneAdicionales) {
+      const principales = page.locator('nav[aria-label="Tareas de edición"]');
+      const nombresPrincipales = ["Personas", "Grupos", "Integrantes de grupos", "Lugares de encuentro"];
+      const esperados = tareas.filter((t) => nombresPrincipales.includes(t.titulo) && (t.editar || t.crear));
+      ok(`${ancho}: solo las tareas habituales editables están a la vista`,
+        (await principales.getByRole("button").count()) === esperados.length &&
+        (await Promise.all(esperados.map((t) => principales.getByRole("button", { name: t.titulo, exact: true }).isVisible()))).every(Boolean),
+      );
+      ok(`${ancho}: Más herramientas comienza cerrado`,
+        (await adicionales.locator("xpath=ancestor::details[1]").getAttribute("open")) === null,
+      );
+      ok(`${ancho}: los turnos de exhibidores quedan fuera del menú`,
+        (await menus.getByRole("button", { name: "Turnos de exhibidores", exact: true, includeHidden: true }).count()) === 0,
+      );
+    }
+    for (const tarea of disponibles) {
+      const boton = menus.getByRole("button", {
         name: tarea.titulo,
         exact: true,
         includeHidden: true,
       });
       await boton.waitFor({ state: "attached" });
-      if (!(await boton.isVisible()))
-        await page
-          .locator("summary")
-          .filter({ hasText: /Cambiar tarea|Elegir una tarea/ })
-          .click();
+      const resumen = boton.locator("xpath=ancestor::details[not(@open)][1]/summary");
+      if (await resumen.count()) await resumen.click();
       const carga = page.waitForResponse((r) =>
         r.url().includes(`/api/panel/${tarea.id}/?`),
       );
       await boton.click();
-      await carga;
-      await page.locator(".admin-renglon").first().waitFor();
+      const datos = await (await carga).json();
+      if (datos.registros.length) await page.locator(".admin-renglon").first().waitFor();
+      else await page.getByText("No hay registros.", { exact: false }).waitFor();
       ok(
         `${ancho}/${tarea.id}: lectura sin desbordamiento`,
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
-      await page.locator(".admin-lapiz").first().click();
+      if (datos.registros.length && tarea.editar) await page.locator(".admin-lapiz").first().click();
+      else if (tarea.crear) await page.getByRole("button", { name: "Crear nuevo", exact: true }).click();
+      else continue;
       await page.locator(".panel-formulario").waitFor();
       ok(
         `${ancho}/${tarea.id}: edición sin desbordamiento`,

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "cartelera": {
+      "root": "frontend/",
+      "buildCommand": "npm run build:vercel",
+      "rewrites": [
+        { "source": "/territorios/:rest*", "destination": "/index.html" }
+      ]
+    },
+    "django": { "root": "backend/", "entrypoint": "config.vercel_wsgi:application" }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "django" } },
+    { "source": "/cuenta/(.*)", "destination": { "service": "django" } },
+    { "source": "/admin/(.*)", "destination": { "service": "django" } },
+    { "source": "/static/(.*)", "destination": { "service": "django" } },
+    { "source": "/(.*)", "destination": { "service": "cartelera" } }
+  ]
+}

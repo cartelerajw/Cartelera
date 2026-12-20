@@ -1,0 +1,152 @@
+// Playwright CLI. Todas las respuestas de la API son ficticias dentro de la prueba.
+async base => {
+  const origin = new URL(base.url()).origin;
+  if (!['http://127.0.0.1:4173', 'http://localhost:4173', 'http://127.0.0.8:18008'].includes(origin)) {
+    throw Error('Solo vista previa local o entorno ficticio .8');
+  }
+  const context = await base.context().browser().newContext({
+    viewport: { width: 390, height: 844 }, serviceWorkers: 'block',
+  });
+  const casos = [], escrituras = [];
+  const comprobar = (caso, condicion) => {
+    if (!condicion) throw Error(caso);
+    casos.push(caso);
+  };
+  const gruposDeTareas = {
+    'Personas y grupos': {
+      personas: 'Personas', grupos: 'Grupos', integrantes: 'Integrantes de grupos',
+    },
+    'Reuniones': {
+      reuniones: 'Reuniones', partes: 'Partes del programa',
+      asignaciones: 'Personas asignadas a partes', apoyos: 'Audio, video y acomodadores',
+    },
+    'Predicación': {
+      campanias: 'Campañas', salidas: 'Salidas y conductores', exhibidores: 'Turnos de exhibidores',
+    },
+    'Organización': {
+      limpieza: 'Semanas de limpieza', precursores: 'Precursores', responsabilidades: 'Responsabilidades',
+    },
+    'Territorios y lugares': {
+      lugares: 'Lugares de encuentro', territorios: 'Territorios', manzanas: 'Puntos de manzanas',
+      trabajos: 'Trabajo territorial', restricciones: 'Direcciones No llegar',
+    },
+  };
+  const tareas = Object.entries(gruposDeTareas).flatMap(([grupo, opciones]) =>
+    Object.entries(opciones).map(([id, titulo]) => ({
+      id, titulo, grupo, crear: true, editar: true, reutilizar: ['reuniones', 'salidas'].includes(id),
+    })),
+  );
+  const permisosCompletos = Object.fromEntries(tareas.map(t => [t.id, true]));
+  const enlaces = {
+    'Vida y Ministerio': '/#entre-semana', 'Reunión Pública': '/#reunion-publica',
+    'Predicación': '/#predicacion', 'Limpieza': '/#limpieza',
+  };
+
+  async function abrir(limitado = false) {
+    const page = await context.newPage();
+    await page.route('**/api/**', async route => {
+      const request = route.request();
+      const ruta = new URL(request.url()).pathname;
+      if (request.method() !== 'GET') {
+        escrituras.push(`${request.method()} ${ruta}`);
+        await route.fulfill({ status: 405, json: {} });
+        return;
+      }
+      const respuestas = {
+        '/api/sesion/': { autenticado: true, usuario: { nombre: 'uat_panel_ficticio', es_personal: true } },
+        '/api/permisos/': {
+          administracion: true,
+          edicion: limitado ? { personas: true } : permisosCompletos,
+          creacion: limitado ? { salidas: true } : permisosCompletos,
+          predicacion_privada: !limitado, reuniones_privadas: !limitado, borradores: !limitado,
+        },
+        '/api/panel/': {
+          tareas: limitado ? tareas.filter(t => ['personas', 'grupos', 'salidas'].includes(t.id)).map(t => ({
+            ...t, crear: t.id === 'salidas', editar: t.id === 'personas',
+          })) : tareas,
+        },
+        '/api/panel/personas/': {
+          campos: [{ nombre: 'nombre', etiqueta: 'Nombre', tipo: 'text', obligatorio: true,
+            privado: false, ayuda: '', opciones: null }],
+          iniciales: { nombre: '' }, pagina: 1, total: 1, hay_mas: false,
+          registros: [{ id: 1, titulo: 'Persona FICTICIA', contexto: '', version: 'ficticia-v1',
+            datos: { nombre: 'Persona FICTICIA' } }],
+        },
+        '/api/panel/grupos/': { campos: [], iniciales: {}, pagina: 1, total: 0, hay_mas: false, registros: [] },
+      };
+      await route.fulfill(respuestas[ruta] ? { json: respuestas[ruta] } : { status: 404, json: {} });
+    });
+    await page.goto(origin + '/panel/');
+    return page;
+  }
+
+  try {
+    const page = await abrir();
+    const panel = page.locator('.panel-trabajo');
+    const boton = nombre => panel.getByRole('button', { name: nombre, exact: true });
+    const personas = boton('Personas');
+    await personas.waitFor();
+    comprobar('Las cuatro tareas principales están a la vista', (await Promise.all(
+      [personas, boton('Grupos'), boton('Integrantes de grupos'), boton('Lugares de encuentro')]
+        .map(control => control.isVisible()),
+    )).every(Boolean));
+
+    for (const [nombre, ruta] of Object.entries(enlaces)) {
+      const enlace = panel.getByRole('link', { name: nombre, exact: true });
+      await enlace.waitFor();
+      comprobar(`El acceso a ${nombre} abre su sección`, await enlace.getAttribute('href') === ruta);
+    }
+
+    const mas = panel.locator('summary').filter({ hasText: /^Más herramientas$/ });
+    comprobar('Más herramientas comienza cerrada', !(await mas.evaluate(el => el.parentElement.open)));
+    comprobar('Las acciones secundarias quedan dentro de Más herramientas', !await boton('Campañas').isVisible());
+    await mas.press('Enter');
+    comprobar('El teclado permite acceder a campañas y direcciones restringidas',
+      await boton('Campañas').isVisible() && await boton('Direcciones No llegar').isVisible());
+    comprobar('La portada omite los turnos de exhibidores',
+      await panel.getByRole('button', { name: 'Turnos de exhibidores', exact: true, includeHidden: true }).count() === 0);
+    comprobar('La portada y sus herramientas caben a 390 píxeles',
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+
+    await personas.press('Enter');
+    const encabezado = panel.locator('#titulo-tarea-administracion');
+    await page.waitForFunction(() => document.activeElement?.id === 'titulo-tarea-administracion');
+    comprobar('El teclado entra en la tarea y enfoca su encabezado', await encabezado.innerText() === 'Personas');
+    await boton('Editar Persona FICTICIA').press('Enter');
+    const nombre = panel.locator('#panel-nombre');
+    await page.waitForFunction(() => document.activeElement?.id === 'panel-nombre');
+    await nombre.fill('Cambio FICTICIO sin guardar');
+    await panel.getByText('Cambios sin guardar', { exact: true }).waitFor();
+    let descartes = 0;
+    page.once('dialog', async dialog => {
+      if (dialog.type() === 'confirm' && /cambios sin guardar/i.test(dialog.message())) descartes++;
+      await dialog.dismiss();
+    });
+    await boton('Grupos').press('Enter');
+    comprobar('Rechazar el descarte conserva la tarea y el valor local',
+      descartes === 1 && await encabezado.innerText() === 'Personas' &&
+      await nombre.inputValue() === 'Cambio FICTICIO sin guardar');
+
+    const limitada = (await abrir(true)).locator('.panel-trabajo');
+    await limitada.getByRole('button', { name: 'Personas', exact: true }).waitFor();
+    const predicacion = limitada.getByRole('link', { name: 'Predicación', exact: true });
+    await predicacion.waitFor();
+    const principales = limitada.getByRole('navigation', { name: 'Tareas de edición', exact: true });
+    comprobar('El catálogo limitado ofrece solo las tareas principales que puede editar', (await Promise.all(
+      ['Grupos', 'Integrantes de grupos', 'Lugares de encuentro'].map(async name =>
+        await principales.getByRole('button', { name, exact: true }).count() === 0),
+    )).every(Boolean));
+    await limitada.locator('summary').filter({ hasText: /^Más herramientas$/ }).press('Enter');
+    comprobar('El catálogo limitado conserva la consulta de grupos y omite las direcciones restringidas',
+      await limitada.getByRole('button', { name: 'Grupos', exact: true }).isVisible() &&
+      await limitada.getByRole('button', { name: 'Direcciones No llegar', exact: true }).count() === 0);
+    comprobar('Crear salidas habilita Predicación sin abrir otros editores', (await Promise.all(
+      ['Vida y Ministerio', 'Reunión Pública', 'Limpieza'].map(async name =>
+        await limitada.getByRole('link', { name, exact: true }).count() === 0),
+    )).every(Boolean));
+    comprobar('Explorar y descartar el cambio local mantiene la API sin escrituras', escrituras.length === 0);
+    return casos;
+  } finally {
+    await context.close();
+  }
+}

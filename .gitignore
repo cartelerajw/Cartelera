@@ -27,3 +27,7 @@ datos-locales/
 .DS_Store
 .vscode/
 
+.neon
+
+.vercel
+.env*

@@ -27,6 +27,7 @@ CAMPOS = [
     "hora",
     "modalidad",
     "lugar",
+    "encuentro",
     "conductor",
     "auxiliar",
     "territorios",
@@ -52,6 +53,8 @@ class Fila(serializers.ModelSerializer):
         return super().to_internal_value(data)
 
     def validate(self, data):
+        if data.get("lugar") and data.get("encuentro"):
+            raise ValidationError({"encuentro": "Escribe el encuentro o elige un lugar guardado."})
         error = validar_territorios_publicacion(data)
         if error:
             raise ValidationError({"territorios": error})
@@ -62,9 +65,11 @@ class Fila(serializers.ModelSerializer):
                 raise ValidationError(
                     {"conductor": "Selecciona un conductor antes de publicar."}
                 )
-            if data.get("modalidad") == "presencial" and not data.get("lugar"):
+            if data.get("modalidad") == "presencial" and not (
+                data.get("lugar") or data.get("encuentro")
+            ):
                 raise ValidationError(
-                    {"lugar": "Selecciona el punto de encuentro presencial."}
+                    {"encuentro": "Indica el punto de encuentro presencial."}
                 )
         return data
 
@@ -215,6 +220,7 @@ def guardar(request):
             ids.add(ident)
         anterior = actuales.get(ident)
         if anterior:
+            data.setdefault("encuentro", "" if data.get("lugar") else anterior.encuentro)
             for campo in CAMPOS_SALIDA:
                 data.setdefault(campo, getattr(anterior, campo))
         data.setdefault("estado", anterior.estado if anterior else "borrador")
@@ -287,6 +293,9 @@ def guardar(request):
         for anterior, data in filas:
             territorios = data.pop("territorios", [])
             data.pop("id", None)
+            lugar = data.get("lugar")
+            modalidad = data["modalidad"]
+            punto = Salida(modalidad=modalidad, lugar=lugar, encuentro=data.get("encuentro", ""))
             # DTO explícito; no serializar información privada del formulario.
             resultado.append(
                 {
@@ -295,7 +304,7 @@ def guardar(request):
                         k: str(data[k])
                         for k in ("fecha", "hora", "modalidad", "estado")
                     },
-                    "lugar": str(data.get("lugar") or ""),
+                    "lugar": punto.nombre_encuentro or "",
                       "direccion": (
                           data["lugar"].direccion
                           if data.get("lugar") and data["modalidad"] == "presencial"

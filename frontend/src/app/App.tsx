@@ -30,7 +30,7 @@ function seccionActual(): Seccion {
     "datos-publicadores.html": "mi-ficha",
   };
   const archivo = window.location.pathname.split("/").pop() || "";
-  if (window.location.pathname.startsWith("/panel/")) return "panel";
+  if (window.location.pathname === "/panel" || window.location.pathname.startsWith("/panel/")) return "panel";
   return window.location.pathname.startsWith("/territorios/")
     ? "territorios"
     : antiguas[archivo] || "inicio";
@@ -205,7 +205,7 @@ export function App() {
             <a href="#inicio">Volver al inicio</a>
           </section>
         ) : seccion === "panel" ? (
-          <Panel />
+          <Panel permisos={permisos} />
         ) : seccion === "sistema" ? (
           <Sistema />
         ) : (

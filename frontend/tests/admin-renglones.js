@@ -17,22 +17,27 @@ async (page) => {
   const tareas = await page.evaluate(
     async () => (await (await fetch("/api/panel/")).json()).tareas,
   );
+  const menus = page.locator('nav[aria-label="Tareas de edición"], nav[aria-label="Herramientas adicionales"]');
+  const botonTarea = (nombre) => menus.getByRole("button", { name: nombre, exact: true, includeHidden: true });
+  async function revelar(boton) {
+    await boton.waitFor({ state: "attached" });
+    const resumen = boton.locator("xpath=ancestor::details[not(@open)][1]/summary");
+    if (await resumen.count()) await resumen.click();
+    return boton;
+  }
   const escrituras = [];
   page.on("request", (r) => {
     if (["POST", "PUT", "DELETE"].includes(r.method()))
       escrituras.push(r.url());
   });
   for (const tarea of tareas) {
-    const menu = page.getByRole("navigation", { name: "Tareas de edición" });
-    if (!(await menu.isVisible()))
-      await page
-        .locator("summary")
-        .filter({ hasText: /Cambiar tarea|Elegir una tarea/ })
-        .click();
+    const boton = botonTarea(tarea.titulo);
+    if (tarea.id === "exhibidores" && !(await boton.count())) continue;
+    await revelar(boton);
     const carga = page.waitForResponse((r) =>
       r.url().includes(`/api/panel/${tarea.id}/?`),
     );
-    await menu.getByRole("button", { name: tarea.titulo, exact: true }).click();
+    await boton.click();
     const datos = await (await carga).json();
     if (!tarea.editar && !tarea.crear) continue;
     const botones = page.locator(".admin-renglon .admin-lapiz");
@@ -67,13 +72,7 @@ async (page) => {
     comprobar(`${tarea.id}: cancelar no escribe`, escrituras.length === antes);
   }
   // Error real del formulario Django: espacios pasan required de HTML y Django rechaza el nombre.
-  const menu = page.getByRole("navigation", { name: "Tareas de edición" });
-  if (!(await menu.isVisible()))
-    await page
-      .locator("summary")
-      .filter({ hasText: /Cambiar tarea|Elegir una tarea/ })
-      .click();
-  await menu.getByRole("button", { name: "Personas", exact: true }).click();
+  await (await revelar(botonTarea("Personas"))).click();
   await page.locator(".admin-lapiz").first().click();
   const nombre = page.locator("#panel-nombre");
   const anterior = await nombre.inputValue();
@@ -110,8 +109,7 @@ async (page) => {
       .isVisible(),
   );
   await page.reload();
-  const nav = page.getByRole("navigation", { name: "Tareas de edición" });
-  await nav.getByRole("button", { name: "Personas", exact: true }).click();
+  await (await revelar(botonTarea("Personas"))).click();
   await page
     .getByRole("heading", { name: `${anterior} ENSAYO RENGLÓN`, exact: true })
     .waitFor();

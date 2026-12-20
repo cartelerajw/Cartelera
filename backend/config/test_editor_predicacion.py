@@ -80,6 +80,28 @@ class EditorPredicacionTests(TestCase):
         self.assertEqual(self.enviar([], eliminar=[fila["id"]]).status_code, 200)
         self.assertEqual(Salida.objects.count(), 0)
 
+    def test_encuentro_escrito_se_guarda_y_publica_sin_crear_lugar(self):
+        texto = "Esquina de Calle Uno y Calle Dos"
+        datos = {
+            **self.fila,
+            "modalidad": "presencial",
+            "encuentro": texto,
+            "conductor": self.persona.pk,
+            "territorios": [self.territorio.pk],
+        }
+        respuesta = self.enviar([datos])
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        fila = respuesta.json()["filas"][0]
+        self.assertEqual(fila["encuentro"], texto)
+        previa = self.enviar([fila], "previsualizar")
+        self.assertEqual(previa.json()["resultados"][0]["lugar"], texto)
+        self.assertEqual(self.enviar([fila], "publicar").status_code, 200)
+        self.assertIsNone(Salida.objects.get().lugar_id)
+        self.client.logout()
+        publica = self.client.get("/api/salidas/", self.periodo)
+        self.assertContains(publica, texto)
+        self.assertNotContains(publica, "NO_PUBLICAR")
+
     def test_rechaza_filas_nulas_o_de_tipo_incorrecto_sin_escrituras(self):
         for valor in (None, [], 7, "salida"):
             with self.subTest(valor=valor):

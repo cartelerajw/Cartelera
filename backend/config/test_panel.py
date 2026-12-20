@@ -351,6 +351,23 @@ class PanelTests(TestCase):
             403,
         )
 
+    def test_catalogo_solo_anuncia_restricciones_con_permiso_privado(self):
+        self.permisos(
+            "predicacion", "view_restriccionvisita", "change_restriccionvisita", "view_territorio"
+        )
+        catalogo = self.client.get("/api/panel/")
+        self.assertEqual(catalogo.status_code, 200)
+        tareas = {tarea["id"] for tarea in catalogo.json()["tareas"]}
+        self.assertIn("territorios", tareas)
+        self.assertNotIn("restricciones", tareas)
+        self.assertEqual(self.client.get("/api/panel/restricciones/").status_code, 403)
+
+        self.permisos("predicacion", "consultar_informacion_privada")
+        catalogo = self.client.get("/api/panel/")
+        self.assertEqual(catalogo.status_code, 200)
+        self.assertIn("restricciones", {tarea["id"] for tarea in catalogo.json()["tareas"]})
+        self.assertEqual(self.client.get("/api/panel/restricciones/").status_code, 200)
+
     def test_editor_delegado_sin_staff_y_anonimo(self):
         self.habilitar_salidas()
         self.user.is_staff = False

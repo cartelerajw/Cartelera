@@ -12,11 +12,12 @@ async (page) => {
   const load = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/panel/");
   await page.goto(origin + "/panel/");
   await load;
-  const nav = page.getByRole("navigation", { name: "Tareas de edición" });
-  if (!(await nav.isVisible())) {
-    await page.locator("summary").filter({ hasText: "Elegir una tarea" }).click();
-  }
-  await nav.getByRole("button", { name: "Semanas de limpieza", exact: true }).click();
+  const menus = page.locator('nav[aria-label="Tareas de edición"], nav[aria-label="Herramientas adicionales"]');
+  const limpieza = menus.getByRole("button", { name: "Semanas de limpieza", exact: true, includeHidden: true });
+  await limpieza.waitFor({ state: "attached" });
+  const resumen = limpieza.locator("xpath=ancestor::details[not(@open)][1]/summary");
+  if (await resumen.count()) await resumen.click();
+  await limpieza.click();
   await page.getByRole("button", { name: "Crear nuevo", exact: true }).waitFor();
   const data = async () => (await page.request.get(origin + "/api/panel/limpieza/")).json();
   const before = await data();
