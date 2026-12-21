@@ -1,16 +1,18 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { Documento, Catalogos, Fila } from "./EditorPredicacion";
-import { prepararPersonas, SelectorPersonaIntegrado } from "./SelectorPersonaIntegrado";
+import { SelectorPersonaIntegrado } from "./SelectorPersonaIntegrado";
+import { personasParaSalida } from "../lib/predicacion";
+import { SelectorHoraSalida } from "./SelectorHoraSalida";
 import { SelectorTerritorios } from "./SelectorTerritorios";
 import { CampoEncuentro } from "./CampoEncuentro";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 
-export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemanaAnterior, quitarSalidaNueva }: {
+export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemanaAnterior, quitarSalidaNueva, guardarSalida }: {
   doc: Documento; catalogos: Catalogos; cambiar: (filas: Fila[]) => void;
   usarSemanaAnterior: () => void;
   quitarSalidaNueva: (indice: number) => void;
+  guardarSalida: (indice: number) => void;
 }) {
-  const indice = useMemo(() => prepararPersonas(catalogos.personas), [catalogos.personas]);
   const [revisionFilasNuevas, setRevisionFilasNuevas] = useState(0);
   function fila(i: number, cambios: Partial<Fila>) {
     cambiar(doc.filas.map((f, n) => n === i ? { ...f, ...cambios } : f));
@@ -25,22 +27,26 @@ export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemana
     if (tieneDatos && !window.confirm("¿Quitar esta salida nueva y descartar sus datos?")) return;
     setRevisionFilasNuevas(n => n + 1);
     quitarSalidaNueva(indiceSalida);
-    devolverFocoEdicion(`#salida-editor-${indiceSalida} input[type="time"]`, "#agregar-salida-editor");
+    devolverFocoEdicion(`#salida-editor-${indiceSalida} [data-hora-salida]`, "#agregar-salida-editor");
   }
   return <div className="hoja-preparacion hoja-tabla-contenedor">
     <table className="hoja-tabla hoja-tabla-predicacion"><caption>Salidas de la semana · edición directa</caption>
-      <thead><tr><th scope="col">Fecha / hora</th><th scope="col">Modalidad</th><th scope="col">Encuentro</th><th scope="col">Responsables</th><th scope="col">Territorios</th></tr></thead>
+      <thead><tr><th scope="col">Fecha / hora</th><th scope="col">Modalidad</th><th scope="col">Encuentro</th><th scope="col">Responsables</th><th scope="col">Territorios</th><th scope="col">Guardar</th></tr></thead>
       <tbody>{doc.filas.map((f, i) => <tr key={f.id ?? `nueva-${revisionFilasNuevas}-${i}`} id={`salida-editor-${i}`} tabIndex={-1}>
-        <td><label>Fecha<input type="date" value={f.fecha} min={doc.desde} max={doc.hasta} onChange={e => fila(i, { fecha: e.target.value })} /></label><label>Hora<input type="time" value={f.hora.slice(0, 5)} onChange={e => fila(i, { hora: e.target.value })} /></label><small>{f.estado}</small>
+        <td><label>Fecha<input type="date" value={f.fecha} min={doc.desde} max={doc.hasta} onChange={e => fila(i, { fecha: e.target.value })} /></label><SelectorHoraSalida hora={f.hora} cambiar={hora => fila(i, { hora })} /><small>{f.estado}</small>
           {f.id == null && <button type="button" className="enlace-boton quitar-fila-nueva" aria-label={`Quitar salida nueva ${i + 1}`} onClick={() => quitar(i)}>
             Quitar salida nueva
           </button>}
         </td>
         <td><select aria-label={`Modalidad de salida ${i + 1}`} value={f.modalidad} onChange={e => fila(i, { modalidad: e.target.value })}><option value="presencial">Presencial</option><option value="telefonica">Telefónica / virtual</option></select></td>
-        <td>{f.modalidad === "presencial" ? <CampoEncuentro salida={f} lugares={catalogos.lugares} territorios={catalogos.territorios}
+        <td>{f.modalidad === "presencial" ? <CampoEncuentro salida={f} lugares={catalogos.lugares}
           numero={i + 1} cambiar={valores => fila(i, valores)} /> : <span>Telefónica</span>}</td>
-        <td>{(["conductor", "auxiliar"] as const).map(campo => <SelectorPersonaIntegrado key={campo} etiqueta={campo === "conductor" ? "Conductor" : "Auxiliar"} contexto={`Salida ${i + 1}`} personas={catalogos.personas} indice={indice} valor={f[campo]} fechaReferencia={f.fecha} onChange={persona => fila(i, { [campo]: persona })} />)}</td>
-        <td><SelectorTerritorios territorios={catalogos.territorios} seleccionados={f.territorios} onChange={territorios => fila(i, { territorios })} /></td>
+        <td>{(["conductor", "auxiliar"] as const).map(campo => <SelectorPersonaIntegrado key={campo} etiqueta={campo === "conductor" ? "Conductor" : "Auxiliar"} contexto={`Salida ${i + 1}`} personas={personasParaSalida(catalogos, campo, f[campo])} valor={f[campo]} fechaReferencia={f.fecha} onChange={persona => fila(i, { [campo]: persona })} />)}</td>
+        <td><SelectorTerritorios territorios={catalogos.territorios} seleccionados={f.territorios}
+          encuentro={f.modalidad === "presencial" ? f.encuentro : ""}
+          onChange={territorios => fila(i, { territorios })} /></td>
+        <td>{f.estado === "borrador" && <button type="button" data-guardar-salida
+          aria-label={`Guardar salida ${i + 1}`} onClick={() => guardarSalida(i)}>Guardar salida</button>}</td>
       </tr>)}</tbody>
     </table>
     {!doc.filas.length && (

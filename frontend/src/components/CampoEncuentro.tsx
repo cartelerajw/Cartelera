@@ -1,10 +1,9 @@
 import type { Catalogos, Fila } from "./EditorPredicacion";
 import { SelectorEsquina } from "./SelectorEsquina";
 
-export function CampoEncuentro({ salida, lugares, territorios, numero, cambiar }: {
+export function CampoEncuentro({ salida, lugares, numero, cambiar }: {
   salida: Fila;
   lugares: Catalogos["lugares"];
-  territorios: Catalogos["territorios"];
   numero: number;
   cambiar: (valores: Pick<Fila, "lugar" | "encuentro">) => void;
 }) {
@@ -22,7 +21,6 @@ export function CampoEncuentro({ salida, lugares, territorios, numero, cambiar }
       <small id={`encuentro-publico-ayuda-${numero}`}>Se muestra en la cartelera al publicar.</small>
     </label>
     <SelectorEsquina
-      codigos={territorios.filter(territorio => salida.territorios.includes(territorio.id)).map(territorio => territorio.codigo)}
       encuentro={salida.encuentro}
       cambiar={encuentro => cambiar({ encuentro, lugar: null })}
     />

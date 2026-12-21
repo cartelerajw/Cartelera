@@ -35,8 +35,12 @@ small { display: block; }
   <div id="mapa" aria-label="Mapa de territorios y manzanas"></div>
   <aside>
     <label>Territorio <select id="territorio"></select></label>
-    <p>Hacé clic en una manzana para agregarla o quitarla. Los círculos marcan cruces oficiales asociados.</p>
-    <label><input id="verCruces" type="checkbox" checked> Mostrar cruces</label>
+    <div id="comparacion" hidden>
+      <p id="origenLimite"></p>
+      <label><input id="verAnterior" type="checkbox" checked> Mostrar trazado anterior como referencia (línea naranja)</label>
+    </div>
+    <p id="instruccionesMapa">Hacé clic en una manzana para agregarla o quitarla. Los círculos marcan cruces oficiales asociados.</p>
+    <label id="controlCruces"><input id="verCruces" type="checkbox" checked> Mostrar cruces</label>
     <div class="acciones">
       <button id="ajustar" type="button">Centrar territorio</button>
       <button id="guardar" type="button">Exportar selección</button>
@@ -44,12 +48,12 @@ small { display: block; }
     </div>
     <p id="estado" role="status"></p>
     <label>Retomar una selección <input id="cargar" type="file" accept=".json"></label>
-    <small>La preselección se calcula por superposición con los límites anteriores. Revisala en el mapa antes de usarla.</small>
+    <small id="origenAsignacion">La preselección se calcula por superposición con los límites anteriores. Revisala en el mapa antes de usarla.</small>
     <details>
       <summary>Manzanas cercanas</summary>
       <ul id="listaManzanas"></ul>
     </details>
-    <h2>Cruces del territorio</h2>
+    <h2 id="tituloCruces">Cruces del territorio</h2>
     <ul id="listaCruces"></ul>
   </aside>
 </main>
@@ -74,13 +78,28 @@ let cambios = false;
 
 const mapa = L.map("mapa", { maxZoom: 21, minZoom: 12 });
 mapa.attributionControl.addAttribution('<a href="https://sig.montevideo.gub.uy/">Cartografía de la Intendencia de Montevideo</a>');
-const limites = L.geoJSON(datos.territorios, {
+const limites = L.geoJSON(datos.modoEjes ? undefined : datos.territorios, {
   interactive: false,
   style: f => ({
     color: f && String(codigoDe(f)) === elegir.value ? "#253d56" : "#9eabb0",
     weight: 2, dashArray: "5 4", fill: false,
   }),
 }).addTo(mapa);
+const superficies = datos.modoEjes ? L.layerGroup().addTo(mapa) : null;
+if (datos.ejes) {
+  L.geoJSON(datos.ejes, {
+    interactive: false,
+    style: { color: "#607681", weight: 1, opacity: .55 },
+  }).addTo(mapa);
+}
+const anteriores = L.geoJSON(undefined, {
+  interactive: false,
+  style: { color: "#b34e12", weight: 2, dashArray: "5 4", fill: false },
+}).addTo(mapa);
+const anterioresPorCodigo = new Map(
+  (datos.limitesAnteriores?.features ?? []).map(f => [String(codigoDe(f)), f]),
+);
+const verAnterior = document.querySelector("#verAnterior");
 const manzanas = L.geoJSON(datos.manzanas, {
   style: estiloManzana,
   onEachFeature(f, capa) {
@@ -88,6 +107,10 @@ const manzanas = L.geoJSON(datos.manzanas, {
     capasPorId.set(id, capa);
     capa.bindTooltip("Manzana " + id);
     capa.on("click", () => cambiarManzana(id));
+    if (datos.modoEjes) {
+      capa.on("mouseover", () => capa.setStyle({ stroke: true, dashArray: "3 3", weight: 2 }));
+      capa.on("mouseout", () => capa.setStyle(estiloManzana(f)));
+    }
   },
 }).addTo(mapa);
 const marcadores = L.layerGroup().addTo(mapa);
@@ -95,11 +118,68 @@ const marcadores = L.layerGroup().addTo(mapa);
 for (const codigo of Array.from(seleccion.keys()).sort(comparar)) {
   elegir.add(new Option("Territorio " + codigo, codigo));
 }
+if (datos.estados) {
+  document.querySelector("#comparacion").hidden = false;
+  document.querySelector("#origenAsignacion").textContent =
+    "El límite se genera únicamente a partir de las manzanas. Si la asignación está incompleta, solo se muestra el trazado anterior como referencia.";
+  verAnterior.addEventListener("change", mostrarAnterior);
+}
+if (datos.modoEjes) {
+  document.querySelector("h1").textContent = "Prueba de territorios por manzanas";
+  document.querySelector("#instruccionesMapa").textContent =
+    "Elegí un territorio y hacé clic en una manzana para asignarla. Pasá el puntero sobre una manzana para ver su contorno.";
+  document.querySelector("#origenAsignacion").textContent =
+    "Los contornos siguen el eje de las calles. La prueba es local y los cambios se pueden exportar.";
+  for (const elemento of ["#controlCruces", "#tituloCruces", "#csv"]) {
+    document.querySelector(elemento).hidden = true;
+  }
+}
+
+function mostrarAnterior() {
+  anteriores.clearLayers();
+  const anterior = anterioresPorCodigo.get(elegir.value);
+  if (anterior && verAnterior.checked) anteriores.addData(anterior);
+  if (datos.estados) document.querySelector("#origenLimite").textContent = datos.estados[elegir.value];
+}
 
 function estiloManzana(f) {
+  if (datos.modoEjes) {
+    const asignada = Array.from(seleccion.values()).some(ids => ids.has(f.properties.id));
+    return { color: "#244451", stroke: !asignada, weight: 1,
+      dashArray: "3 3", fillColor: "#c8d6da", fillOpacity: asignada ? 0 : .5 };
+  }
   const activa = seleccion.get(elegir.value)?.has(f.properties.id);
   return { color: activa ? "#006554" : "#81949c", weight: activa ? 2 : 1,
     fillColor: activa ? "#26ac8d" : "#c8d6da", fillOpacity: activa ? .66 : .35 };
+}
+
+function mostrarSuperficies() {
+  if (!superficies) return;
+  superficies.clearLayers();
+  for (const [codigo, ids] of seleccion) {
+    if (!ids.size) continue;
+    const coordenadas = Array.from(ids, id => manzanasPorId.get(id).geometry.coordinates);
+    const color = origen.get(codigo).properties.color || "#176054";
+    L.geoJSON({ type: "MultiPolygon", coordinates: coordenadas }, {
+      interactive: false,
+      style: { stroke: false, fillRule: "nonzero", fillColor: color, fillOpacity: .55 },
+    }).addTo(superficies);
+    const exteriores = new Map();
+    for (const anillos of coordenadas) {
+      for (const anillo of anillos) {
+        for (let i = 1; i < anillo.length; i += 1) {
+          const a = anillo[i - 1], b = anillo[i];
+          const clave = [a.join(","), b.join(",")].sort().join("|");
+          if (exteriores.has(clave)) exteriores.delete(clave);
+          else exteriores.set(clave, [a, b]);
+        }
+      }
+    }
+    L.geoJSON({ type: "MultiLineString", coordinates: Array.from(exteriores.values()) }, {
+      interactive: false,
+      style: { color, weight: codigo === elegir.value ? 3 : 2, opacity: 1 },
+    }).addTo(superficies);
+  }
 }
 
 function cambiarManzana(id) {
@@ -123,6 +203,8 @@ function crucesDe(codigo) {
 }
 
 function mostrar() {
+  mostrarAnterior();
+  mostrarSuperficies();
   manzanas.setStyle(estiloManzana);
   limites.setStyle(f => ({ color: String(codigoDe(f)) === elegir.value ? "#253d56" : "#9eabb0" }));
   marcadores.clearLayers();
@@ -146,7 +228,9 @@ function mostrar() {
     item.textContent = nombre;
     listaCruces.append(item);
   }
-  estado.textContent = ids.size + " manzanas · " + cruces.length + " cruces oficiales";
+  estado.textContent = datos.modoEjes
+    ? ids.size + (ids.size === 1 ? " manzana asignada" : " manzanas asignadas")
+    : ids.size + " manzanas · " + cruces.length + " cruces oficiales";
   mostrarManzanas();
 }
 
@@ -169,6 +253,8 @@ function mostrarManzanas() {
 
 function centrar() {
   const limitesElegidos = L.geoJSON(origen.get(elegir.value)).getBounds();
+  const anterior = anterioresPorCodigo.get(elegir.value);
+  if (anterior) limitesElegidos.extend(L.geoJSON(anterior).getBounds());
   for (const id of seleccion.get(elegir.value)) limitesElegidos.extend(capasPorId.get(id).getBounds());
   mapa.fitBounds(limitesElegidos, { padding: [25, 25], maxZoom: 18 });
 }

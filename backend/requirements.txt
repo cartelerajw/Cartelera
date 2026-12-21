@@ -8,6 +8,8 @@ pillow==13.0.0
 charset-normalizer==3.5.2
 # Lectura local de PDF; wheel Linux ARM64 comprobado, sin OCR ni servicios externos.
 pypdfium2==5.14.0
+shapely==2.2.0
+pyproj==3.8.0
 
 # Dependencias indirectas: se fijan para repetir la instalación verificada.
 asgiref==3.12.1

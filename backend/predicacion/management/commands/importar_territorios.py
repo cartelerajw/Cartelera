@@ -57,6 +57,8 @@ class Command(BaseCommand):
             if not geometry:
                 raise CommandError(f"Elemento {index}: falta geometría.")
             color = properties.get("color", properties.get("fill", obj.color))
+            if obj.definido_por_manzanas and obj.geometria != geometry:
+                raise CommandError(f"Elemento {index}: el territorio {code} se define por manzanas.")
             changed = obj.geometria != geometry or obj.color != color
             obj.geometria = geometry
             obj.color = color

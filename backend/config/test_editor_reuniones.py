@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TestCase, Client
 from reuniones.models import Reunion, Parte, Asignacion
-from congregacion.models import Persona
+from congregacion.models import ListaHabilitados, Persona
 
 
 class EditorReunionTests(TestCase):
@@ -94,6 +94,92 @@ class EditorReunionTests(TestCase):
         self.assertEqual(self.enviar(doc).status_code, 200)
         self.assertEqual(Asignacion.objects.count(), 2)
         self.assertEqual(Parte.objects.get().duracion_minutos, 4)
+
+    def test_presidente_vida_y_ministerio_requiere_anciano_activo(self):
+        self.datos["partes"][0]["asignaciones"][0]["rol"] = "Presidente"
+        rechazado = self.client.post("/api/editores/reuniones/", self.datos, content_type="application/json")
+        self.assertContains(rechazado, "anciano activo", status_code=400)
+        self.assertFalse(Reunion.objects.exists())
+
+        self.persona.nombramiento = Persona.Nombramiento.ANCIANO
+        self.persona.save(update_fields=["nombramiento"])
+        doc = self.crear()
+        self.persona.activo = False
+        self.persona.save(update_fields=["activo"])
+        self.assertEqual(self.enviar(doc).status_code, 200)
+        self.assertContains(self.enviar(doc, "publicar"), "anciano activo", status_code=400)
+
+        self.datos["tipo"] = "publica"
+        self.persona.activo = True
+        self.persona.nombramiento = Persona.Nombramiento.SIERVO
+        self.persona.save(update_fields=["activo", "nombramiento"])
+        self.assertEqual(self.crear()["tipo"], "publica")
+
+    def test_requisito_creado_en_administracion_filtra_y_valida_el_puesto(self):
+        url = "/api/panel/requisitos-puestos/"
+        respuesta = self.client.post(url, {
+            "tipo": "publica", "rol": "  LECTOR  ", "requisito": "nombrado",
+        }, content_type="application/json")
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        self.datos["tipo"] = "publica"
+        self.datos["partes"][0]["asignaciones"][0]["rol"] = "Lector"
+        catalogo = self.client.get("/api/editores/reuniones/", {"tipo": "publica"}).json()
+        self.assertFalse(catalogo["personas"][0]["habilitaciones"]["lector"])
+        rechazado = self.client.post("/api/editores/reuniones/", self.datos, content_type="application/json")
+        self.assertEqual(rechazado.status_code, 400)
+        self.persona.nombramiento = Persona.Nombramiento.SIERVO
+        self.persona.save(update_fields=["nombramiento"])
+        self.assertEqual(self.crear()["tipo"], "publica")
+
+    def test_listas_de_puestos_y_apoyo_se_aplican_independientemente(self):
+        puesto = ListaHabilitados.objects.create(rol="reunion.entre_semana.estudiante")
+        audio = ListaHabilitados.objects.create(rol="apoyo.audio")
+        self.datos["apoyos"] = [{"funcion": "audio", "persona": self.persona.pk}]
+
+        def intentar():
+            return self.client.post("/api/editores/reuniones/", self.datos, content_type="application/json")
+
+        self.assertEqual(intentar().status_code, 400)
+        puesto.personas.add(self.persona)
+        self.assertEqual(intentar().status_code, 400)
+        audio.personas.add(self.persona)
+        self.assertEqual(intentar().status_code, 201)
+
+    def test_mic_1_y_mic_2_comparten_la_misma_lista(self):
+        from congregacion.habilitados import CLAVE_MICROFONOS
+
+        microfonos = ListaHabilitados.objects.create(rol=CLAVE_MICROFONOS)
+        url = "/api/editores/reuniones/"
+        catalogo = self.client.get(url).json()
+        self.assertEqual(catalogo["personas"][0]["habilitaciones_apoyo"], {
+            "microfono_1": False, "microfono_2": False,
+        })
+        self.datos["apoyos"] = [{"funcion": "microfono_2", "persona": self.persona.pk}]
+        rechazado = self.client.post(url, self.datos, content_type="application/json")
+        self.assertEqual(rechazado.status_code, 400)
+        microfonos.personas.add(self.persona)
+        self.assertEqual(self.crear()["apoyos"][0]["funcion"], "microfono_2")
+
+    def test_oraciones_comparten_lista_entre_reuniones_sin_unir_presidencias(self):
+        from congregacion.habilitados import CLAVE_ORACIONES, opciones_roles
+
+        ListaHabilitados.objects.create(rol="reunion.entre_semana.oración inicial")
+        opciones = dict(opciones_roles())
+        self.assertIn(CLAVE_ORACIONES, opciones)
+        self.assertNotIn("reunion.entre_semana.oración inicial", opciones)
+        self.assertIn("reunion.entre_semana.presidente", opciones)
+        self.assertIn("reunion.publica.presidente", opciones)
+
+        self.datos["tipo"] = "publica"
+        self.datos["partes"][0]["asignaciones"][0]["rol"] = "Oración final"
+        url = "/api/editores/reuniones/"
+        rechazado = self.client.post(url, self.datos, content_type="application/json")
+        self.assertContains(rechazado, "lista de habilitados", status_code=400)
+        comun = ListaHabilitados.objects.create(rol=CLAVE_ORACIONES)
+        comun.personas.add(self.persona)
+        catalogo = self.client.get(url, {"tipo": "publica"}).json()
+        self.assertTrue(catalogo["personas"][0]["habilitaciones"]["oracion final"])
+        self.assertEqual(self.crear()["tipo"], "publica")
 
     def test_conflicto_en_hijos_y_original_publicado_permanece(self):
         doc = self.crear()

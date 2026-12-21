@@ -1,6 +1,13 @@
 from config.admin_integridad import IntegridadAdmin
 from django.contrib import admin
-from .models import Grupo, Integrante, Persona, Precursor
+from .models import Grupo, Integrante, ListaHabilitados, Persona, Precursor
+from .forms import ListaHabilitadosForm
+
+
+@admin.register(ListaHabilitados)
+class ListaHabilitadosAdmin(IntegridadAdmin, admin.ModelAdmin):
+    form = ListaHabilitadosForm
+    autocomplete_fields = ["personas"]
 
 
 class IntegranteInline(admin.TabularInline):
@@ -12,7 +19,7 @@ class IntegranteInline(admin.TabularInline):
 @admin.register(Persona)
 class PersonaAdmin(IntegridadAdmin, admin.ModelAdmin):
     list_display = ["nombre", "activo", "usuario"]
-    list_filter = ["activo"]
+    list_filter = ["activo", "nombramiento"]
     search_fields = ["nombre"]
     autocomplete_fields = ["usuario"]
 
@@ -21,7 +28,7 @@ class PersonaAdmin(IntegridadAdmin, admin.ModelAdmin):
         return [] if request.user.has_perm("auth.change_user") else ["usuario"]
 
     fieldsets = [
-        (None, {"fields": ["nombre", "activo"]}),
+        (None, {"fields": ["nombre", "activo", "nombramiento"]}),
         (
             "Datos privados y cuenta personal",
             {"fields": ["telefono", "email", "usuario"]},

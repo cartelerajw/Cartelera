@@ -7,7 +7,7 @@ export const normalizarNombre = (valor: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("es");
-export function prepararPersonas(personas: Persona[]) {
+export function prepararPersonas<T extends Persona>(personas: T[]) {
   return personas.map((persona) => ({
     ...persona,
     busqueda: normalizarNombre(persona.nombre),

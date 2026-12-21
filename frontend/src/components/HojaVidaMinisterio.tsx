@@ -10,7 +10,7 @@ import { errorFormulario } from "../lib/api";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 
 type Parte = Documento["partes"][number];
-type Persona = { id: number; nombre: string; activo: boolean };
+import { candidatosApoyo, candidatosPuesto, type PersonaReunion as Persona } from "../lib/habilitacionesReunion";
 
 export function HojaVidaMinisterio({
   doc,
@@ -217,7 +217,7 @@ export function HojaVidaMinisterio({
                           etiqueta={a.rol || "Rol pendiente"}
                           contexto={`Actividad ${i + 1} · ${p.titulo || p.seccion}`}
                           personas={personas}
-                          indice={indice}
+                          indice={candidatosPuesto(indice, a.rol, a.persona)}
                           valor={a.persona}
                           fechaReferencia={doc.fecha}
                           descripcion={aviso}
@@ -461,7 +461,7 @@ export function HojaVidaMinisterio({
                 etiqueta={titulo}
                 contexto="Apoyo"
                 personas={personas}
-                indice={indice}
+                indice={candidatosApoyo(indice, funcion, doc.apoyos.find(a => a.funcion === funcion)?.persona ?? null)}
                 valor={
                   doc.apoyos.find((a) => a.funcion === funcion)?.persona ?? null
                 }

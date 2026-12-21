@@ -72,15 +72,15 @@ Chromium contra Django y PostgreSQL en base temporal ficticia: login, API real, 
 Capturas ficticias en output/playwright, ignoradas por Git. La base/cuenta temporal y credencial local se retiran al terminar. No se sustituyó ni modificó el sitio publicado.
 ## Cruces para el punto de encuentro
 
-El editor presencial muestra las esquinas de un territorio asignado a la salida. Cuando hay varios, se elige el territorio del cruce antes de seleccionar las calles. Se puede seleccionar cualquiera de las dos calles primero. El cruce completa el campo público que ya usa la salida. El encuentro de texto libre sigue disponible para direcciones y sitios fuera del catálogo.
+El editor presencial permite elegir la esquina antes de asignar territorios. Ordena la primera lista por cantidad de calles con las que cruza dentro de la zona de la cartelera. La segunda muestra los cruces de esa calle. El cruce completa el campo público que ya usa la salida. El encuentro de texto libre sigue disponible para direcciones y sitios fuera del catálogo.
 
 El catálogo se genera a partir de la [capa de cruces del Servicio de Geomática de la Intendencia de Montevideo](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/8d2f8725-4761-447a-8bad-b667581ad1cb) y del GeoJSON de los territorios, con su código en `properties.codigo`. Volvé a generarlo cuando cambien los límites o se actualice la capa municipal. Los cruces sobre un borde compartido se incluyen en ambos territorios. Un punto situado fuera del límite queda fuera de las sugerencias.
 
 ```sh
-uv run --no-project --with pyshp --with pyproj python scripts/generar_cruces_territorios.py territorios.geojson cruces-montevideo.zip frontend/src/data/crucesTerritorios.json
+uv run --no-project --with pyshp --with pyproj python scripts/generar_cruces_territorios.py territorios.geojson cruces-montevideo.zip datos-locales/cruces-por-territorio.json
 ```
 
-La primera versión usa los 56 polígonos de referencia y contiene 79 cruces por territorio en 30 de ellos. La aplicación consulta el catálogo generado sin conectarse al servicio municipal.
+El script permite comparar ese recorte con los cruces regionales usados por el editor. La aplicación consulta el catálogo generado sin conectarse al servicio municipal.
 
 ### Exportar un territorio a Excel
 
@@ -99,8 +99,42 @@ En la computadora del proyecto, abrí `datos-locales/mapa-manzanas-cartelera.htm
 La preselección toma las [manzanas materializadas](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/d652902a-4878-449a-9aab-ad5fa1865e45) con más del 50 % de su área en un límite anterior. Una manzana puede quedar sin asignar. La asociación de un [cruce oficial](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/8d2f8725-4761-447a-8bad-b667581ad1cb) con una manzana es una sugerencia geométrica basada en distancia a la manzana y visibilidad del trayecto, limitada a 42 metros. Se deduce a partir de los contornos urbanos y requiere revisión, especialmente en avenidas anchas, plazas y límites irregulares.
 
 ```sh
-uv run --no-project --with pyshp --with pyproj --with shapely python scripts/preparar_mapa_manzanas.py territorios.geojson manzanas-materializadas.zip cruces-montevideo.zip datos-locales/mapa-manzanas-cartelera.html
+uv run --no-project --with pyshp --with pyproj --with shapely python scripts/preparar_mapa_manzanas.py territorios.geojson manzanas-materializadas.zip cruces-montevideo.zip datos-locales/mapa-manzanas-cartelera.html --catalogo-calles frontend/src/data/crucesCallesRegion.json
 ```
 
 La generación usa la copia local de Leaflet de `frontend/node_modules`. El HTML no consulta servicios externos y la exportación no escribe en la base de Cartelera.
+
+El parámetro `--vecindades ruta.csv` exporta contactos entre polígonos y posibles vecinos con un cruce oficial en común entre manzanas propuestas. `scripts/revisar_vecindades.py` compara esos pares en las capas materializada y catastral. Su opción `--sugerencias frontend/src/data/sugerenciasTerritorios.json` genera el catálogo del editor con contactos directos y cruces corroborados en ambas capas.
+
+En las salidas desde una esquina con ubicación corroborada, el editor sugiere sus territorios y los que quedan a uno o dos saltos. El contacto por esquina cuenta como un salto. Si ya hay territorios elegidos, una nueva sugerencia debe estar a dos saltos como máximo de cada uno. Se puede elegir cualquier territorio activo desde el catálogo completo. Un encuentro sin esquina corroborada, como una casa, sigue usando el selector normal.
+
+### Derivar los límites de las manzanas asignadas
+
+`scripts/derivar_limites_por_manzanas.py` toma los territorios y puntos asignados de la API pública paginada. Para cada punto busca un único contorno de manzana materializada, sin reasignarlo a otro territorio. Cuando las asignaciones son completas y los contornos tienen un solo territorio, une las manzanas. Las calles pueden quedar como espacios entre polígonos; no se rellenan superficies sin asignar.
+
+```sh
+uv run --no-project --with pyshp --with pyproj --with shapely python scripts/derivar_limites_por_manzanas.py datos-locales/territorios-publicados.json datos-locales/v_sig_manzanas_materializadas.zip datos-locales/cruces-montevideo.zip datos-locales/limites-por-manzanas
+```
+
+La salida trae una comparación HTML con los límites publicados, un CSV de excepciones y un GeoJSON con los límites derivados. En el inventario completo, los territorios con asignaciones faltantes o ambiguas tienen geometría nula. El trazado publicado se incluye en una capa de referencia. Para comprobar una futura importación con `manage.py importar_territorios`, usá `limites-derivados.geojson`, que contiene solo las geometrías calculadas a partir de manzanas.
+
+Para cubrir calles entre manzanas de un mismo territorio, agregá `--ancho-calle 45`. El algoritmo une componentes próximos mediante una franja acotada por los dos contornos. Recorta las manzanas cartográficas, los territorios pendientes y cualquier relleno que se superponga con el de otro territorio. El CSV registra la superficie de calle que se incorpora por territorio.
+
+### Trasladar una manzana y actualizar el mapa
+
+En **Administración → Territorios → Trasladar una manzana**, elegí la manzana en el mapa o en la lista y confirmá el destino. Django mueve todos los puntos vinculados al mismo contorno, recalcula ambos límites y deja un registro del traslado. La selección de manzanas determina la superficie. El relleno de calles usa el mismo algoritmo de la herramienta local y protege las geometrías de terceros. Si otro responsable ya cambió el origen, el traslado se rechaza. Si una etiqueta se repite en el destino, el punto trasladado recibe un sufijo con el código de origen y el cambio queda en la auditoría.
+
+Participan los territorios cuyos puntos actuales se vincularon a contornos municipales. El generador de límites produce `vinculos-manzanas.json` para esta preparación. Primero ejecutá `python manage.py vincular_contornos_manzanas ruta/vinculos-manzanas.json` y verificá el inventario. La opción `--aplicar` registra los vínculos sobre la base elegida y habilita esos territorios para editar por manzanas. Los demás se mantienen disponibles en la cartelera pero quedan pendientes para los traslados.
+
+### Prueba local con límites sobre ejes de calles
+
+El prototipo traza las caras cerradas de la red de [ejes de calle municipales](https://ckan.montevideo.gub.uy/dataset/vias-de-transito?activity_id=3db042c0-acc8-4eaf-9b66-f49e35575558). Cada contorno de manzana asignado debe corresponder a una sola cara vial. Al reasignar una cara en el mapa local, se ocultan los bordes compartidos entre manzanas del mismo territorio y se recalculan los bordes exteriores. La prueba incluye los territorios 5, 9 y 10.
+
+```sh
+uv run --no-project --with pyshp==2.3.1 --with pyproj --with shapely python scripts/probar_manzanas_desde_ejes.py datos-locales/limites-con-calles/vinculos-manzanas.json datos-locales/limites-por-manzanas/limites-publicados.geojson datos-locales/v_mdg_vias.zip datos-locales/prueba-territorios-ejes.html 5 9 10
+```
+
+Para ampliar la cobertura, `scripts/preparar_territorios_viales.py` cruza los puntos publicados con las caras de la red vial y un contorno municipal por cara. Informa las caras con puntos de distintos territorios, las coordenadas sin cara inequívoca y los posibles solapamientos con límites pendientes. `--completar` limita a los códigos indicados la incorporación de manzanas faltantes reconocibles en el trazado anterior. `--limites-actuales` recibe la captura pública que se usa para comprobar solapamientos antes de publicar.
+
+`python manage.py aplicar_limites_viales ruta/plan-vial.json` comprueba el plan contra las asignaciones actuales. Solo con `--aplicar` registra las caras y las nuevas manzanas del plan. Un traslado entre dos territorios delimitados por ejes une sus caras y conserva la separación con terceros. Los traslados entre territorios que todavía usan contornos de manzana siguen usando el algoritmo de relleno anterior.
 

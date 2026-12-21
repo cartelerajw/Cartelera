@@ -6,7 +6,13 @@ from django.db import models
 
 
 class Persona(models.Model):
+    class Nombramiento(models.TextChoices):
+        SIN_NOMBRAMIENTO = "ninguno", "Sin nombramiento"
+        SIERVO = "siervo_ministerial", "Siervo ministerial"
+        ANCIANO = "anciano", "Anciano"
+
     nombre = models.CharField("nombre", max_length=150)
+    nombramiento = models.CharField("nombramiento", max_length=20, choices=Nombramiento.choices, blank=True, db_default="")
     activo = models.BooleanField("activo", default=True)
     telefono = models.CharField("teléfono privado", max_length=50, blank=True)
     email = models.EmailField("correo privado", blank=True)
@@ -25,6 +31,24 @@ class Persona(models.Model):
 
     def __str__(self):
         return self.nombre
+
+
+class ListaHabilitados(models.Model):
+    ROL_CHOICES = [
+        ("predicacion.conductor", "Predicación · Conductor"),
+        ("predicacion.auxiliar", "Predicación · Auxiliar"),
+    ]
+    rol = models.CharField(max_length=230, unique=True)
+    personas = models.ManyToManyField(Persona, blank=True)
+
+    class Meta:
+        verbose_name = "lista de habilitados"
+        verbose_name_plural = "listas de habilitados"
+
+    def __str__(self):
+        from .habilitados import etiqueta_rol
+
+        return etiqueta_rol(self.rol)
 
 
 class Grupo(models.Model):
@@ -56,8 +80,12 @@ class Grupo(models.Model):
         verbose_name_plural = "grupos"
 
     def clean(self):
+        from .habilitados import validar_cambio_lista
+
         if self.superintendente_id and self.superintendente_id == self.auxiliar_id:
             raise ValidationError({"auxiliar": "El auxiliar debe ser otra persona."})
+        validar_cambio_lista(self, "grupo.superintendente", "superintendente")
+        validar_cambio_lista(self, "grupo.auxiliar", "auxiliar")
 
     def __str__(self):
         return self.nombre
@@ -95,6 +123,11 @@ class Precursor(models.Model):
     )
     fecha_referencia = models.DateField("fecha de referencia")
     activo = models.BooleanField("activo", default=True)
+
+    def clean(self):
+        from .habilitados import validar_cambio_lista
+
+        validar_cambio_lista(self, f"precursor.{self.tipo}", "persona", "tipo")
 
     class Meta:
         ordering = ["persona__nombre"]

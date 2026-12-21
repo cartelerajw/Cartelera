@@ -16,7 +16,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from congregacion.models import Grupo, Integrante, Persona, Precursor
+from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona, Precursor
+from congregacion.forms import ListaHabilitadosForm
+from reuniones.habilitaciones import validar_habilitaciones_registradas
+from reuniones.models import RequisitoPuesto
 from organizacion.models import Limpieza, Responsabilidad
 from organizacion.rotacion import datos_grupo
 from predicacion.forms import TrabajoForm, SalidaForm
@@ -96,7 +99,7 @@ MODULOS = {
         Persona,
         "Personas y grupos",
         "Personas",
-        "nombre activo telefono email",
+        "nombre activo nombramiento telefono email",
         "nombre",
     ),
     "grupos": (
@@ -112,6 +115,20 @@ MODULOS = {
         "Integrantes de grupos",
         "grupo persona activo",
         "persona__nombre grupo__nombre",
+    ),
+    "habilitados": (
+        ListaHabilitados,
+        "Personas y grupos",
+        "Listas de habilitados",
+        "rol personas",
+        "rol personas__nombre",
+    ),
+    "requisitos-puestos": (
+        RequisitoPuesto,
+        "Personas y grupos",
+        "Requisitos de puestos",
+        "tipo rol requisito",
+        "rol",
     ),
     "limpieza": (
         Limpieza,
@@ -206,6 +223,8 @@ def modulo(request, nombre, action="view"):
     if nombre not in MODULOS:
         raise ValidationError("Tarea desconocida.")
     config = MODULOS[nombre]
+    if config[0] is ListaHabilitados and not permitido(request.user, Persona, "view"):
+        raise PermissionDenied("Necesitas permiso para consultar el catálogo de personas.")
     if config[0] is RestriccionVisita and not privado_predicacion(request.user):
         raise PermissionDenied(
             "Necesitas permiso privado para consultar restricciones."
@@ -233,7 +252,9 @@ def formulario(config, instance=None, data=None, user=None):
     if model is Reunion and not puede_consultar_acceso(user):
         fields.remove("acceso_virtual")
     base = (
-        TrabajoForm
+        ListaHabilitadosForm
+        if model is ListaHabilitados
+        else TrabajoForm
         if model is TrabajoTerritorial
         else SalidaForm
         if model is Salida
@@ -246,6 +267,14 @@ def formulario(config, instance=None, data=None, user=None):
     if model is Reunion and "acceso_virtual" in form.fields:
         form.fields["acceso_virtual"].label = "Acceso virtual (Zoom de Pública es público)"
         form.fields["acceso_virtual"].help_text = "En Reunión Pública se publican el enlace, ID y contraseña de Zoom. El texto completo y los accesos de otras reuniones siguen restringidos."
+    if model is ListaHabilitados:
+        personas = form.fields["personas"]
+        personas.label_from_instance = lambda persona: (
+            persona.nombre if persona.activo else f"{persona.nombre} (inactiva)"
+        )
+        personas.help_text = "Solo se pueden asignar personas activas. Una lista vacía impide nuevas asignaciones para esta función."
+    if model is RequisitoPuesto:
+        form.fields["rol"].help_text = "Usa el nombre que figura en el programa, por ejemplo Presidente."
     return form
 
 
@@ -282,7 +311,7 @@ def descripcion(form, user):
                     "valor": str(obj.pk),
                     "etiqueta": f"{obj.reunion} — {obj}"
                     if isinstance(obj, Parte)
-                    else str(obj),
+                    else str(field.label_from_instance(obj)),
                 }
                 for obj in field.queryset
             ]
@@ -400,6 +429,7 @@ def tareas(request):
         }
         for name, (model, group, title, _, _) in MODULOS.items()
         if permitido(request.user, model, "view")
+        and (model is not ListaHabilitados or permitido(request.user, Persona, "view"))
         and (model is not RestriccionVisita or privado_predicacion(request.user))
         and (
             request.user.is_staff
@@ -453,6 +483,10 @@ def lista(request, nombre):
                     config[0].objects.select_for_update(), pk=base_id
                 )
                 return guardar(request, config, base=base)
+        if config[0] in (RequisitoPuesto, ListaHabilitados):
+            with transaction.atomic():
+                bloquear_edicion(config[0])
+                return guardar(request, config)
         return guardar(request, config)
     # Incluye permisos sobre los catálogos, nunca opciones sin autorización.
     form = formulario(config, user=request.user)
@@ -570,6 +604,8 @@ def guardar(request, config, instance=None, base=None):
         values["tipo_actividad"] = (
             instance.tipo_actividad if instance else "sin_clasificar"
         )
+    if config[0] is Persona and instance and "nombramiento" not in request.data:
+        values["nombramiento"] = instance.nombramiento
     if (
         config[0] is Parte
         and "duracion_minutos" not in request.data
@@ -625,6 +661,7 @@ def guardar(request, config, instance=None, base=None):
             )
         try:
             validar_puestos(instance.partes.order_by("orden", "pk"))
+            validar_habilitaciones_registradas(instance)
         except ErrorDjango as e:
             raise ValidationError(e.messages)
     parte_destino = form.cleaned_data.get("parte")

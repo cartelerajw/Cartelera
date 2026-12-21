@@ -45,6 +45,29 @@ class Reunion(models.Model):
         return f"{self.fecha} — {self.titulo}"
 
 
+class RequisitoPuesto(models.Model):
+    class Requisito(models.TextChoices):
+        CUALQUIERA = "cualquiera", "Cualquier persona activa"
+        ANCIANO = "anciano", "Solo ancianos"
+        SIERVO = "siervo_ministerial", "Solo siervos ministeriales"
+        NOMBRADO = "nombrado", "Ancianos o siervos ministeriales"
+
+    tipo = models.CharField("tipo de reunión", max_length=20, choices=Reunion._meta.get_field("tipo").choices)
+    rol = models.CharField("nombre del puesto", max_length=100)
+    requisito = models.CharField("quién puede ocuparlo", max_length=20, choices=Requisito.choices)
+
+    class Meta:
+        verbose_name = "requisito de puesto"
+        verbose_name_plural = "requisitos de puestos"
+        constraints = [models.UniqueConstraint(fields=["tipo", "rol"], name="requisito_por_tipo_y_puesto")]
+
+    def clean(self):
+        self.rol = self.rol.strip().lower()
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} · {self.rol.capitalize()}"
+
+
 class Parte(models.Model):
     TIPOS = [
         (v, t)
@@ -147,7 +170,6 @@ class Asignacion(models.Model):
     def __str__(self):
         return f"{self.rol}: {self.persona or 'Pendiente'}"
 
-
 class Apoyo(models.Model):
     reunion = models.ForeignKey(
         Reunion, on_delete=models.CASCADE, related_name="apoyos", verbose_name="reunión"
@@ -171,6 +193,11 @@ class Apoyo(models.Model):
         related_name="apoyos_reunion",
         verbose_name="persona",
     )
+
+    def clean(self):
+        from congregacion.habilitados import validar_cambio_lista
+
+        validar_cambio_lista(self, f"apoyo.{self.funcion}", "persona", "funcion", "reunion_id")
 
     class Meta:
         ordering = ["pk"]

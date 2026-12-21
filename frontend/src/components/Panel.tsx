@@ -13,6 +13,7 @@ import type { Permisos } from "../lib/cartelera";
 
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
+import { TrasladoManzanas } from "./TrasladoManzanas";
 
 type Valor = string | number | boolean | string[] | number[] | null;
 type Valores = Record<string, Valor>;
@@ -24,7 +25,7 @@ interface Tarea {
   editar: boolean;
   reutilizar: boolean;
 }
-const tareasHabituales = new Set(["personas", "grupos", "integrantes", "lugares"]);
+const tareasHabituales = new Set(["personas", "grupos", "integrantes", "lugares", "habilitados", "requisitos-puestos"]);
 const editoresCartelera = [
   { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio" },
   { seccion: "reunion-publica", tarea: "reuniones", titulo: "Reunión Pública" },
@@ -720,6 +721,14 @@ export function Panel({
         </p>
       )}
       {tarea && <h2 id={contexto ? undefined : "titulo-tarea-administracion"} tabIndex={contexto ? undefined : -1}>{tarea.titulo}</h2>}
+      {tarea?.id === "habilitados" && (
+        <p className="ayuda">Creá una lista para cada función que quieras limitar. Sin lista, se puede elegir entre las personas activas. Los cambios se aplican a nuevas asignaciones.</p>
+      )}
+      {tarea?.id === "requisitos-puestos" && (
+        <p className="ayuda">Elegí la reunión, escribí el nombre del puesto tal como aparece en el programa y seleccioná quién puede ocuparlo. Para quitar una restricción de nombramiento, elegí «Cualquier persona activa».</p>
+      )}
+      {tarea?.id === "territorios" && permisos?.edicion?.territorios && permisos.edicion.manzanas &&
+        <TrasladoManzanas onGuardado={onGuardado} />}
       {tarea && !lista && !error && <p role="status">Cargando registros…</p>}
       {tarea && lista && edicion !== "nuevo" && (
         <>

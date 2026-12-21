@@ -17,6 +17,8 @@ import { Programa } from "./Programa";
 import { SelectorPersonaIntegrado as SelectorPersona } from "./SelectorPersonaIntegrado";
 import { SelectorTerritorios } from "./SelectorTerritorios";
 import { CampoEncuentro } from "./CampoEncuentro";
+import { SelectorHoraSalida } from "./SelectorHoraSalida";
+import { personasParaSalida } from "../lib/predicacion";
 export type Fila = {
   id?: number | null;
   fecha: string;
@@ -43,9 +45,13 @@ export type Documento = {
 export type Catalogos = {
   puede_privado: boolean;
   personas: { id: number; nombre: string; activo: boolean }[];
+  habilitados?: Partial<Record<"conductor" | "auxiliar", number[]>>;
   lugares: { id: number; nombre: string; direccion?: string }[];
   territorios: { id: number; codigo: string }[];
 };
+function firmaPeriodo(filas: Fila[]) {
+  return firmaSalidas([...filas].sort((a, b) => (a.id ?? 0) - (b.id ?? 0)));
+}
 function lunes(fecha: string) {
   const d = new Date(`${fecha}T00:00:00Z`);
   return sumarDias(fecha, -((d.getUTCDay() + 6) % 7));
@@ -73,7 +79,7 @@ export function EditorPredicacion({
   const firmaGuardada = useRef<string | null>(null);
   const dirty = Boolean(
     doc &&
-      (eliminar.length || firmaSalidas(doc.filas) !== firmaGuardada.current),
+      (eliminar.length || firmaPeriodo(doc.filas) !== firmaGuardada.current),
   );
   const [revisionPublicacion, setRevisionPublicacion] = useState<Revision | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,7 +105,7 @@ export function EditorPredicacion({
       controller.signal,
     )
       .then((r) => {
-        firmaGuardada.current = firmaSalidas(r.filas);
+        firmaGuardada.current = firmaPeriodo(r.filas);
         setDoc(r);
         setEditando(null);
         setCatalogos(r);
@@ -208,8 +214,10 @@ export function EditorPredicacion({
       setBusy(false);
     }
   }
-  async function enviar(accion: string, objetivos: number[] = []) {
+  async function enviar(accion: string, objetivos: number[] = [], indiceSalida?: number) {
     if (!doc) return;
+    const salida = indiceSalida === undefined ? null : doc.filas[indiceSalida];
+    if (accion === "guardar_salida" && !salida) return;
     if (
       ["retirar", "cancelar"].includes(accion) &&
       !window.confirm(
@@ -237,7 +245,7 @@ export function EditorPredicacion({
         body: JSON.stringify({
           desde: doc.desde,
           hasta: doc.hasta,
-          filas: doc.filas.map((f) =>
+          filas: (salida ? [salida] : doc.filas).map((f) =>
             catalogos?.puede_privado
               ? f
               : Object.fromEntries(
@@ -252,7 +260,7 @@ export function EditorPredicacion({
                   ),
                 ),
           ),
-          eliminar,
+          eliminar: salida ? [] : eliminar,
           accion,
           objetivos,
         }),
@@ -262,8 +270,19 @@ export function EditorPredicacion({
       if (!response.ok)
         throw Error(response.status === 409 ? r.detail : errorFormulario(r));
       if (accion === "previsualizar") { setPreview(r.resultados); setRevisionPublicacion(r.revision_publicacion ?? null); }
-      else {
-        firmaGuardada.current = firmaSalidas(r.filas);
+      else if (salida) {
+        const actualizado = r as Documento & { salida_guardada: number };
+        const guardada = actualizado.filas.find(f => f.id === actualizado.salida_guardada);
+        if (!guardada) throw Error("No se pudo confirmar cuál salida se guardó. Volvé a abrir la semana.");
+        firmaGuardada.current = firmaPeriodo(actualizado.filas);
+        setDoc({ ...actualizado, filas: doc.filas.map((f, i) => i === indiceSalida ? guardada : f) });
+        setPreview(null);
+        setRevisionPublicacion(null);
+        setMensaje("Salida guardada como borrador.");
+        setDestinoFoco(`#salida-editor-${indiceSalida} [data-guardar-salida]`);
+        onGuardado?.();
+      } else {
+        firmaGuardada.current = firmaPeriodo(r.filas);
         setDoc(r);
         setEditando(null);
         setEliminar([]);
@@ -305,7 +324,7 @@ export function EditorPredicacion({
   function volverDeVistaPrevia() {
     setPreview(null);
     devolverFocoEdicion(editando === null ? "#revisar-publicacion-predicacion" :
-      `#salida-editor-${editando} input[type="time"]`, "#revisar-publicacion-predicacion");
+      `#salida-editor-${editando} [data-hora-salida]`, "#revisar-publicacion-predicacion");
   }
   const publicados = doc?.filas.some((f) => f.id && f.estado === "publicado");
   const revisionSalidas = (doc?.filas || []).flatMap((f, indice) => {
@@ -492,6 +511,7 @@ export function EditorPredicacion({
             </details>
           )}
           {!preview && !masOpciones && <HojaPreparacionPredicacion doc={doc} catalogos={catalogos} cambiar={cambiar}
+            guardarSalida={i => void enviar("guardar_salida", [], i)}
             usarSemanaAnterior={() => void copiar(sumarDias(desde, -7), { desdeHoja: true })} quitarSalidaNueva={quitarSalidaNueva} />}
           {preview ? (
             <>
@@ -545,14 +565,7 @@ export function EditorPredicacion({
                             onChange={(e) => fila(i, { fecha: e.target.value })}
                           />
                         </label>
-                        <label>
-                          Hora
-                          <input
-                            type="time"
-                            value={f.hora.slice(0, 5)}
-                            onChange={(e) => fila(i, { hora: e.target.value })}
-                          />
-                        </label>
+                        <SelectorHoraSalida hora={f.hora} cambiar={hora => fila(i, { hora })} />
                         <label>
                           Modalidad
                           <select
@@ -566,7 +579,7 @@ export function EditorPredicacion({
                           </select>
                         </label>
                         {f.modalidad === "presencial" && (
-                          <CampoEncuentro salida={f} lugares={catalogos.lugares} territorios={catalogos.territorios} numero={i + 1}
+                          <CampoEncuentro salida={f} lugares={catalogos.lugares} numero={i + 1}
                             cambiar={valores => fila(i, valores)} />
                         )}
                         {(["conductor", "auxiliar"] as const).map((campo) => (
@@ -576,7 +589,7 @@ export function EditorPredicacion({
                               etiqueta={
                                 campo === "conductor" ? "Conductor" : "Auxiliar"
                               }
-                              personas={catalogos.personas}
+                              personas={personasParaSalida(catalogos, campo, f[campo])}
                               valor={f[campo]}
                               fechaReferencia={f.fecha}
                               onChange={(persona) =>
@@ -597,6 +610,7 @@ export function EditorPredicacion({
                         <SelectorTerritorios
                           territorios={catalogos.territorios}
                           seleccionados={f.territorios}
+                          encuentro={f.modalidad === "presencial" ? f.encuentro : ""}
                           onChange={(territorios) => fila(i, { territorios })}
                         />
                       </div>
@@ -637,14 +651,12 @@ export function EditorPredicacion({
                           ))}
                         </details>
                       )}
-                      <p className="ayuda">
-                        El servidor guarda la semana completa de forma atómica.
-                        No se publica automáticamente.
-                      </p>
 
                     </div>
                   {(
                     <div className="acciones admin-acciones-secundarias">
+                      {f.estado === "borrador" && <button type="button" data-guardar-salida
+                        onClick={() => void enviar("guardar_salida", [], i)}>Guardar salida</button>}
                       <button
                         onClick={() =>
                           cambiar([

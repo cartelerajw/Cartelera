@@ -8,6 +8,7 @@ from .models import Apoyo, Asignacion, Parte, Reunion
 from .privacidad import puede_consultar_acceso
 from .forms import AsignacionForm
 from .publicacion import validar_puestos, auditar_clasificacion
+from .habilitaciones import validar_habilitaciones_registradas
 
 
 class ReunionAdminForm(forms.ModelForm):
@@ -94,6 +95,8 @@ class PartesFormSet(BaseInlineFormSet):
                 for p in partes
             ]
         )
+        if self.instance.pk and not Reunion.objects.filter(pk=self.instance.pk, estado="publicado").exists():
+            validar_habilitaciones_registradas(self.instance, [p["id"].pk for p in partes if p.get("id")])
 
 
 class ParteInline(admin.TabularInline):

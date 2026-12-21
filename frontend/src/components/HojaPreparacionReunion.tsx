@@ -6,7 +6,7 @@ import type { RolPublica } from "../lib/programaPublica";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { destinoActividadVida, seccionesParaAgregarVida } from "../lib/presentacionReunion";
 
-type Persona = { id: number; nombre: string; activo: boolean };
+import { candidatosApoyo, candidatosPuesto, type PersonaReunion as Persona } from "../lib/habilitacionesReunion";
 type Props = {
   doc: Documento; personas: Persona[]; funciones: [string, string][];
   cambiar: (doc: Documento) => void; puedePrivado: boolean; onError: (mensaje: string) => void;
@@ -28,7 +28,7 @@ export function HojaPreparacionReunion({ doc, personas, funciones, cambiar, pued
   function selector(i: number, j: number) {
     const p = doc.partes[i], a = p.asignaciones[j];
     return <div id={`puesto-editor-${i}-${j}`} tabIndex={-1} key={a.id ?? j}>
-      <SelectorPersonaIntegrado etiqueta={a.rol} contexto={`Actividad ${i + 1} · ${p.titulo || p.seccion}`} personas={personas} indice={indice} valor={a.persona} fechaReferencia={doc.fecha}
+      <SelectorPersonaIntegrado etiqueta={a.rol} contexto={`Actividad ${i + 1} · ${p.titulo || p.seccion}`} personas={personas} indice={candidatosPuesto(indice, a.rol, a.persona)} valor={a.persona} fechaReferencia={doc.fecha}
         onChange={persona => parte(i, { asignaciones: p.asignaciones.map((x, n) => n === j ? { ...x, persona } : x) })} />
     </div>;
   }
@@ -84,7 +84,7 @@ export function HojaPreparacionReunion({ doc, personas, funciones, cambiar, pued
   function personaPublica(rol: RolPublica) {
     const encontrado = localizarPuestoPublica(doc, rol);
     if (encontrado) return selector(encontrado.actividad, encontrado.puesto);
-    return <SelectorPersonaIntegrado etiqueta={rol} personas={personas} indice={indice} valor={null} fechaReferencia={doc.fecha} onChange={persona => {
+    return <SelectorPersonaIntegrado etiqueta={rol} personas={personas} indice={candidatosPuesto(indice, rol, null)} valor={null} fechaReferencia={doc.fecha} onChange={persona => {
       cambiar(asignarPersonaPublica(doc, rol, persona));
     }} />;
   }
@@ -164,7 +164,7 @@ export function HojaPreparacionReunion({ doc, personas, funciones, cambiar, pued
       </div>
     </>}
     <details id="apoyo-programa-editor" className="hoja-apoyo-breve"><summary>Audio, video y otros apoyos · {doc.apoyos.length} asignados</summary>
-      {funciones.map(([funcion, etiqueta]) => <SelectorPersonaIntegrado key={funcion} etiqueta={etiqueta} personas={personas} indice={indice} valor={doc.apoyos.find(a => a.funcion === funcion)?.persona ?? null} fechaReferencia={doc.fecha} onChange={persona => {
+      {funciones.map(([funcion, etiqueta]) => <SelectorPersonaIntegrado key={funcion} etiqueta={etiqueta} personas={personas} indice={candidatosApoyo(indice, funcion, doc.apoyos.find(a => a.funcion === funcion)?.persona ?? null)} valor={doc.apoyos.find(a => a.funcion === funcion)?.persona ?? null} fechaReferencia={doc.fecha} onChange={persona => {
         if (persona == null && doc.estado === "publicado") {
           onError("Para quitar apoyo publicado, retiralo explícitamente a borrador desde Más opciones.");
           return;

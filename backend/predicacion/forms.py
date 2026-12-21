@@ -1,7 +1,31 @@
 """Formulario compartido por el panel y Django Admin."""
 
 from django import forms
+from congregacion.models import ListaHabilitados
 from .models import TrabajoTerritorial, Salida
+
+
+def habilitados_predicacion():
+    return {
+        lista.rol.removeprefix("predicacion."): [persona.pk for persona in lista.personas.all() if persona.activo]
+        for lista in ListaHabilitados.objects.filter(rol__startswith="predicacion.").prefetch_related("personas")
+    }
+
+
+def errores_edicion_salida(data, anterior, habilitados):
+    hora = data.get("hora")
+    if hora and (hora.minute not in (0, 30) or hora.second or hora.microsecond) and (
+        not anterior or anterior.hora != hora
+    ):
+        yield "hora", "Elige una hora en punto o y media."
+    for campo in ("conductor", "auxiliar"):
+        persona = data.get(campo)
+        if not persona or (anterior and getattr(anterior, campo + "_id") == persona.pk):
+            continue
+        if not persona.activo:
+            yield campo, "El participante debe estar activo."
+        elif campo in habilitados and persona.pk not in habilitados[campo]:
+            yield campo, "Selecciona una persona habilitada para esta función."
 
 
 def validar_territorios_publicacion(data):
@@ -24,6 +48,8 @@ class SalidaForm(forms.ModelForm):
         error = validar_territorios_publicacion(data)
         if error:
             self.add_error("territorios", error)
+        for campo, mensaje in errores_edicion_salida(data, self.instance, habilitados_predicacion()):
+            self.add_error(campo if campo in self.fields else None, mensaje)
         return data
 
 
@@ -36,10 +62,15 @@ class TrabajoForm(forms.ModelForm):
         data = super().clean()
         territory = data.get("territorio")
         blocks = data.get("manzanas")
+        historicas = (
+            self.instance.manzanas.values_list("pk", flat=True)
+            if self.instance.pk and self.instance.territorio_id == getattr(territory, "pk", None)
+            else []
+        )
         if (
             territory
             and blocks is not None
-            and blocks.exclude(territorio=territory).exists()
+            and blocks.exclude(territorio=territory).exclude(pk__in=historicas).exists()
         ):
             self.add_error(
                 "manzanas", "Todas las manzanas deben pertenecer a este territorio."

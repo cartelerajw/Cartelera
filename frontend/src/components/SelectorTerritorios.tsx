@@ -1,19 +1,28 @@
 import { useId, useState } from "react";
+import { sugerirTerritorios } from "../lib/territoriosSugeridos";
 
 type Territorio = { id: number; codigo: string };
 
 export function SelectorTerritorios({
   territorios,
   seleccionados,
+  encuentro = "",
   onChange,
 }: {
   territorios: Territorio[];
   seleccionados: number[];
+  encuentro?: string;
   onChange: (ids: number[]) => void;
 }) {
   const id = useId();
   const [busqueda, setBusqueda] = useState("");
   const [soloElegidos, setSoloElegidos] = useState(false);
+  const porCodigo = new Map(territorios.map(territorio => [territorio.codigo, territorio]));
+  const codigosElegidos = territorios.filter(t => seleccionados.includes(t.id)).map(t => t.codigo);
+  const sugeridos = sugerirTerritorios(encuentro, codigosElegidos).flatMap(codigo => {
+    const territorio = porCodigo.get(codigo);
+    return territorio ? [territorio] : [];
+  });
   const normalizar = (texto: string) => texto.normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
   const visibles = territorios.filter((t) =>
@@ -44,6 +53,20 @@ export function SelectorTerritorios({
             );
           })}
         </ul>
+      )}
+      {sugeridos.length > 0 && (
+        <div>
+          <p>Sugeridos cerca de la esquina</p>
+          <ul className="territorios-elegidos" aria-label="Territorios sugeridos">
+            {sugeridos.map(t => (
+              <li key={t.id}>
+                <button type="button" onClick={() => onChange([...seleccionados, t.id])}>
+                  Agregar {t.codigo}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <details>
         <summary>Buscar y seleccionar territorios</summary>

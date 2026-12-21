@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from congregacion.models import Persona
+from congregacion.models import ListaHabilitados, Persona
 from predicacion.models import Salida, Territorio
 
 
@@ -80,6 +80,36 @@ class EditorPredicacionTests(TestCase):
         self.assertEqual(self.enviar([], eliminar=[fila["id"]]).status_code, 200)
         self.assertEqual(Salida.objects.count(), 0)
 
+    def test_guardar_solo_una_salida_en_un_periodo_con_publicados(self):
+        publicada = Salida.objects.create(
+            fecha="2026-10-22", hora="10:00", modalidad="telefonica",
+            estado="publicado", conductor=self.persona,
+        )
+        otra = Salida.objects.create(fecha="2026-10-23", hora="16:00", modalidad="telefonica")
+        respuesta = self.enviar([{**self.fila, "hora": "09:30"}], "guardar_salida")
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        documento = respuesta.json()
+        guardada = Salida.objects.get(pk=documento["salida_guardada"])
+        self.assertEqual(guardada.estado, "borrador")
+        publicada.refresh_from_db()
+        otra.refresh_from_db()
+        self.assertEqual(publicada.estado, "publicado")
+        self.assertEqual(otra.hora.strftime("%H:%M"), "16:00")
+        fila_publicada = next(f for f in documento["filas"] if f["id"] == publicada.pk)
+        self.assertEqual(self.enviar([fila_publicada], "guardar_salida").status_code, 400)
+
+    def test_horarios_y_habilitados_se_validan_en_el_servidor(self):
+        lista = ListaHabilitados.objects.create(rol="predicacion.conductor")
+        lista.personas.add(self.persona)
+        otra = Persona.objects.create(nombre="Otra persona ficticia")
+        catalogo = self.client.get("/api/editores/predicacion/", self.periodo).json()
+        self.assertEqual(catalogo["habilitados"], {"conductor": [self.persona.pk]})
+        self.assertEqual(self.enviar([{**self.fila, "hora": "09:15"}]).status_code, 400)
+        self.assertEqual(self.enviar([{**self.fila, "conductor": otra.pk}]).status_code, 400)
+        respuesta = self.enviar([{**self.fila, "hora": "17:30", "conductor": self.persona.pk, "auxiliar": otra.pk}])
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        self.assertEqual(Salida.objects.count(), 1)
+
     def test_encuentro_escrito_se_guarda_y_publica_sin_crear_lugar(self):
         texto = "Esquina de Calle Uno y Calle Dos"
         datos = {
@@ -152,7 +182,7 @@ class EditorPredicacionTests(TestCase):
                 r = self.client.get("/api/editores/predicacion/", self.periodo)
             self.assertEqual(r.status_code, 200)
             self.assertEqual(len(r.json()["filas"]), cantidad)
-            self.assertEqual(len(consultas), 7)
+            self.assertEqual(len(consultas), 8)
         # Comparación contra el DTO/hash previo, incluidos privados y orden por PK.
         anterior = [{**model_to_dict(s, fields=CAMPOS), "id": s.pk,
                      "territorios": list(s.territorios.order_by("pk").values_list("pk", flat=True))}

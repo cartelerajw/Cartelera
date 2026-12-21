@@ -15,7 +15,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from congregacion.models import Persona
+from congregacion.habilitados import clave_canonica, error_lista, listas_por_prefijos, variantes_puesto
 from reuniones.models import Reunion, Parte, Asignacion, Apoyo
+from reuniones.habilitaciones import error_habilitacion, requisitos_puestos
 from reuniones.horarios import calcular
 from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
 from reuniones.publicacion import auditar_clasificacion, pendientes_puestos, validar_puestos
@@ -257,6 +259,9 @@ def lista(request):
     tipo = request.query_params.get("tipo", "entre_semana")
     if tipo not in ("entre_semana", "publica", "especial"):
         raise ValidationError("Tipo de reunión inválido.")
+    requisitos = requisitos_puestos(tipo)
+    listas = listas_por_prefijos("apoyo.", agrupar_puestos=True)
+    roles = requisitos.keys() | variantes_puesto(tipo, listas)
     return Response(
         {
             "registros": list(
@@ -265,9 +270,21 @@ def lista(request):
                 .values("id", "fecha", "hora", "titulo", "estado")[:100]
             ),
             "personas": list(
-                Persona.objects.order_by("nombre", "pk").values(
-                    "id", "nombre", "activo"
-                )
+                {
+                    "id": persona.pk,
+                    "nombre": persona.nombre,
+                    "activo": persona.activo,
+                    "habilitaciones": {
+                        rol: not error_habilitacion(tipo, rol, persona, requisitos, listas)
+                        for rol in roles
+                    },
+                    "habilitaciones_apoyo": {
+                        funcion: not error_lista(f"apoyo.{funcion}", persona, listas)
+                        for funcion, _ in Apoyo._meta.get_field("funcion").choices
+                        if clave_canonica(f"apoyo.{funcion}") in listas
+                    },
+                }
+                for persona in Persona.objects.only("id", "nombre", "activo", "nombramiento").order_by("nombre", "pk")
             ),
             "tipos": Parte.TIPOS,
             "funciones": Apoyo._meta.get_field("funcion").choices,
@@ -297,9 +314,19 @@ def previsualizar(request):
     datos = serializer.validated_data
     bloqueos = pendientes_puestos(datos["partes"]) + pendientes_contenido(datos["partes"])
     avisos = []
+    requisitos = requisitos_puestos(datos["tipo"])
+    listas = listas_por_prefijos("apoyo.", agrupar_puestos=True)
     for i, p in enumerate(datos['partes']):
+        for j, puesto in enumerate(p["asignaciones"]):
+            error = error_habilitacion(datos["tipo"], puesto["rol"], puesto["persona"], requisitos, listas)
+            if error:
+                avisos.append({"mensaje": error, "actividad": i, "puesto": j})
         if p['tipo_actividad'] != 'informativa' and p['duracion_minutos'] is None:
             avisos.append({'mensaje': f"Actividad {i + 1}: duración pendiente; el horario final puede quedar sin calcular.", 'actividad': i})
+    for apoyo in datos["apoyos"]:
+        error = error_lista(f"apoyo.{apoyo['funcion']}", apoyo["persona"], listas)
+        if error:
+            avisos.append({"mensaje": f"Apoyo · {apoyo['funcion']}: {error}"})
     return Response({**vista_publica(datos), 'revision_publicacion': {'bloqueos': bloqueos, 'avisos': avisos}})
 
 
@@ -389,11 +416,17 @@ def guardar(request, pk=None):
             raise PermissionDenied(
                 "No tienes permiso para quitar componentes del borrador."
             )
+    requisitos = requisitos_puestos(datos["tipo"])
+    listas = listas_por_prefijos("apoyo.", agrupar_puestos=True)
     for p in partes:
         for a in p["asignaciones"]:
             viejo = puestos.get(a.get("id"))
             if viejo and viejo.parte_id != p.get("id"):
                 raise ValidationError("El puesto pertenece a otra actividad.")
+            error = error_habilitacion(datos["tipo"], a["rol"], a["persona"], requisitos, listas)
+            conserva = viejo and a["persona"] and viejo.persona_id == a["persona"].pk and viejo.rol == a["rol"]
+            if error and (not conserva or accion == "publicar"):
+                raise ValidationError(error)
             if (
                 obj.estado == "publicado"
                 and viejo
@@ -417,6 +450,11 @@ def guardar(request, pk=None):
                     "Selecciona una persona activa para nuevas asignaciones."
                 )
     for a in apoyos:
+        anterior_apoyo = viejos_apoyos.get(a["funcion"])
+        conserva = anterior_apoyo and anterior_apoyo.persona_id == a["persona"].pk
+        error = error_lista(f"apoyo.{a['funcion']}", a["persona"], listas)
+        if error and (not conserva or accion == "publicar"):
+            raise ValidationError({a["funcion"]: error})
         if not a["persona"].activo and (
             a["funcion"] not in viejos_apoyos
             or viejos_apoyos[a["funcion"]].persona_id != a["persona"].pk

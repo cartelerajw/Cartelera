@@ -20,6 +20,9 @@ class ManzanaInline(admin.TabularInline):
     model = Manzana
     extra = 0
 
+    def has_delete_permission(self, request, obj=None):
+        return (not obj or not obj.definido_por_manzanas) and super().has_delete_permission(request, obj)
+
 
 @admin.register(Lugar)
 class LugarAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
@@ -36,6 +39,9 @@ class TerritorioAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     search_fields = ["codigo"]
     inlines = [ManzanaInline]
 
+    def get_readonly_fields(self, request, obj=None):
+        return ("geometria",) if obj and obj.definido_por_manzanas else super().get_readonly_fields(request, obj)
+
 
 @admin.register(Manzana)
 class ManzanaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
@@ -43,6 +49,14 @@ class ManzanaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_filter = ["territorio"]
     search_fields = ["territorio__codigo", "etiqueta"]
     autocomplete_fields = ["territorio"]
+
+    def has_delete_permission(self, request, obj=None):
+        return (not obj or not obj.contorno_id) and super().has_delete_permission(request, obj)
+
+    def get_actions(self, request):
+        acciones = super().get_actions(request)
+        acciones.pop("delete_selected", None)
+        return acciones
 
 
 @admin.register(TelefonoManzana)

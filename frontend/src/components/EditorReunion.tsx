@@ -21,7 +21,7 @@ import { HojaVidaMinisterio } from "./HojaVidaMinisterio";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { esTituloDeFormatoPublica, localizarCamposPublica, localizarPuestoPublica } from "../lib/preparacionPublica";
 
-type Persona = { id: number; nombre: string; activo: boolean };
+import { candidatosApoyo, candidatosPuesto, type PersonaReunion as Persona } from "../lib/habilitacionesReunion";
 type Puesto = {
   id?: number | null;
   rol: string;
@@ -1175,7 +1175,7 @@ export function EditorReunion({
                               <SelectorPersona
                                 etiqueta="Participante"
                                 contexto={`Actividad ${i + 1} · ${p.titulo || p.seccion || "Sin tema"} · ${a.rol || `Puesto ${j + 1}`}`}
-                                personas={catalogo?.personas || []}
+                                personas={candidatosPuesto(catalogo?.personas || [], a.rol, a.persona)}
                                 valor={a.persona}
                                 fechaReferencia={doc.fecha}
                                 onChange={(persona) =>
@@ -1344,7 +1344,7 @@ export function EditorReunion({
                           key={funcion}
                           etiqueta={titulo}
                           contexto={`Apoyo · ${doc.fecha || "Fecha pendiente"}`}
-                          personas={catalogo.personas}
+                          personas={candidatosApoyo(catalogo.personas, funcion, actual)}
                           valor={actual}
                           fechaReferencia={doc.fecha}
                           pendiente="Sin asignar"

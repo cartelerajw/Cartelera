@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.admin.models import LogEntry
 from django.test import Client, TestCase
-from congregacion.models import Persona
+from congregacion.models import ListaHabilitados, Persona
 from predicacion.models import Lugar, Salida, Territorio, Manzana, TrabajoTerritorial
 from reuniones.models import Reunion
 from .panel import MODULOS, formulario
@@ -158,7 +158,7 @@ class PanelTests(TestCase):
         )
         self.assertFalse(Salida.objects.exists())
 
-    def test_creacion_y_edicion_de_las_diecisiete_tareas(self):
+    def test_creacion_y_edicion_de_todas_las_tareas(self):
         self.user.is_superuser = True
         self.user.save()
         creados = {}
@@ -184,6 +184,8 @@ class PanelTests(TestCase):
             return registro["id"]
 
         persona = guardar("personas", {"nombre": "Persona artificial", "activo": True})
+        guardar("habilitados", {"rol": "predicacion.conductor", "personas": [persona]})
+        guardar("requisitos-puestos", {"tipo": "publica", "rol": "Lector", "requisito": "nombrado"})
         lugar = guardar("lugares", {"nombre": "Lugar artificial", "activo": True})
         grupo = guardar(
             "grupos",
@@ -313,6 +315,31 @@ class PanelTests(TestCase):
         self.user.user_permissions.add(
             *Permission.objects.filter(content_type__app_label=app, codename__in=codes)
         )
+
+    def test_listas_habilitados_panel_con_permisos_y_control_de_version(self):
+        url = "/api/panel/habilitados/"
+        data = {"rol": "predicacion.conductor", "personas": [self.persona.pk]}
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.permisos("congregacion", "view_listahabilitados", "add_listahabilitados", "change_listahabilitados")
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.permisos("congregacion", "view_persona")
+        self.assertEqual(self.client.post(url, data, content_type="application/json").status_code, 403)
+        respuesta = self.client.post(url, data, content_type="application/json", **self.headers)
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        registro = respuesta.json()["registro"]
+        lista = ListaHabilitados.objects.get(pk=registro["id"])
+        self.assertEqual(list(lista.personas.all()), [self.persona])
+        catalogo = self.client.get(url)
+        self.assertContains(catalogo, "Persona de ensayo")
+        detalle = f"{url}{lista.pk}/"
+        editado = {**data, "personas": []}
+        respuesta = self.client.put(detalle, editado, content_type="application/json",
+                                    HTTP_IF_MATCH=registro["version"], **self.headers)
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        self.assertFalse(lista.personas.exists())
+        conflicto = self.client.put(detalle, data, content_type="application/json",
+                                    HTTP_IF_MATCH=registro["version"], **self.headers)
+        self.assertEqual(conflicto.status_code, 409)
 
     def habilitar_salidas(self):
         self.permisos(

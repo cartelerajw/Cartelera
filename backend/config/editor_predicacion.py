@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Persona
 from predicacion.models import Salida, Lugar, Territorio
-from predicacion.forms import validar_territorios_publicacion
+from predicacion.forms import errores_edicion_salida, habilitados_predicacion, validar_territorios_publicacion
 from predicacion.privacidad import autorizado, comprobar, CAMPOS_SALIDA
 from django.utils.crypto import salted_hmac
 from .panel import permitido, bloquear_edicion
@@ -135,6 +135,7 @@ def editor(request):
         {
             **documento(desde, hasta, request.user),
             "puede_privado": autorizado(request.user),
+            "habilitados": habilitados_predicacion(),
             "personas": list(
                 Persona.objects.order_by("nombre").values("id", "nombre", "activo")
             ),
@@ -163,6 +164,7 @@ def guardar(request):
     accion = request.data.get("accion")
     if accion not in (
         "guardar",
+        "guardar_salida",
         "publicar",
         "corregir",
         "retirar",
@@ -187,6 +189,9 @@ def guardar(request):
         raise ValidationError("Envía las salidas del programa.")
     if not permitido(request.user, Salida, "change"):
         raise PermissionDenied("No puedes editar salidas.")
+    individual = accion == "guardar_salida"
+    if individual and (len(request.data["filas"]) != 1 or request.data.get("eliminar")):
+        raise ValidationError("Para guardar una salida, envía únicamente ese borrador.")
     if accion in ("retirar", "cancelar"):
         if not request.user.has_perm("predicacion.retirar_salidas"):
             raise PermissionDenied("No puedes retirar o cancelar salidas.")
@@ -206,6 +211,7 @@ def guardar(request):
             auditar(request.user, obj, CHANGE)
         return Response(documento(desde, hasta, request.user))
     filas, ids = [], set()
+    habilitados = habilitados_predicacion()
     for i, data in enumerate(request.data["filas"]):
         if not isinstance(data, dict):
             raise ValidationError(f"La salida {i + 1} debe contener los datos de una salida.")
@@ -221,6 +227,8 @@ def guardar(request):
         if ident:
             ids.add(ident)
         anterior = actuales.get(ident)
+        if individual and anterior and anterior.estado != "borrador":
+            raise ValidationError("Solo puedes guardar por separado una salida en borrador.")
         if anterior:
             data.setdefault("encuentro", "" if data.get("lugar") else anterior.encuentro)
             for campo in CAMPOS_SALIDA:
@@ -255,23 +263,16 @@ def guardar(request):
         validos = serial.validated_data
         if not desde <= validos["fecha"] <= hasta:
             raise ValidationError(f"La salida {i + 1} queda fuera de la semana.")
-        for campo in ("conductor", "auxiliar"):
-            persona = validos.get(campo)
-            if (
-                persona
-                and not persona.activo
-                and (not anterior or getattr(anterior, campo + "_id") != persona.pk)
-            ):
-                raise ValidationError(
-                    f"El participante de la salida {i + 1} debe estar activo."
-                )
+        errores = dict(errores_edicion_salida(validos, anterior, habilitados))
+        if errores:
+            raise ValidationError({f"Salida {i + 1}": errores})
         filas.append((anterior, validos))
     eliminar = request.data.get("eliminar", [])
     if not isinstance(eliminar, list) or any(
         type(i) is not int or i not in actuales or i in ids for i in eliminar
     ):
         raise ValidationError("Solo se pueden quitar salidas explícitas del periodo.")
-    if set(actuales) != ids | set(eliminar):
+    if not individual and set(actuales) != ids | set(eliminar):
         raise ValidationError(
             "Faltan salidas del periodo. No se quitarán implícitamente."
         )
@@ -334,4 +335,7 @@ def guardar(request):
         obj.save()
         obj.territorios.set(territorios)
         auditar(request.user, obj, CHANGE if anterior else ADDITION)
-    return Response(documento(desde, hasta, request.user))
+    resultado = documento(desde, hasta, request.user)
+    if individual:
+        resultado["salida_guardada"] = obj.pk
+    return Response(resultado)

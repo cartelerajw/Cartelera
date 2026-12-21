@@ -10,6 +10,7 @@ from . import panel
 from . import mapa
 from . import editor_reuniones
 from . import editor_predicacion
+from . import editor_manzanas
 from . import importar_guia
 from . import historial_asignaciones
 from predicacion.telefonos import consultar as telefonos_salida
@@ -29,6 +30,7 @@ urlpatterns = [
     path("api/editores/reuniones/previsualizar/", editor_reuniones.previsualizar),
     path("api/editores/reuniones/<int:pk>/", editor_reuniones.detalle),
     path("api/editores/predicacion/", editor_predicacion.editor),
+    path("api/editores/manzanas/", editor_manzanas.editor),
     path("api/panel/", panel.tareas, name="panel_tareas"),
     path("api/panel/<str:nombre>/", panel.lista, name="panel_lista"),
     path("api/panel/<str:nombre>/<int:pk>/", panel.editar, name="panel_editar"),

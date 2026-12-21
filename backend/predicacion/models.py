@@ -77,6 +77,8 @@ class Lugar(models.Model):
 
 class Territorio(models.Model):
     codigo = models.CharField("código", max_length=30, unique=True)
+    definido_por_manzanas = models.BooleanField(default=False, editable=False)
+    delimitado_por_ejes = models.BooleanField(default=False, editable=False)
     geometria = models.JSONField(
         "geometría GeoJSON", default=dict, blank=True, validators=[validar_geometria]
     )
@@ -112,6 +114,17 @@ class Territorio(models.Model):
         return self.codigo
 
 
+class ContornoManzana(models.Model):
+    codigo = models.CharField("identificador cartográfico", max_length=40, unique=True)
+    geometria = models.JSONField("contorno", validators=[validar_geometria])
+    limite_vial = models.JSONField(
+        "límite al eje de calle", null=True, blank=True, validators=[validar_geometria]
+    )
+
+    def __str__(self):
+        return self.codigo
+
+
 class Manzana(models.Model):
     territorio = models.ForeignKey(
         Territorio,
@@ -122,6 +135,10 @@ class Manzana(models.Model):
     etiqueta = models.CharField("etiqueta", max_length=50)
     longitud = models.FloatField("longitud", null=True, blank=True)
     latitud = models.FloatField("latitud", null=True, blank=True)
+    contorno = models.ForeignKey(
+        ContornoManzana, null=True, blank=True, on_delete=models.PROTECT,
+        editable=False, related_name="puntos",
+    )
 
     class Meta:
         ordering = ["territorio__codigo", "etiqueta"]
@@ -134,6 +151,12 @@ class Manzana(models.Model):
         ]
 
     def clean(self):
+        if self.territorio_id and not self.contorno_id and self.territorio.definido_por_manzanas:
+            raise ValidationError({"territorio": "Este territorio usa contornos cartográficos. Vincula la manzana antes de incorporarla."})
+        if self.pk and self.contorno_id and not Manzana.objects.filter(
+            pk=self.pk, territorio_id=self.territorio_id
+        ).exists():
+            raise ValidationError({"territorio": "Usa Trasladar manzana para recalcular sus límites."})
         if (self.longitud is None) != (self.latitud is None):
             raise ValidationError("Completa ambas coordenadas o deja ambas vacías.")
         if self.longitud is not None and (

@@ -70,6 +70,11 @@ class Responsabilidad(models.Model):
     activo = models.BooleanField("activa", default=True)
     notas = models.TextField("notas públicas", blank=True)
 
+    def clean(self):
+        from congregacion.habilitados import clave_responsabilidad, validar_cambio_lista
+
+        validar_cambio_lista(self, clave_responsabilidad(self.titulo), "persona", "titulo")
+
     class Meta:
         ordering = ["titulo", "persona__nombre"]
         verbose_name = "responsabilidad"

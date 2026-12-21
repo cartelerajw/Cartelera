@@ -1,7 +1,9 @@
 """Genera un mapa autónomo para revisar manzanas y cruces oficiales."""
 
 import argparse
+import csv
 from io import BytesIO
+from itertools import combinations
 import json
 from pathlib import Path
 from zipfile import ZipFile
@@ -105,14 +107,44 @@ def preparar(archivo_territorios, archivo_manzanas, archivo_cruces):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for argumento in ("territorios", "manzanas", "cruces", "salida"):
-        parser.add_argument(argumento, type=Path)
-    args = parser.parse_args()
-    datos = preparar(args.territorios, args.manzanas, args.cruces)
-    if not datos["cruces"] or not any(datos["asignacion"].values()):
-        parser.error("Las capas suministradas no cubren la misma zona.")
+def exportar_vecindades(datos, archivo):
+    territorio_por_manzana = {
+        id_manzana: codigo
+        for codigo, manzanas in datos["asignacion"].items()
+        for id_manzana in manzanas
+    }
+    geometria = {
+        str(f["properties"]["codigo"]): shape(f["geometry"])
+        for f in datos["territorios"]["features"]
+    }
+    contactos = {
+        (a, b)
+        for a, b in combinations(sorted(geometria), 2)
+        if geometria[a].intersects(geometria[b])
+    }
+    cruces_compartidos = {}
+    for cruce in datos["cruces"]:
+        codigos = {
+            territorio_por_manzana[identificador]
+            for identificador in cruce["manzanas"]
+            if identificador in territorio_por_manzana
+        }
+        for par in combinations(sorted(codigos), 2):
+            cruces_compartidos.setdefault(par, set()).add(" y ".join(cruce["calles"]))
+
+    with archivo.open("w", newline="", encoding="utf-8-sig") as salida:
+        tabla = csv.writer(salida, delimiter=";")
+        tabla.writerow(("Territorio A", "Territorio B", "Contacto entre polígonos",
+                        "Cruces oficiales compartidos por manzanas propuestas", "Estado"))
+        for par in sorted(contactos | cruces_compartidos.keys()):
+            tabla.writerow((
+                *par, "Sí" if par in contactos else "No",
+                " | ".join(sorted(cruces_compartidos.get(par, ()))), "Por revisar",
+            ))
+    print(f"{len(contactos | cruces_compartidos.keys())} vecindades candidatas para revisar.")
+
+
+def guardar_mapa(datos, salida):
     raiz = Path(__file__).resolve().parent.parent
     plantilla = (raiz / "scripts/mapa_manzanas.html").read_text(encoding="utf-8")
     leaflet = raiz / "frontend/node_modules/leaflet/dist"
@@ -122,7 +154,29 @@ def main():
         "/* CATÁLOGO GEOGRÁFICO */",
         json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
     )
-    args.salida.write_text(html, encoding="utf-8")
+    salida.write_text(html, encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for argumento in ("territorios", "manzanas", "cruces", "salida"):
+        parser.add_argument(argumento, type=Path)
+    parser.add_argument("--catalogo-calles", type=Path)
+    parser.add_argument("--vecindades", type=Path, help="Exporta un CSV de vecindades candidatas.")
+    args = parser.parse_args()
+    datos = preparar(args.territorios, args.manzanas, args.cruces)
+    if not datos["cruces"] or not any(datos["asignacion"].values()):
+        parser.error("Las capas suministradas no cubren la misma zona.")
+    guardar_mapa(datos, args.salida)
+    if args.catalogo_calles:
+        pares = sorted({tuple(cruce["calles"]) for cruce in datos["cruces"]})
+        args.catalogo_calles.write_text(
+            json.dumps(pares, ensure_ascii=False, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
+        print(f"{len(pares)} pares de calles en el catálogo regional.")
+    if args.vecindades:
+        exportar_vecindades(datos, args.vecindades)
     print(f"{len(datos['asignacion'])} territorios, {len(datos['manzanas']['features'])} manzanas y {len(datos['cruces'])} cruces oficiales.")
     print("Territorios sin preselección:", ", ".join(k for k, v in datos["asignacion"].items() if not v) or "ninguno")
     print(args.salida.resolve())
