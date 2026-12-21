@@ -167,12 +167,18 @@ def limpieza(request):
     )
 
 
+def anuncios_visibles():
+    hoy = timezone.localdate()
+    return Anuncio.objects.filter(estado="publicado", fecha__lte=hoy).filter(
+        Q(visible_hasta__isnull=True) | Q(visible_hasta__gte=hoy)
+    )
+
+
+@never_cache
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def anuncios(request):
-    return paginar(request, Anuncio.objects.filter(
-        estado="publicado", fecha__lte=timezone.localdate()
-    ).defer("pdf_datos"), AnuncioSerializer)
+    return paginar(request, anuncios_visibles().defer("pdf_datos"), AnuncioSerializer)
 
 
 @never_cache
@@ -180,8 +186,7 @@ def anuncios(request):
 @permission_classes([AllowAny])
 def anuncio_pdf(request, pk):
     anuncio = get_object_or_404(
-        Anuncio, pk=pk, estado="publicado", fecha__lte=timezone.localdate(),
-        pdf_datos__isnull=False,
+        anuncios_visibles(), pk=pk, pdf_datos__isnull=False,
     )
     vista_previa = request.query_params.get("vista") == "1"
     respuesta = FileResponse(

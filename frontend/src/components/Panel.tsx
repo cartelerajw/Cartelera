@@ -88,6 +88,7 @@ export function Panel({
     nuevo?: boolean;
     grupo?: number;
     soloBorradores?: boolean;
+    soloBajas?: boolean;
     tipo?: string;
   };
   onCerrar?: () => void;
@@ -111,7 +112,7 @@ export function Panel({
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [seleccionBorradores, setSeleccionBorradores] = useState<number[]>([]);
-  const [confirmacionPublicacion, setConfirmacionPublicacion] = useState<"individual" | "lote">("individual");
+  const [confirmacionPublicacion, setConfirmacionPublicacion] = useState<"individual" | "lote" | "baja">("individual");
   const dialogoPublicacion = useRef<HTMLDialogElement>(null);
   const [edicion, setEdicion] = useState<Registro | "nuevo" | null>(null);
   const [archivoPdf, setArchivoPdf] = useState<File | null>(null);
@@ -202,6 +203,7 @@ export function Panel({
     if (contexto?.registro) query.set("registro", String(contexto.registro));
     if (contexto?.grupo) query.set("grupo", String(contexto.grupo));
     if (contexto?.soloBorradores) query.set("estado", "borrador");
+    if (contexto?.soloBajas) query.set("estado", "cancelado");
     if (contexto?.tipo) query.set("tipo", contexto.tipo);
     void obtener<Lista>(`/api/panel/${tarea.id}/?${query}`, controller.signal)
       .then((r) => {
@@ -227,7 +229,7 @@ export function Panel({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [tarea, pagina, filtro, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.tipo]);
+  }, [tarea, pagina, filtro, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
   const cambiado = Boolean(
     edicion &&
       lista &&
@@ -358,7 +360,7 @@ export function Panel({
     ? lista?.registros.filter((r) => r.datos.estado === "borrador" && seleccionBorradores.includes(r.id)) ?? []
     : [];
 
-  function confirmarPublicacion(modo: "individual" | "lote") {
+  function confirmarPublicacion(modo: "individual" | "lote" | "baja") {
     setConfirmacionPublicacion(modo);
     dialogoPublicacion.current?.showModal();
   }
@@ -449,8 +451,9 @@ export function Panel({
     setErrores({});
     try {
       const editando = edicion !== "nuevo";
-      const datos = { ...valores, ...(estado ? { estado } : {}) };
-      const multipart = tarea.id === "anuncios" && (archivoPdf || quitarPdf) ? new FormData() : null;
+      const baja = tarea.id === "anuncios" && estado === "cancelado" && editando;
+      const datos = { ...(baja ? edicion.datos : valores), ...(estado ? { estado } : {}) };
+      const multipart = tarea.id === "anuncios" && !baja && (archivoPdf || quitarPdf) ? new FormData() : null;
       if (multipart) {
         for (const [campo, valor] of Object.entries(datos)) multipart.set(campo, String(valor ?? ""));
         if (archivoPdf) multipart.set("archivo_pdf", archivoPdf);
@@ -488,7 +491,8 @@ export function Panel({
         return;
       }
       setMensaje(
-        base
+        baja ? "Anuncio dado de baja."
+        : base
           ? "Nuevo borrador creado. Revisa temas, partes y asignaciones antes de publicarlo."
           : estado === "publicado"
             ? "Guardado y publicado en la cartelera."
@@ -511,7 +515,7 @@ export function Panel({
       setBase(null);
       setRevision((r) => r + 1);
       onGuardado?.();
-      if (contexto && !contexto.soloBorradores) onCerrar?.();
+      if (contexto && !contexto.soloBorradores && !contexto.soloBajas) onCerrar?.();
     } catch (e) {
       setErrores({
         __all__: [mensajeErrorEdicion(e)],
@@ -649,7 +653,7 @@ export function Panel({
             </div>
           )}
           {lista.campos
-            .filter((c) => !c.privado)
+            .filter((c) => !c.privado && (tarea.id !== "anuncios" || c.nombre !== "estado"))
             .map((campo) => (
               <CampoEditor
                 key={campo.nombre}
@@ -699,13 +703,13 @@ export function Panel({
             </button>
             {lista.campos.some((c) => c.nombre === "estado") && (
               <>
-                <button
+                {(tarea.id !== "anuncios" || valores.estado === "borrador") && <button
                   className="boton secundario"
                   type="button"
                   onClick={() => void guardar("borrador")}
                 >
                   Guardar borrador
-                </button>
+                </button>}
                 <button
                   className="boton"
                   type="button"
@@ -726,6 +730,11 @@ export function Panel({
                   {tarea.id === "anuncios" ? "Publicar anuncio" : "Publicar"}
                 </button>
               </>
+            )}
+            {tarea.id === "anuncios" && edicion !== "nuevo" && edicion.datos.estado === "publicado" && (
+              <button className="boton secundario" type="button" onClick={() => confirmarPublicacion("baja")}>
+                Dar de baja
+              </button>
             )}
             <button
               className="boton secundario"
@@ -805,9 +814,11 @@ export function Panel({
       className={`panel-trabajo admin-figma no-imprimir ${contexto ? "edicion-contextual" : ""}`}
     >
       {tarea && tareasPublicables.has(tarea.id) && (
-        <dialog ref={dialogoPublicacion} className="historial-asignaciones anuncio-visor" aria-label="Confirmar publicación">
-          <h2>Confirmar publicación</h2>
-          <p>Los registros quedarán visibles en la cartelera pública a partir de su fecha.</p>
+        <dialog ref={dialogoPublicacion} className="historial-asignaciones anuncio-visor" aria-labelledby="titulo-confirmacion-panel">
+          <h2 id="titulo-confirmacion-panel">{confirmacionPublicacion === "baja" ? "Confirmar baja" : "Confirmar publicación"}</h2>
+          <p>{confirmacionPublicacion === "baja"
+            ? "El anuncio dejará de verse en público. Podrás volver a publicarlo desde Ver bajas. Los cambios sin guardar se descartarán."
+            : "Los registros quedarán visibles en la cartelera pública durante las fechas configuradas."}</p>
           {confirmacionPublicacion === "lote" ? (
             <ul>{seleccionados.map((r) => <li key={r.id}>{r.titulo}</li>)}</ul>
           ) : (
@@ -818,15 +829,15 @@ export function Panel({
             <button type="button" className="boton" disabled={guardando} onClick={() => {
               dialogoPublicacion.current?.close();
               if (confirmacionPublicacion === "lote") void publicarSeleccion();
-              else void guardar("publicado");
-            }}>Confirmar publicación</button>
+              else void guardar(confirmacionPublicacion === "baja" ? "cancelado" : "publicado");
+            }}>{confirmacionPublicacion === "baja" ? "Confirmar baja" : "Confirmar publicación"}</button>
           </div>
         </dialog>
       )}
       {contexto ? (
         <>
           <h2>
-            {contexto.soloBorradores ? "Borradores" : contexto.nuevo ? "Agregar información" : "Editar información"}
+            {contexto.soloBajas ? "Anuncios dados de baja" : contexto.soloBorradores ? "Borradores" : contexto.nuevo ? "Agregar información" : "Editar información"}
           </h2>
           <button
             className="enlace-boton"
@@ -925,7 +936,7 @@ export function Panel({
                 Buscar
               </button>
             </form>
-            {tarea.crear && (
+            {tarea.crear && !contexto?.soloBajas && (
               <button
                 className="boton"
                 disabled={!!edicion}

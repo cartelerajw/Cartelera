@@ -85,7 +85,8 @@ class Anuncio(models.Model):
     pdf_nombre = models.CharField(max_length=255, blank=True, editable=False)
     pdf_datos = models.BinaryField(null=True, editable=False)
     pdf_revision = models.UUIDField(null=True, editable=False)
-    fecha = models.DateField(default=timezone.localdate)
+    fecha = models.DateField("visible desde", default=timezone.localdate)
+    visible_hasta = models.DateField("visible hasta (inclusive)", blank=True, null=True)
     estado = models.CharField(max_length=15, choices=ESTADOS, default="borrador")
 
     class Meta:
@@ -94,6 +95,8 @@ class Anuncio(models.Model):
         verbose_name_plural = "anuncios"
 
     def clean(self):
+        if self.fecha and self.visible_hasta and self.visible_hasta < self.fecha:
+            raise ValidationError({"visible_hasta": "Elige una fecha igual o posterior al inicio."})
         if self.documento and not self.documento.lower().startswith("https://"):
             raise ValidationError({"documento": "Usa un enlace HTTPS."})
         if self.estado == "publicado" and not (self.contenido.strip() or self.documento or self.pdf_nombre):

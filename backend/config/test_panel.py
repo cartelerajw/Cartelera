@@ -13,6 +13,46 @@ from .panel import MODULOS, formulario
 
 
 class PanelTests(TestCase):
+    def test_baja_y_vigencia_de_anuncio_tambien_ocultan_el_pdf(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from organizacion.models import Anuncio
+
+        self.permisos("organizacion", "view_anuncio", "change_anuncio")
+        hoy = timezone.localdate()
+        anuncio = Anuncio.objects.create(
+            titulo="Anuncio temporal", contenido="Aviso", fecha=hoy,
+            visible_hasta=hoy, estado="publicado", pdf_nombre="prueba.pdf",
+            pdf_datos=b"PDF de prueba para comprobar acceso",
+        )
+        visitante = Client()
+        pdf = f"/api/anuncios/{anuncio.pk}/pdf/"
+        url = f"/api/panel/anuncios/{anuncio.pk}/"
+        ficha = "/api/panel/anuncios/"
+
+        def guardar(**cambios):
+            registro = self.client.get(ficha, {"registro": anuncio.pk}).json()["registros"][0]
+            return self.client.put(
+                url, {**registro["datos"], **cambios}, content_type="application/json",
+                HTTP_IF_MATCH=registro["version"], **self.headers,
+            )
+
+        self.assertEqual(visitante.get(pdf).status_code, 200)
+        self.assertEqual(guardar(visible_hasta=str(hoy - timedelta(days=1))).status_code, 400)
+        self.assertEqual(guardar(estado="cancelado").status_code, 200)
+        self.assertEqual(visitante.get(pdf).status_code, 404)
+        self.assertEqual(visitante.get("/api/anuncios/").json()["resultados"], [])
+        bajas = self.client.get(ficha, {"estado": "cancelado"}).json()["registros"]
+        self.assertEqual([r["id"] for r in bajas], [anuncio.pk])
+        self.assertEqual(guardar(
+            estado="publicado", fecha=str(hoy - timedelta(days=2)),
+            visible_hasta=str(hoy - timedelta(days=1)),
+        ).status_code, 200)
+        self.assertEqual(visitante.get(pdf, {"vista": "1"}).status_code, 404)
+        self.assertEqual(visitante.get("/api/anuncios/").json()["resultados"], [])
+        self.assertEqual(guardar(visible_hasta="").status_code, 200)
+        self.assertEqual(visitante.get(pdf).status_code, 200)
+
     def test_importar_pdf_externo_solo_consulta_el_recurso_autorizado(self):
         from unittest.mock import patch
         from organizacion.models import Anuncio

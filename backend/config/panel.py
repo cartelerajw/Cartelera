@@ -147,7 +147,7 @@ MODULOS = {
         "fecha grupo estado",
         "grupo__nombre",
     ),
-    "anuncios": (Anuncio, "Organización", "Anuncios", "titulo contenido documento fecha estado", "titulo"),
+    "anuncios": (Anuncio, "Organización", "Anuncios", "titulo contenido documento fecha visible_hasta estado", "titulo"),
     "precursores": (
         Precursor,
         "Organización",
@@ -520,6 +520,9 @@ def lista(request, nombre):
         if config[0] is Reunion and "tipo" in request.query_params:
             qs = qs.filter(tipo=request.query_params["tipo"])
     if config[0] is Anuncio:
+        if request.query_params.get("estado") == "cancelado":
+            modulo(request, nombre, "change")
+            qs = qs.filter(estado="cancelado")
         qs = qs.defer("pdf_datos")
     if config[0] is Integrante and request.query_params.get("grupo"):
         try:
@@ -732,6 +735,8 @@ def guardar(request, config, instance=None, base=None):
     if set(request.data) - set(permitted_fields):
         raise ValidationError("El formulario contiene campos no permitidos.")
     values = QueryDict(mutable=True)
+    if isinstance(instance, Anuncio) and "visible_hasta" not in request.data:
+        values["visible_hasta"] = instance.visible_hasta or ""
     if config[0] is Reunion and instance and "acceso_virtual" not in request.data:
         values["acceso_virtual"] = instance.acceso_virtual
     if (
