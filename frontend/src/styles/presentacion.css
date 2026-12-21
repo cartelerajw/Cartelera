@@ -230,6 +230,16 @@
 .anuncio-cartelera h2 { margin: 0 0 .25rem; }
 .anuncio-cartelera time { display: block; margin-bottom: .75rem; }
 .anuncio-contenido { white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-figma .editar-anuncio {
+  padding: .45rem .8rem;
+  border-color: currentColor;
+  color: #163f5c;
+}
+:root[data-tema="oscuro"]:not(.alto-contraste) .admin-figma .editar-anuncio {
+  background: var(--superficie-elevada-oscura);
+  color: var(--texto-oscuro);
+  border-color: var(--borde-oscuro);
+}
 .alto-contraste .responsabilidad-tarjeta h3 {
   background: white;
   color: black;

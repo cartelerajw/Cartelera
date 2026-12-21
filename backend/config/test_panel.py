@@ -13,6 +13,28 @@ from .panel import MODULOS, formulario
 
 
 class PanelTests(TestCase):
+    def test_vista_de_borradores_de_anuncios_requiere_edicion(self):
+        from django.utils import timezone
+        from organizacion.models import Anuncio
+
+        fecha = timezone.localdate()
+        borrador = Anuncio.objects.create(titulo="Borrador", fecha=fecha)
+        publicado = Anuncio.objects.create(
+            titulo="Publicado", contenido="Aviso público", fecha=fecha, estado="publicado"
+        )
+        url = "/api/panel/anuncios/?estado=borrador"
+        visitante = Client()
+        self.assertEqual(visitante.get(url).status_code, 403)
+        self.permisos("organizacion", "view_anuncio", "add_anuncio")
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.permisos("organizacion", "change_anuncio")
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual([r["id"] for r in respuesta.json()["registros"]], [borrador.pk])
+        carteleras = visitante.get("/api/anuncios/").json()
+        self.assertEqual([r["id"] for r in carteleras["resultados"]], [publicado.pk])
+
     def test_pdf_de_anuncio_se_guarda_y_solo_se_descarga_al_publicar(self):
         from organizacion.models import Anuncio
 

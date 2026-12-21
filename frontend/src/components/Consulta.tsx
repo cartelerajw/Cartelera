@@ -59,6 +59,7 @@ export function Consulta({
     elegirBase?: boolean;
     desdeListado?: boolean;
     grupo?: number;
+    soloBorradores?: boolean;
   } | null>(null);
   const tareas: Partial<Record<Seccion, string>> = {
     "entre-semana": "reuniones",
@@ -97,6 +98,8 @@ export function Consulta({
   function cerrarEdicion() {
     setEdicion(null);
     setRevision((r) => r + 1);
+    if (edicion?.soloBorradores)
+      devolverFocoEdicion("#ver-borradores-anuncios");
     if (edicion?.tarea === "reuniones" && edicion.nuevo)
       devolverFocoEdicion("#nuevo-programa-cartelera");
     if (edicion?.elegirBase)
@@ -311,6 +314,16 @@ export function Consulta({
                 : tareaPagina === "salidas"
                   ? "Preparar semana"
                   : "Agregar"}
+            </button>
+          )}
+          {puedeEditar && seccion === "anuncios" && (
+            <button
+              type="button"
+              id="ver-borradores-anuncios"
+              className="boton secundario"
+              onClick={() => setEdicion({ tarea: "anuncios", soloBorradores: true })}
+            >
+              Ver borradores
             </button>
           )}
           {puedeCrear && paginaDeReuniones && (

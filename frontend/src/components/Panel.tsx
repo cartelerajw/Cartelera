@@ -84,6 +84,7 @@ export function Panel({
     registro?: number;
     nuevo?: boolean;
     grupo?: number;
+    soloBorradores?: boolean;
   };
   onCerrar?: () => void;
   onGuardado?: () => void;
@@ -190,6 +191,7 @@ export function Panel({
     });
     if (contexto?.registro) query.set("registro", String(contexto.registro));
     if (contexto?.grupo) query.set("grupo", String(contexto.grupo));
+    if (contexto?.soloBorradores) query.set("estado", "borrador");
     void obtener<Lista>(`/api/panel/${tarea.id}/?${query}`, controller.signal)
       .then((r) => {
         setLista(r);
@@ -214,7 +216,7 @@ export function Panel({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [tarea, pagina, filtro, revision, contexto?.registro, contexto?.nuevo]);
+  }, [tarea, pagina, filtro, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores]);
   const cambiado = Boolean(
     edicion &&
       lista &&
@@ -602,13 +604,15 @@ export function Panel({
                   onClick={() => {
                     if (
                       window.confirm(
-                        "¿Publicar este programa para que aparezca en la cartelera pública?",
+                        tarea.id === "anuncios"
+                          ? "¿Publicar este anuncio en la cartelera pública?"
+                          : "¿Publicar este programa para que aparezca en la cartelera pública?",
                       )
                     )
                       void guardar("publicado");
                   }}
                 >
-                  Publicar
+                  {tarea.id === "anuncios" ? "Publicar anuncio" : "Publicar"}
                 </button>
               </>
             )}
@@ -692,7 +696,7 @@ export function Panel({
       {contexto ? (
         <>
           <h2>
-            {contexto.nuevo ? "Agregar información" : "Editar información"}
+            {contexto.soloBorradores ? "Borradores de anuncios" : contexto.nuevo ? "Agregar información" : "Editar información"}
           </h2>
           <button
             className="enlace-boton"
@@ -816,13 +820,17 @@ export function Panel({
                 titulo={r.titulo}
                 editando={edicion !== null && edicion.id === r.id}
                 acciones={
-                  tarea.editar && (
+                  tarea.editar && (tarea.id === "anuncios" ? (
+                    <button className="boton secundario admin-lapiz editar-anuncio" type="button"
+                      aria-label={`Editar ${r.titulo}`} disabled={guardando || !!edicion}
+                      onClick={() => abrir(r)}>Editar</button>
+                  ) : (
                     <BotonEditar
                       etiqueta={`Editar ${r.titulo}`}
                       disabled={guardando || !!edicion}
                       onClick={() => abrir(r)}
                     />
-                  )
+                  ))
                 }
                 lectura={
                   <>
@@ -833,7 +841,8 @@ export function Panel({
                         .map((c) => (
                           <div key={c.nombre}>
                             <dt>{c.etiqueta}</dt>
-                            <dd>{mostrarValor(c, r.datos[c.nombre])}</dd>
+                            <dd>{tarea.id === "anuncios" && c.nombre === "documento" && r.pdf_nombre
+                              ? `PDF adjunto: ${r.pdf_nombre}` : mostrarValor(c, r.datos[c.nombre])}</dd>
                           </div>
                         ))}
                     </dl>

@@ -505,6 +505,9 @@ def lista(request, nombre):
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
     if config[0] is Anuncio:
+        if request.query_params.get("estado") == "borrador":
+            modulo(request, nombre, "change")
+            qs = qs.filter(estado="borrador")
         qs = qs.defer("pdf_datos")
     if config[0] is Integrante and request.query_params.get("grupo"):
         try:
