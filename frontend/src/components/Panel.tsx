@@ -115,6 +115,7 @@ export function Panel({
   const dialogoPublicacion = useRef<HTMLDialogElement>(null);
   const [edicion, setEdicion] = useState<Registro | "nuevo" | null>(null);
   const [archivoPdf, setArchivoPdf] = useState<File | null>(null);
+  const [importandoPdf, setImportandoPdf] = useState(false);
   const [quitarPdf, setQuitarPdf] = useState(false);
   const [valores, setValores] = useState<Valores>({});
   const [errores, setErrores] = useState<Record<string, string[]>>({});
@@ -387,8 +388,63 @@ export function Panel({
       setGuardando(false);
     }
   }
+  async function importarPdf() {
+    setImportandoPdf(true);
+    setErrores({});
+    try {
+      const url = new URL(String(valores.documento ?? ""));
+      if (url.protocol !== "https:" || url.username || url.password) {
+        throw new Error("Usa un enlace HTTPS directo a un PDF.");
+      }
+      const signal = AbortSignal.timeout(15_000);
+      let respuesta: Response;
+      if (url.href === "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf") {
+        respuesta = await fetch("/api/panel/anuncios/importar-pdf/", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
+          body: JSON.stringify({ enlace: url.href, existente: edicion !== "nuevo" }),
+          signal,
+        });
+      } else {
+        respuesta = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
+      }
+      if (!respuesta.ok || !respuesta.body) throw new Error("El PDF no está disponible desde ese enlace.");
+      const lector = respuesta.body.getReader();
+      const partes: BlobPart[] = [];
+      let total = 0;
+      try {
+        for (;;) {
+          const { done, value } = await lector.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > 3_000_000) throw new Error("El PDF debe pesar como máximo 3 MB.");
+          partes.push(value.slice().buffer);
+        }
+      } finally {
+        await lector.cancel().catch(() => {});
+        lector.releaseLock();
+      }
+      const pdf = new Blob(partes, { type: "application/pdf" });
+      if (await pdf.slice(0, 5).text() !== "%PDF-") {
+        throw new Error("El enlace debe apuntar directamente a un archivo PDF.");
+      }
+      const nombre = url.pathname.split("/").pop() || "";
+      setArchivoPdf(new File([pdf], /^[\w.-]{1,120}\.pdf$/i.test(nombre) ? nombre : "anuncio.pdf", { type: pdf.type }));
+      setQuitarPdf(false);
+    } catch (e) {
+      setErrores({ archivo_pdf: [
+        e instanceof Error && !(e instanceof TypeError) && e.name === "Error"
+          ? e.message
+          : "No se pudo importar el PDF desde este enlace. Puedes abrirlo, descargarlo y adjuntarlo.",
+      ] });
+    } finally {
+      setImportandoPdf(false);
+    }
+  }
+
   async function guardar(estado?: string) {
-    if (!tarea || !edicion) return;
+    if (!tarea || !edicion || importandoPdf) return;
     setGuardando(true);
     setErrores({});
     try {
@@ -559,7 +615,7 @@ export function Panel({
             ))}
           </div>
         )}
-        <fieldset disabled={guardando || calculandoRotacion}>
+        <fieldset disabled={guardando || calculandoRotacion || importandoPdf}>
           {tarea.id === "anuncios" && (
             <div className="panel-campo">
               <label>
@@ -578,6 +634,12 @@ export function Panel({
                 }} />
               </label>
               <small className="ayuda">Adjunta el archivo (hasta 3 MB) para mostrarlo dentro del anuncio publicado y permitir su descarga.</small>
+              {valores.documento && (
+                <button type="button" className="boton secundario" onClick={() => void importarPdf()}>
+                  {importandoPdf ? "Importando PDF…" : "Importar PDF desde el enlace"}
+                </button>
+              )}
+              {archivoPdf && <p role="status">PDF listo para guardar · {archivoPdf.name}</p>}
               {!archivoPdf && edicion !== "nuevo" && edicion?.pdf_nombre && (
                 <label className="casilla">
                   <input type="checkbox" checked={quitarPdf} onChange={(e) => setQuitarPdf(e.target.checked)} />

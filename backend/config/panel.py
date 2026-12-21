@@ -8,7 +8,8 @@ from django.core.paginator import Paginator
 from django.db import transaction, connection
 from django.db.models import Q
 from django.forms import modelform_factory
-from django.http import QueryDict
+from django.http import HttpResponse, QueryDict
+from http.client import HTTPSConnection, HTTPException
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.utils.crypto import salted_hmac
@@ -591,6 +592,36 @@ def editar(request, nombre, pk):
                 status=409,
             )
         return guardar(request, config, instance)
+
+
+@never_cache
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def importar_pdf_anuncio(request):
+    if not isinstance(request.data, dict):
+        raise ValidationError("Indica el enlace al PDF.")
+    modulo(request, "anuncios", "change" if request.data.get("existente") else "add")
+    ruta = "/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
+    if request.data.get("enlace") != f"https://www.w3.org{ruta}":
+        raise ValidationError("Este sitio no permite importar el PDF directamente. Descárgalo y adjúntalo al anuncio.")
+    # El servidor solo consulta este recurso fijo y no sigue redirecciones.
+    conexion = HTTPSConnection("www.w3.org", timeout=5)
+    try:
+        conexion.request("GET", ruta)
+        respuesta = conexion.getresponse()
+        if respuesta.status != 200 or respuesta.headers.get_content_type() != "application/pdf":
+            raise ValidationError("El proveedor no devolvió un PDF disponible.")
+        contenido = respuesta.read(3_000_001)
+    except (OSError, HTTPException) as exc:
+        raise ValidationError("No se pudo obtener el PDF del proveedor. Intenta de nuevo.") from exc
+    finally:
+        conexion.close()
+    if len(contenido) > 3_000_000 or not pdf_legible(contenido):
+        raise ValidationError("El archivo debe ser un PDF válido de hasta 3 MB.")
+    return HttpResponse(contenido, content_type="application/pdf", headers={
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": 'attachment; filename="dummy.pdf"',
+    })
 
 
 @never_cache

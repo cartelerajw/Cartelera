@@ -13,6 +13,33 @@ from .panel import MODULOS, formulario
 
 
 class PanelTests(TestCase):
+    def test_importar_pdf_externo_solo_consulta_el_recurso_autorizado(self):
+        from unittest.mock import patch
+        from organizacion.models import Anuncio
+
+        url = "/api/panel/anuncios/importar-pdf/"
+        enlace = "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
+        datos = {"enlace": enlace, "existente": True}
+        with patch("config.panel.HTTPSConnection") as conexion:
+            self.assertEqual(self.client.post(url, datos, content_type="application/json", **self.headers).status_code, 403)
+            self.permisos("organizacion", "view_anuncio", "change_anuncio")
+            self.assertEqual(self.client.post(url, datos, content_type="application/json").status_code, 403)
+            self.assertEqual(self.client.post(url, {**datos, "enlace": "https://example.test/otro.pdf"}, content_type="application/json", **self.headers).status_code, 400)
+            conexion.assert_not_called()
+            respuesta_remota = conexion.return_value.getresponse.return_value
+            respuesta_remota.status = 200
+            respuesta_remota.headers.get_content_type.return_value = "application/pdf"
+            with pdfium.PdfDocument.new() as documento:
+                documento.new_page(200, 200).close()
+                archivo = BytesIO()
+                documento.save(archivo)
+            respuesta_remota.read.return_value = archivo.getvalue()
+            respuesta = self.client.post(url, datos, content_type="application/json", **self.headers)
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertEqual(respuesta.content, archivo.getvalue())
+            conexion.assert_called_once_with("www.w3.org", timeout=5)
+            self.assertFalse(Anuncio.objects.exists())
+
     def test_publica_borradores_de_distintos_modulos_con_sus_reglas(self):
         from congregacion.models import Grupo
         from organizacion.models import Agasajo, Limpieza
