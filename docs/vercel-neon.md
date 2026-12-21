@@ -44,3 +44,23 @@ Antes de conectar el proyecto que sirve Cartelera Real, incorporá al repositori
 Si un cambio incluye migraciones de Django, verificá el respaldo y aplicá las migraciones compatibles al destino correspondiente antes de publicar un código que las necesite. La compilación de Vercel no ejecuta `migrate`.
 
 [Integración de Vercel con GitHub](https://vercel.com/docs/git/vercel-for-github)
+
+## Automatización de Cartelera Real
+
+El flujo **Validar y desplegar Cartelera Real** prueba las migraciones y la aplicación en PostgreSQL temporal en cada actualización de `main` o de `ci/neon-vercel`. La rama de prueba usa credenciales ficticias y nunca ejecuta el trabajo de producción.
+
+Para activar producción, primero comprobá una ejecución exitosa de la rama de prueba. Creá el entorno de GitHub Actions **produccion** y restringí sus despliegues a `main`. Configurá estos valores mediante GitHub Settings, fuera del repositorio.
+
+| Nombre | Ubicación | Valor |
+| --- | --- | --- |
+| `NEON_DATABASE_URL_DIRECT` | Secreto del entorno | URL directa de la rama principal de `cartelera-real` con TLS |
+| `NEON_HOST_ESPERADO` | Variable del entorno | Host exacto de esa conexión directa de Neon |
+| `DJANGO_SECRET_KEY_CI` | Secreto del entorno | Clave propia para ejecutar los comandos de Django en CI |
+| `VERCEL_TOKEN` | Secreto del entorno | Token de Vercel con acceso al proyecto Cartelera Real |
+| `CARTELERA_DEPLOY_AUTOMATICO` | Variable del repositorio | `true` únicamente al terminar el cambio de disparador |
+
+Antes de habilitar la variable del repositorio, deshabilitá el despliegue Git nativo de Vercel para `main` con `git.deploymentEnabled.main: false` en `vercel.json`. Las vistas previas pueden seguir usando su flujo actual. Con el flujo activo, un push a `main` valida el código, prepara el despliegue sin cambiar el dominio público, aplica las migraciones en Neon y después promueve la versión. GitHub Actions muestra la etapa fallida si el proceso se interrumpe.
+
+Las migraciones automáticas deben ser compatibles con la versión que todavía está sirviendo Vercel. Para retirar columnas o restricciones usadas por la versión anterior, separá la transición en despliegues distintos y verificá el respaldo antes del cambio. Revertir código en Vercel no revierte el esquema de Neon.
+
+[Despliegue desde CI/CD externo](https://vercel.com/docs/git/external-pipelines) · [Configuración de despliegues Git](https://vercel.com/docs/project-configuration/git-configuration)
