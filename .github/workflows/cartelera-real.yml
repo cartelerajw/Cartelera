@@ -46,6 +46,11 @@ jobs:
           python backend/manage.py makemigrations --check --dry-run
           python backend/manage.py migrate --noinput
           python backend/manage.py migrate --check
+      - name: Compilar React
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
       - name: Ejecutar pruebas Django
         working-directory: backend
         env:
@@ -53,11 +58,6 @@ jobs:
         run: |
           python manage.py collectstatic --noinput
           python manage.py test --noinput
-      - name: Compilar React
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
 
   produccion:
     if: github.repository == 'cartelerajw/Cartelera' && github.ref == 'refs/heads/main' && vars.CARTELERA_DEPLOY_AUTOMATICO == 'true'

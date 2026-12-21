@@ -49,7 +49,7 @@ Si un cambio incluye migraciones de Django, verificá el respaldo y aplicá las 
 
 El flujo **Validar y desplegar Cartelera Real** prueba las migraciones y la aplicación en PostgreSQL temporal en cada actualización de `main` o de `ci/neon-vercel`. La rama de prueba usa credenciales ficticias y nunca ejecuta el trabajo de producción.
 
-Para activar producción, primero comprobá una ejecución exitosa de la rama de prueba. Configurá estos valores en **Settings → Secrets and variables → Actions** del repositorio privado. El trabajo de producción solo se ejecuta desde `main`. Los secretos de repositorio permiten usar GitHub Free, por lo que el acceso de escritura al repositorio debe limitarse a personas de confianza.
+Para activar producción, primero comprobá una ejecución exitosa de la rama de prueba. Configurá estos valores en **Settings → Secrets and variables → Actions** del repositorio. El trabajo de producción solo se ejecuta desde `main`. Los secretos de repositorio permiten usar GitHub Free, por lo que el acceso de escritura al repositorio debe limitarse a personas de confianza.
 
 | Nombre | Ubicación | Valor |
 | --- | --- | --- |
