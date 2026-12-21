@@ -543,7 +543,11 @@ export function Consulta({
                 ) : seccion === "responsabilidades" ? (
                   <ResponsabilidadesResumen registros={datos.resultados} editar={puedeEditar ? editar : undefined} />
                 ) : (
-                  <div className={seccion === "anuncios" ? "cuadricula-anuncios" : "lista-programas"}>
+                  <div className={
+                    seccion === "anuncios" ? "cuadricula-anuncios"
+                      : seccion === "precursores" ? "programa cuadricula-precursores"
+                        : "lista-programas"
+                  }>
                     {datos.resultados.map((r) => (
                       <div key={r.id} className="registro-cartelera">
                         {seccion === "anuncios" ? <AnuncioCartelera registro={r} /> : <Programa

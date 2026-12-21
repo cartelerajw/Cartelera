@@ -37,6 +37,30 @@ export function Programa({
 }) {
   if (seccion === "reunion-publica") return <ProgramaPublica registro={r} />;
   if (seccion === "apoyo") return <ProgramaApoyo registro={r} siguiente={siguiente} />;
+  if (seccion === "grupos") return (
+    <article className="programa ficha-grupo">
+      <h2>{r.nombre}</h2>
+      <dl className="grupo-responsables">
+        <div><dt>Superintendente</dt><dd>{r.superintendente || "Por asignar"}</dd></div>
+        <div><dt>Auxiliar</dt><dd>{r.auxiliar || "Por asignar"}</dd></div>
+      </dl>
+      {!!r.integrantes?.length && (
+        <ul className="grupo-integrantes" aria-label={`Integrantes de ${r.nombre}`}>
+          {r.integrantes.map((nombre, i) => <li key={i}>{nombre}</li>)}
+        </ul>
+      )}
+    </article>
+  );
+  if (seccion === "precursores") return (
+    <article className="ficha-precursor">
+      <h2>{r.persona}</h2>
+      {(r.tipo || r.fecha_referencia) && <p className="ayuda">
+        {r.tipo}
+        {r.tipo && r.fecha_referencia && " · "}
+        {r.fecha_referencia && <time dateTime={r.fecha_referencia}>{fechaLegible(r.fecha_referencia)}</time>}
+      </p>}
+    </article>
+  );
   const reunion = seccion === "entre-semana";
   const programaIntegrado = seccion === "entre-semana";
   return (
@@ -164,24 +188,6 @@ export function Programa({
                   <br />
                   <strong>Auxiliar:</strong> {r.auxiliar || "Por asignar"}
                 </p>
-            </>
-          )}
-          {seccion === "grupos" && (
-            <>
-              <h3>{r.nombre}</h3>
-              <p>
-                <strong>Superintendente:</strong>{" "}
-                {r.superintendente || "Por asignar"}
-                <br />
-                <strong>Auxiliar:</strong> {r.auxiliar || "Por asignar"}
-              </p>
-              <ul>{r.integrantes?.map((n, i) => <li key={i}>{n}</li>)}</ul>
-            </>
-          )}
-          {seccion === "precursores" && (
-            <>
-              <h3>{r.persona}</h3>
-              <p>{r.tipo} · Fecha de referencia indicada arriba.</p>
             </>
           )}
           {seccion === "responsabilidades" && (

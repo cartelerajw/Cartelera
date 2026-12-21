@@ -1081,10 +1081,41 @@ footer {
   padding: 0.55rem 0.75rem;
   letter-spacing: 0.06em;
 }
-.consulta-grupos .programa ul {
-  columns: 2;
-  column-gap: 2rem;
-  padding-left: 1.2rem;
+.grupo-responsables,
+.grupo-integrantes,
+.cuadricula-precursores {
+  display: grid;
+  gap: .65rem 1.25rem;
+}
+.grupo-responsables {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  margin: 0 0 1rem;
+}
+.grupo-responsables dt {
+  font-weight: 650;
+}
+.grupo-responsables dd {
+  margin: .15rem 0 0;
+}
+.grupo-integrantes,
+.cuadricula-precursores {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+.grupo-integrantes {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+.ficha-precursor h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.ficha-precursor p {
+  margin: .15rem 0 0;
+}
+.cuadricula-precursores > .registro-cartelera {
+  padding-block: .5rem;
+  border-block-end: 1px solid color-mix(in srgb, currentColor 15%, transparent);
 }
 .consulta .programa ul li {
   break-inside: avoid;
@@ -1156,9 +1187,14 @@ footer {
     padding: 0.6rem 1.2rem;
   }
 }
+@media (max-width: 56rem) {
+  .grupo-integrantes, .cuadricula-precursores {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 32rem) {
-  .consulta-grupos .programa ul {
-    columns: 1;
+  .grupo-integrantes, .cuadricula-precursores {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media print {
