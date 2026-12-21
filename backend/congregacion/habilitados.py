@@ -34,6 +34,20 @@ def normalizar_rol(rol):
     return " ".join(texto.split())
 
 
+def admite_lista(clave):
+    if clave.startswith("responsabilidad."):
+        return False
+    if not clave.startswith("reunion."):
+        return True
+    _, tipo, rol = clave.split(".", 2)
+    rol = normalizar_rol(rol)
+    return (
+        tipo != "especial"
+        and not rol.startswith(("orador", "oradora"))
+        and not (tipo == "entre_semana" and rol in {"presidente", "presidencia"})
+    )
+
+
 def clave_puesto(tipo, rol):
     normalizado = normalizar_rol(rol)
     if normalizado in ORACIONES:
@@ -56,16 +70,12 @@ def clave_canonica(clave):
 def variantes_puesto(tipo, listas):
     prefijo = f"reunion.{tipo}."
     roles = {clave.removeprefix(prefijo) for clave in listas if clave.startswith(prefijo)}
-    if CLAVE_ORACIONES in listas:
+    if tipo != "especial" and CLAVE_ORACIONES in listas:
         roles.update(ORACIONES)
     for familia, variantes in EQUIVALENCIAS.get(tipo, {}).items():
         if clave_puesto(tipo, familia) in listas:
             roles.update(variantes)
     return roles
-
-
-def clave_responsabilidad(titulo):
-    return f"responsabilidad.{titulo.strip().lower()}"
 
 
 def etiqueta_rol(clave):
@@ -91,29 +101,28 @@ def etiqueta_rol(clave):
 
 
 def opciones_roles():
-    from organizacion.models import Responsabilidad
     from reuniones.models import Apoyo, Asignacion, RequisitoPuesto, Reunion
 
     claves = dict.fromkeys(dict(ListaHabilitados.ROL_CHOICES) | GRUPOS | PRECURSORES)
     for funcion, _ in Apoyo._meta.get_field("funcion").choices:
         claves[clave_canonica(f"apoyo.{funcion}")] = None
     iniciales = {
-        "entre_semana": ("Presidente", "Oración", "Estudiante", "Ayudante"),
-        "publica": ("Presidente", "Orador", "Conductor", "Lector"),
-        "especial": ("Presidente", "Orador"),
+        "entre_semana": ("Oración", "Estudiante", "Ayudante"),
+        "publica": ("Presidente", "Conductor", "Lector"),
+        "especial": (),
     }
     for tipo, _ in Reunion._meta.get_field("tipo").choices:
         for rol in iniciales[tipo]:
             claves[clave_puesto(tipo, rol)] = None
     for tipo, rol in Asignacion.objects.values_list("parte__reunion__tipo", "rol").distinct():
-        claves[clave_puesto(tipo, rol)] = None
+        if admite_lista(f"reunion.{tipo}.{rol}"):
+            claves[clave_puesto(tipo, rol)] = None
     for tipo, rol in RequisitoPuesto.objects.values_list("tipo", "rol"):
-        claves[clave_puesto(tipo, rol)] = None
-    for titulo in Responsabilidad.objects.values_list("titulo", flat=True).distinct():
-        claves[clave_responsabilidad(titulo)] = None
+        if admite_lista(f"reunion.{tipo}.{rol}"):
+            claves[clave_puesto(tipo, rol)] = None
     claves.update(dict.fromkeys(
         clave_canonica(rol) for rol in ListaHabilitados.objects.values_list("rol", flat=True)
-        if not rol.startswith("responsabilidad.")
+        if admite_lista(rol)
     ))
     return sorted(((clave, etiqueta_rol(clave)) for clave in claves), key=lambda opcion: opcion[1].casefold())
 
@@ -129,6 +138,7 @@ def listas_por_prefijos(*prefijos, agrupar_puestos=False):
     listas = {
         lista.rol: {p.pk for p in lista.personas.all() if p.activo}
         for lista in ListaHabilitados.objects.filter(filtro).prefetch_related("personas")
+        if admite_lista(lista.rol)
     }
     if not agrupar_puestos:
         return listas

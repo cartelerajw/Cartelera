@@ -1,6 +1,13 @@
 from config.admin_integridad import IntegridadAdmin
 from django.contrib import admin
-from .models import Limpieza, Responsabilidad
+from .models import Agasajo, Limpieza, Responsabilidad
+
+
+@admin.register(Agasajo)
+class AgasajoAdmin(IntegridadAdmin, admin.ModelAdmin):
+    list_display = ["fecha", "grupo", "estado"]
+    list_filter = ["estado", "grupo"]
+    autocomplete_fields = ["grupo"]
 
 
 @admin.register(Limpieza)

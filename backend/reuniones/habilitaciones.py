@@ -1,5 +1,5 @@
 from congregacion.models import Persona
-from congregacion.habilitados import clave_puesto, error_lista, listas_por_prefijos
+from congregacion.habilitados import admite_lista, clave_puesto, error_lista, listas_por_prefijos
 from django.core.exceptions import ValidationError
 from .models import RequisitoPuesto
 
@@ -30,7 +30,9 @@ def error_habilitacion(tipo, rol, persona, requisitos=None, listas=None):
         if requisito == RequisitoPuesto.Requisito.SIERVO:
             return f"{rol}: selecciona un siervo ministerial activo."
         return f"{rol}: selecciona un anciano o siervo ministerial activo."
-    return error_lista(clave_puesto(tipo, rol), persona, listas)
+    if admite_lista(f"reunion.{tipo}.{rol}"):
+        return error_lista(clave_puesto(tipo, rol), persona, listas)
+    return None
 
 
 def validar_habilitaciones_registradas(reunion, partes=None):

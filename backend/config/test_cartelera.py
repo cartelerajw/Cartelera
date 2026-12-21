@@ -21,6 +21,16 @@ from reuniones.models import Apoyo, Asignacion, Parte, Reunion
 
 
 class CarteleraTests(TestCase):
+    def test_historial_reciente_excluye_borradores_y_cancelados(self):
+        ayer = self.hoy - timedelta(days=1)
+        Salida.objects.create(fecha=ayer, hora="10:00", lugar=self.lugar, estado="publicado")
+        cancelada = Salida.objects.create(fecha=self.hoy, hora="11:00", lugar=self.lugar, estado="cancelado")
+        fechas = {"desde": ayer.isoformat(), "hasta": self.hoy.isoformat()}
+        normal = self.client.get("/api/salidas/", fechas).json()["resultados"]
+        reciente = self.client.get("/api/salidas/", {**fechas, "orden": "reciente"}).json()["resultados"]
+        self.assertIn(cancelada.pk, [r["id"] for r in normal])
+        self.assertEqual([r["fecha"] for r in reciente], [self.hoy.isoformat(), ayer.isoformat()])
+
     @classmethod
     def setUpTestData(cls):
         cls.hoy = timezone.localdate()

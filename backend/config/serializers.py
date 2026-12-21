@@ -3,7 +3,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 from congregacion.models import Grupo, Precursor
-from organizacion.models import Limpieza, Responsabilidad
+from organizacion.models import Agasajo, Limpieza, Responsabilidad
 from predicacion.models import Manzana, Salida, Territorio, TurnoExhibidor
 from reuniones.models import Apoyo, Asignacion, Parte, Reunion
 from reuniones.horarios import calcular
@@ -186,6 +186,12 @@ class LimpiezaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Limpieza
         fields = ["id", "inicio", "fin", "grupo", "superintendente", "auxiliar", "notas", "estado"]
+
+
+class AgasajoSerializer(LimpiezaSerializer):
+    class Meta:
+        model = Agasajo
+        fields = ["id", "fecha", "grupo", "superintendente", "auxiliar", "estado"]
 
 
 class PrecursorSerializer(serializers.ModelSerializer):

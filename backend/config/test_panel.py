@@ -192,6 +192,7 @@ class PanelTests(TestCase):
             {"nombre": "Grupo artificial", "superintendente": persona, "activo": True},
         )
         guardar("integrantes", {"grupo": grupo, "persona": persona, "activo": True})
+        guardar("agasajo", {"fecha": "2026-10-18", "grupo": grupo, "estado": "borrador"})
         territorio = guardar(
             "territorios", {"codigo": "ENSAYO", "color": "#163f5c", "activo": True}
         )

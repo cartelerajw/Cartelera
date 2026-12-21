@@ -56,6 +56,7 @@ urlpatterns = [
         name="siguiente_reunion",
     ),
     path("api/limpieza/", cartelera.limpieza, name="limpieza"),
+    path("api/agasajo/", cartelera.agasajo, name="agasajo"),
     path("api/grupos/", cartelera.grupos, name="grupos"),
     path("api/precursores/", cartelera.precursores, name="precursores"),
     path(

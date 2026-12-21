@@ -167,7 +167,7 @@ class EditorReunionTests(TestCase):
         opciones = dict(opciones_roles())
         self.assertIn(CLAVE_ORACIONES, opciones)
         self.assertNotIn("reunion.entre_semana.oración inicial", opciones)
-        self.assertIn("reunion.entre_semana.presidente", opciones)
+        self.assertNotIn("reunion.entre_semana.presidente", opciones)
         self.assertIn("reunion.publica.presidente", opciones)
 
         self.datos["tipo"] = "publica"
@@ -180,6 +180,31 @@ class EditorReunionTests(TestCase):
         catalogo = self.client.get(url, {"tipo": "publica"}).json()
         self.assertTrue(catalogo["personas"][0]["habilitaciones"]["oracion final"])
         self.assertEqual(self.crear()["tipo"], "publica")
+
+    def test_catalogo_excluye_funciones_no_asignables_y_no_aplica_listas_antiguas(self):
+        from congregacion.habilitados import CLAVE_ORACIONES, opciones_roles
+
+        excluidas = (
+            "reunion.entre_semana.presidente",
+            "reunion.especial.oración",
+            "reunion.publica.orador visitante",
+            "responsabilidad.coordinador",
+        )
+        for rol in (*excluidas, CLAVE_ORACIONES):
+            ListaHabilitados.objects.create(rol=rol)
+        self.assertTrue(set(excluidas).isdisjoint(dict(opciones_roles())))
+
+        self.datos["tipo"] = "publica"
+        self.datos["partes"][0]["asignaciones"][0]["rol"] = "Orador visitante"
+        self.assertEqual(self.crear()["tipo"], "publica")
+        self.datos["tipo"] = "especial"
+        self.datos["partes"][0]["asignaciones"][0]["rol"] = "Oración"
+        self.assertEqual(self.crear()["tipo"], "especial")
+        self.datos["tipo"] = "entre_semana"
+        self.datos["partes"][0]["asignaciones"][0]["rol"] = "Presidente"
+        self.persona.nombramiento = Persona.Nombramiento.ANCIANO
+        self.persona.save(update_fields=["nombramiento"])
+        self.assertEqual(self.crear()["tipo"], "entre_semana")
 
     def test_conflicto_en_hijos_y_original_publicado_permanece(self):
         doc = self.crear()

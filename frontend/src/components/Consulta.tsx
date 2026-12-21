@@ -18,7 +18,15 @@ import { FichaPersonal } from "./FichaPersonal";
 import { EditorReunion } from "./EditorReunion";
 import { EditorPredicacion } from "./EditorPredicacion";
 import { Panel } from "./Panel";
+import { ResponsabilidadesResumen } from "./ResponsabilidadesResumen";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
+import { UltimoProgramaPublicado } from "./UltimoProgramaPublicado";
+
+const nombresMeses = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
 export function Consulta({
   seccion,
   permisos,
@@ -34,6 +42,9 @@ export function Consulta({
     hasta: sumarDias(hoy, 42),
   });
   const [pagina, setPagina] = useState(1);
+  const [mesElegido, setMesElegido] = useState(hoy.slice(5, 7));
+  const [anioElegido, setAnioElegido] = useState(hoy.slice(0, 4));
+  const [errorFechas, setErrorFechas] = useState("");
   const [datos, setDatos] = useState<Pagina | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -55,6 +66,7 @@ export function Consulta({
     predicacion: "salidas",
     conductores: "salidas",
     limpieza: "limpieza",
+    agasajo: "agasajo",
     grupos: "grupos",
     precursores: "precursores",
     responsabilidades: "responsabilidades",
@@ -102,6 +114,7 @@ export function Consulta({
     "reunion-publica",
     "apoyo",
     "limpieza",
+    "agasajo",
     "conductores",
     "exhibidores",
     "mi-ficha",
@@ -144,7 +157,18 @@ export function Consulta({
     setDesde(d);
     setHasta(h);
     setPeriodo({ desde: d, hasta: h });
+    setMesElegido(d.slice(5, 7));
+    setAnioElegido(d.slice(0, 4));
+    setErrorFechas("");
     setPagina(1);
+  }
+  function consultarMes() {
+    if (!/^[1-9]\d{3}$/.test(anioElegido) || Number(anioElegido) > 9998) {
+      setErrorFechas("Ingresá un año válido de cuatro cifras.");
+      return;
+    }
+    const fechas = periodoMes(`${anioElegido}-${mesElegido}-01`);
+    filtrar(fechas.desde, fechas.hasta);
   }
   function mes(offset: number) {
     const fechas = periodoMes(periodo.desde, offset);
@@ -241,7 +265,10 @@ export function Consulta({
       className={`consulta consulta-${seccion}`}
       aria-labelledby="titulo-seccion"
     >
-      <div className="encabezado-seccion">
+      <a href="#inicio" className="volver no-imprimir">
+        ← Volver a la cartelera
+      </a>
+      <header className="encabezado-seccion">
         <div>
           <h1 id="titulo-seccion">{descriptor.titulo}</h1>
           <p>{descriptor.descripcion}</p>
@@ -250,7 +277,7 @@ export function Consulta({
           !(
             edicion?.tarea === "reuniones" && edicion.tipo === "entre_semana"
           ) && (
-            <div className="acciones no-imprimir">
+            <div className="acciones acciones-consulta no-imprimir" role="group" aria-label="Impresión y descarga">
               <button
                 className="boton secundario"
                 onClick={() => window.print()}
@@ -267,13 +294,11 @@ export function Consulta({
               )}
             </div>
           )}
-      </div>
-      <a href="#inicio" className="volver no-imprimir">
-        ← Volver a la cartelera
-      </a>
+      </header>
       {!edicion && (puedeCrear || puedeEditar) && (
         <div
           className="acciones edicion-en-pagina no-imprimir"
+          role="group"
           aria-label="Edición de esta sección"
         >
           {puedeCrear && (
@@ -361,24 +386,32 @@ export function Consulta({
       )}
       {calendario && !edicion && (
         <div className="filtros no-imprimir">
-          <label className="selector-mes">
-            Mes / año
-            <input
-              type="month"
-              value={
-                periodo.desde === periodoMes(periodo.desde).desde &&
-                periodo.hasta === periodoMes(periodo.desde).hasta
-                  ? periodo.desde.slice(0, 7)
-                  : ""
-              }
-              onChange={(e) => {
-                if (e.target.value) {
-                  const fechas = periodoMes(`${e.target.value}-01`);
-                  filtrar(fechas.desde, fechas.hasta);
-                }
-              }}
-            />
-          </label>
+          <form className="selector-mes" onSubmit={(e) => { e.preventDefault(); consultarMes(); }}>
+            <label>
+              Mes
+              <select value={mesElegido} onChange={(e) => setMesElegido(e.target.value)}>
+                {nombresMeses.map((nombre, i) => (
+                  <option value={String(i + 1).padStart(2, "0")} key={nombre}>{nombre}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Año
+              <input type="text" inputMode="numeric" size={4} maxLength={4}
+                value={anioElegido} onChange={(e) => setAnioElegido(e.target.value)} />
+            </label>
+            <button type="submit" className="enlace-boton">Consultar mes</button>
+          </form>
+          <div className="acciones acciones-fechas">
+            <button className="enlace-boton" onClick={() => mes(-1)}>
+              Mes anterior
+            </button>
+            {["entre-semana", "reunion-publica", "apoyo"].includes(seccion) && (
+              <button className="enlace-boton" onClick={() => void siguienteReunion()}>
+                Siguiente reunión
+              </button>
+            )}
+          </div>
           <details className="fechas-personalizadas">
             <summary>Más fechas</summary>
             <div className="acciones fechas-secundarias">
@@ -394,9 +427,6 @@ export function Consulta({
               >
                 Próximos 7 días
               </button>
-              <button className="enlace-boton" onClick={() => mes(0)}>
-                Mes seleccionado
-              </button>
               <button className="enlace-boton" onClick={() => mes(1)}>
                 Mes siguiente
               </button>
@@ -404,12 +434,16 @@ export function Consulta({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (desde > hasta) {
+                  setErrorFechas("La fecha «Hasta» debe ser igual o posterior a «Desde».");
+                  return;
+                }
                 filtrar(desde, hasta);
               }}
             >
               <label>
                 Desde
-                <input
+                  <input
                   type="date"
                   value={desde}
                   onChange={(e) => setDesde(e.target.value)}
@@ -430,19 +464,7 @@ export function Consulta({
               </button>
             </form>
           </details>
-          <div className="acciones">
-            <button className="enlace-boton" onClick={() => mes(-1)}>
-              Mes anterior
-            </button>
-            {["entre-semana", "reunion-publica", "apoyo"].includes(seccion) && (
-              <button
-                className="enlace-boton"
-                onClick={() => void siguienteReunion()}
-              >
-                Siguiente reunión
-              </button>
-            )}
-          </div>
+          {errorFechas && <p className="aviso error error-filtro-fechas" role="alert">{errorFechas}</p>}
         </div>
       )}
       {calendario && !edicion && (
@@ -474,9 +496,15 @@ export function Consulta({
                   {datos.total > 50 && ` · Página ${datos.pagina}`}
                 </p>
                 {datos.resultados.length === 0 ? (
-                  <p className="vacio">
+                  seccion === "predicacion" || seccion === "limpieza" ? (
+                    <UltimoProgramaPublicado key={periodo.desde}
+                      endpoint={seccion === "predicacion" ? "salidas" : "limpieza"}
+                      antesDe={periodo.desde} abrir={filtrar} />
+                  ) : <p className="vacio">
                     No hay información publicada para esta consulta.
                   </p>
+                ) : seccion === "responsabilidades" ? (
+                  <ResponsabilidadesResumen registros={datos.resultados} editar={puedeEditar ? editar : undefined} />
                 ) : (
                   <div className="lista-programas">
                     {datos.resultados.map((r) => (

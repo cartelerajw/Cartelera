@@ -152,11 +152,13 @@ export function Programa({
               )}
             </>
           )}
-          {seccion === "limpieza" && (
+          {(seccion === "limpieza" || seccion === "agasajo") && (
             <>
               <h3>{r.grupo}</h3>
-              <p>Hasta {fechaLegible(r.fin)}</p>
+              {seccion === "limpieza" && <>
+                <p>Hasta {fechaLegible(r.fin)}</p>
                 <p>Limpieza de Vida y Ministerio y la Reunión de Fin de Semana.</p>
+              </>}
                 <p>
                   <strong>Superintendente:</strong> {r.superintendente || "Por asignar"}
                   <br />

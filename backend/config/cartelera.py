@@ -10,10 +10,11 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Grupo, Persona, Precursor
-from organizacion.models import Limpieza, Responsabilidad
+from organizacion.models import Agasajo, Limpieza, Responsabilidad
 from predicacion.models import Salida, Territorio, TurnoExhibidor
 from reuniones.models import Reunion
 from .serializers import (
+    AgasajoSerializer,
     ExhibidorSerializer,
     GrupoSerializer,
     LimpiezaSerializer,
@@ -74,9 +75,12 @@ def reuniones_queryset():
 @permission_classes([AllowAny])
 def salidas(request):
     start, end = periodo(request)
+    salidas_publicas = salidas_queryset().exclude(estado="borrador").filter(fecha__range=(start, end))
+    if request.query_params.get("orden") == "reciente":
+        salidas_publicas = salidas_publicas.filter(estado="publicado").order_by("-fecha", "-hora", "-pk")
     return paginar(
         request,
-        salidas_queryset().exclude(estado="borrador").filter(fecha__range=(start, end)),
+        salidas_publicas,
         SalidaSerializer,
     )
 
@@ -148,13 +152,25 @@ def siguiente_reunion(request):
 @permission_classes([AllowAny])
 def limpieza(request):
     start, end = periodo(request)
+    semanas = Limpieza.objects.select_related("grupo__superintendente", "grupo__auxiliar").exclude(
+        estado="borrador"
+    ).filter(inicio__lte=end, fin__gte=start)
+    if request.query_params.get("orden") == "reciente":
+        semanas = semanas.filter(estado="publicado").order_by("-inicio", "-pk")
     return paginar(
         request,
-        Limpieza.objects.select_related("grupo__superintendente", "grupo__auxiliar")
-        .exclude(estado="borrador")
-        .filter(inicio__lte=end, fin__gte=start),
+        semanas,
         LimpiezaSerializer,
     )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def agasajo(request):
+    start, end = periodo(request)
+    return paginar(request, Agasajo.objects.filter(
+        estado="publicado", fecha__range=(start, end)
+    ).select_related("grupo__superintendente", "grupo__auxiliar"), AgasajoSerializer)
 
 
 @api_view(["GET"])

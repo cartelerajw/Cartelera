@@ -84,6 +84,7 @@ function crearDatos(hoy: string): Record<string, Registro[]> {
     precursores: [personas[2], personas[5], personas[10]].map((persona, i) => ({
       id: i + 1, persona, tipo: "Regular", fecha_referencia: lunes,
     })),
+    agasajo: [],
     salidas: semanas.flatMap((inicio, i) => [
       { id: 2 * i + 1, fecha: sumarDias(inicio, 4), hora: "16:00:00", estado: "publicado", modalidad: "presencial",
         lugar: "Punto de encuentro de ejemplo", conductor: personas[2], auxiliar: personas[3], territorios: ["DEMO-01"] },
@@ -135,6 +136,12 @@ export function consultarDemostracionPages(url: string, hoy = fechaLocal()): Pag
     resultados = endpoint === "limpieza"
       ? resultados.filter(r => r.inicio! <= hasta && r.fin! >= desde)
       : resultados.filter(r => desde <= r.fecha! && r.fecha! <= hasta);
+  }
+  if ((endpoint === "limpieza" || endpoint === "salidas") && searchParams.get("orden") === "reciente") {
+    resultados = resultados.filter(r => r.estado === "publicado").sort(
+      (a, b) => (b.fecha ?? b.inicio ?? "").localeCompare(a.fecha ?? a.inicio ?? "") ||
+        (b.hora ?? "").localeCompare(a.hora ?? "") || b.id - a.id,
+    );
   }
   const pagina = Number(searchParams.get("pagina") ?? 1);
   if (!Number.isInteger(pagina) || pagina < 1)

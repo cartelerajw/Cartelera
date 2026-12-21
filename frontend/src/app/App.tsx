@@ -47,6 +47,9 @@ export function App() {
   const [contraste, setContraste] = useState(
     () => localStorage.getItem("contraste") === "true",
   );
+  const [temaOscuro, setTemaOscuro] = useState(
+    () => localStorage.getItem("cartelera-tema") === "oscuro",
+  );
   useEffect(() => {
     const update = (event: HashChangeEvent) => {
       if (window.location.hash === "#contenido") {
@@ -104,12 +107,25 @@ export function App() {
     localStorage.setItem("contraste", String(contraste));
   }, [letraGrande, contraste]);
   useEffect(() => {
+    const tema = temaOscuro ? "oscuro" : "claro";
+    document.documentElement.dataset.tema = tema;
+    localStorage.setItem("cartelera-tema", tema);
+  }, [temaOscuro]);
+  useEffect(() => {
     document.documentElement.classList.toggle("letra-grande", letraGrande);
     document.documentElement.classList.toggle("alto-contraste", contraste);
   }, [letraGrande, contraste]);
   const mapa = seccion === "territorios";
   const preferencias = (
     <div className="preferencias no-imprimir">
+      <button
+        className="enlace-boton"
+        type="button"
+        aria-pressed={temaOscuro}
+        onClick={() => setTemaOscuro((v) => !v)}
+      >
+        Modo oscuro
+      </button>
       <button
         className="enlace-boton"
         aria-pressed={letraGrande}

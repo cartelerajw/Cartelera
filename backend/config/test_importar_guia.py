@@ -1,9 +1,10 @@
 from unittest.mock import patch
+from datetime import date
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client
 from reuniones.models import Reunion
-from reuniones.guia import MAX_PDF_BYTES, leer_pdf
+from reuniones.guia import MAX_PDF_BYTES, analizar_semana, leer_pdf
 
 
 class ImportarGuiaTests(TestCase):
@@ -19,6 +20,23 @@ class ImportarGuiaTests(TestCase):
         return SimpleUploadedFile(
             "guia.pdf", b"%PDF-ficticio", content_type="application/pdf"
         )
+
+    def test_cancion_y_oracion_duran_cinco_minutos_sin_absorber_las_palabras(self):
+        texto = (
+            "Canción 10 y oración Palabras de introducción (1 min.)\n"
+            "TESOROS DE LA BIBLIA\n1. Parte inicial (8 mins.)\n"
+            "SEAMOS MEJORES MAESTROS\n2. Demostración (3 mins.)\n"
+            "NUESTRA VIDA CRISTIANA\nCanción 20\n3. Parte final (10 mins.)\n"
+            "Palabras de conclusión (3 mins.) Canción 30 y oración"
+        )
+        partes = analizar_semana(texto, date(2026, 11, 2), date(2026, 11, 8), "Referencia", [1])["partes"]
+        por_titulo = {parte["titulo"]: parte for parte in partes}
+        for titulo in ("Canción 10 y oración", "Canción 30 y oración"):
+            self.assertEqual(por_titulo[titulo]["duracion_minutos"], 5)
+            self.assertEqual(por_titulo[titulo]["asignaciones"][0]["rol"], "Oración")
+        self.assertEqual(por_titulo["Palabras de introducción"]["duracion_minutos"], 1)
+        self.assertEqual(por_titulo["Palabras de conclusión"]["duracion_minutos"], 3)
+        self.assertIsNone(por_titulo["Canción 20"]["duracion_minutos"])
 
     @patch("config.importar_guia.leer_pdf")
     def test_analizar_no_escribe_y_avisa_programas_existentes(self, leer):

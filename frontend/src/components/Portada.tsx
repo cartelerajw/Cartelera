@@ -17,6 +17,7 @@ const imagenes: Partial<Record<Seccion, string>> = {
   "reunion-publica": publica,
   apoyo,
   limpieza,
+  agasajo: limpieza,
   grupos,
   precursores,
   responsabilidades,
@@ -35,7 +36,7 @@ const categorias: { titulo: string; secciones: Seccion[] }[] = [
   },
   {
     titulo: "Congregación",
-    secciones: ["limpieza", "grupos", "precursores", "responsabilidades"],
+    secciones: ["limpieza", "agasajo", "grupos", "precursores", "responsabilidades"],
   },
   { titulo: "Mi espacio", secciones: ["mi-ficha", "conductores"] },
 ];

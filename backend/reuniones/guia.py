@@ -110,8 +110,7 @@ def analizar_semana(texto, inicio, fin, referencia, paginas):
         )
     partes = [
         parte("Encabezado", "informativa", "Referencia semanal", texto=referencia),
-        parte("Apertura", "cancion", f"Canción {apertura[1]}"),
-        parte("Apertura", "oracion", "Oración inicial", roles=["Oración"]),
+        parte("Apertura", "cancion", f"Canción {apertura[1]} y oración", 5, ["Oración"]),
         parte(
             "Apertura",
             "introduccion",
@@ -183,8 +182,7 @@ def analizar_semana(texto, inicio, fin, referencia, paginas):
                 int(cierre[1]),
                 ["Presidente"],
             ),
-            parte("Cierre", "cancion", f"Canción {cierre[2]}"),
-            parte("Cierre", "oracion", "Oración final", roles=["Oración"]),
+            parte("Cierre", "cancion", f"Canción {cierre[2]} y oración", 5, ["Oración"]),
         ]
     )
     return {
@@ -196,7 +194,7 @@ def analizar_semana(texto, inicio, fin, referencia, paginas):
         "advertencias": [
             "Revisa el texto extraído frente al PDF antes de guardar.",
             "Los tipos y puestos son sugeridos y editables; no establecen requisitos de publicación.",
-            "Las canciones y oraciones no tienen duración indicada; revisa los horarios.",
+            "La canción intermedia queda con duración pendiente; revisa los horarios.",
         ],
     }
 

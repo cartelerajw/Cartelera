@@ -1226,7 +1226,9 @@ footer {
 .consulta .encabezado-seccion p { margin: .4rem 0 0; font-size: .875rem; }
 .consulta > .volver { min-height: 2.75rem; display: inline-flex; align-items: center; margin-bottom: .25rem; }
 .consulta .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem; }
-.consulta .selector-mes { margin: 0; font-size: .875rem; }
+.consulta .selector-mes { display: flex; align-items: flex-end; margin: 0; font-size: .875rem; }
+.selector-mes input { width: 5.5rem; }
+.error-filtro-fechas { order: 3; flex-basis: 100%; margin: 0; }
 .consulta .filtros > .acciones { order: 1; }
 .consulta .fechas-personalizadas { order: 2; margin: 0; }
 .consulta .fechas-personalizadas[open] { flex-basis: 100%; }

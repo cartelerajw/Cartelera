@@ -1,0 +1,232 @@
+@media screen {
+  .pagina:not(.pagina-mapa) {
+    width: 100%;
+    max-width: 96rem;
+    padding-inline: clamp(1rem, 3vw, 3rem);
+  }
+  .pagina-portada .portada,
+  .consulta:not(.consulta-mapa),
+  .editor-programa,
+  .admin-figma {
+    max-width: none;
+  }
+  .pagina-portada .cabecera {
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pagina-portada .cabecera > .acciones {
+    position: static;
+  }
+  .pagina-portada .preferencias {
+    justify-content: flex-end;
+  }
+  .preferencias {
+    align-items: center;
+    gap: .25rem 1rem;
+  }
+  .pagina-portada .tarjetas-portada {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  }
+  .pagina-portada .tarjeta-foto {
+    height: clamp(9rem, 12vw, 12rem);
+  }
+  .consulta :is(.programa, .panel-formulario) {
+    min-width: 0;
+  }
+  .consulta:not(.consulta-mapa) > .volver {
+    margin: 0;
+  }
+  .consulta:not(.consulta-mapa) > .encabezado-seccion {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    text-align: start;
+    gap: .65rem 1.25rem;
+    padding: .25rem 0 .85rem;
+    margin: 0;
+  }
+  .consulta .encabezado-seccion > .acciones-consulta,
+  .consulta > .edicion-en-pagina,
+  .consulta .filtros .acciones-fechas {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    margin: 0;
+    gap: .5rem;
+  }
+  .consulta > .edicion-en-pagina {
+    margin-bottom: .75rem;
+  }
+  .consulta .filtros {
+    align-items: flex-end;
+    gap: .65rem;
+  }
+  .consulta .selector-mes {
+    gap: .5rem;
+  }
+  .consulta .filtros :is(.selector-mes input, .selector-mes select, .enlace-boton, summary) {
+    min-height: 2.75rem;
+  }
+  .consulta .fechas-personalizadas summary {
+    padding-block: .55rem;
+  }
+}
+
+@media screen and (max-width: 36rem) {
+  .pagina-portada .tarjetas-portada {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pagina-portada .preferencias {
+    justify-content: flex-start;
+  }
+  .consulta:not(.consulta-mapa) > .encabezado-seccion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen {
+  :root[data-tema="oscuro"]:not(.alto-contraste) {
+    color-scheme: dark;
+    --fondo-oscuro: #14191f;
+    --superficie-oscura: #1e2630;
+    --superficie-elevada-oscura: #293541;
+    --borde-oscuro: #455566;
+    --texto-oscuro: #edf2f6;
+    --texto-secundario-oscuro: #bccbd8;
+    --enlace-oscuro: #a7d4f5;
+    --dorado-oscuro: #40361f;
+    --dorado-texto-oscuro: #f1d890;
+    color: var(--texto-oscuro);
+    background: var(--fondo-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(body, .pagina:has(> main > .consulta)) {
+    background: var(--fondo-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(.consulta, .editor-visual-vida, .consulta .encabezado-seccion h1, .marca, .pagina-portada .marca) {
+    color: var(--texto-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(a:not(.boton, .tarjeta-foto), .enlace-boton) {
+    color: var(--enlace-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(
+    .ayuda, .marca small, .categoria-portada > h2, .metadatos-actividad,
+    .publica-filas dt, .apoyo-cuadricula dt, .apoyo-etiqueta, .asignaciones-actividad dt,
+    .hoja-semana, .hoja-resumen p, .hoja-columnas, .hoja-tema > small,
+    .hoja-vida .vacio, .hoja-vida .campo-detalle, .persona-integrada > label,
+    .persona-nombre-extenso, .estado-puesto, .hoja-ajustes summary, footer
+  ) {
+    color: var(--texto-secundario-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(
+    .programa, .filtros, .vacio, .barra-editor, .edicion-contextual, .panel-formulario,
+    .hoja-preparacion, .historial-asignaciones, .saltar, .tarjeta, .servicio,
+    .hoja-vida, .hoja-encabezado, .hoja-revision, .hoja-banda,
+    .mapa-controles, .mapa-ficha, .mapa-editor-lateral, .mapa-accesibilidad .preferencias
+  ) {
+    background: var(--superficie-oscura);
+    color: var(--texto-oscuro);
+    border-color: var(--borde-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(
+    input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea,
+    .boton.secundario, .consulta .filtros .enlace-boton,
+    .editor-programa button:not(.boton, .enlace-boton),
+    .consulta .asignaciones-actividad, .apoyo-cuadricula > div, .selector-opciones,
+    .persona-desplegable, .editor-visual-vida .hoja-vida button.texto-editable:hover, [role="listbox"]
+  ) {
+    background: var(--superficie-elevada-oscura);
+    color: var(--texto-oscuro);
+    border-color: var(--borde-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) .consulta {
+    --acento: #3f6385;
+    --suave: var(--dorado-oscuro);
+    --texto-seccion: var(--dorado-texto-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(
+    .consulta .programa-cabecera, .publica-fecha, .hoja-tabla thead,
+    .hoja-tabla-seccion, .revision-publicacion, .panel-privado
+  ) {
+    background: var(--dorado-oscuro);
+    color: var(--dorado-texto-oscuro);
+    border-color: var(--borde-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(
+    .fecha-programa, .apoyo-resumen h2, .programa-cabecera time, .estado-puesto.pendiente
+  ) {
+    color: var(--dorado-texto-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) .admin-figma {
+    --admin-papel: var(--superficie-oscura);
+    --admin-campo: var(--superficie-elevada-oscura);
+    --admin-borde: var(--borde-oscuro);
+    --admin-fecha: var(--dorado-oscuro);
+    color: var(--texto-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) .persona-desplegable li[aria-selected="true"] {
+    background: var(--dorado-oscuro);
+    color: var(--dorado-texto-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :is(.error-campo, .panel-campo-error) {
+    color: #ffb9be;
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) .aviso {
+    background: #19372f;
+    color: #d2f2e4;
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) .aviso.error {
+    background: #4a252b;
+    color: #ffdadc;
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) .aviso.alerta {
+    background: var(--dorado-oscuro);
+    color: var(--dorado-texto-oscuro);
+  }
+  :root[data-tema="oscuro"]:not(.alto-contraste) :focus-visible {
+    outline-color: #f1c86f;
+  }
+}
+.responsabilidades-cuadricula {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  gap: .85rem;
+  align-items: start;
+}
+.consulta .responsabilidad-tarjeta {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.responsabilidad-tarjeta h2 {
+  margin: 0;
+  padding: .65rem .9rem;
+  font-size: 1.05rem;
+  background: var(--suave);
+  color: var(--texto-seccion);
+}
+.responsabilidad-tarjeta dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .55rem .9rem;
+  margin: 0;
+  padding: .75rem .9rem;
+}
+.responsabilidad-tarjeta dt {
+  font-size: .78rem;
+  font-weight: 700;
+}
+.responsabilidad-tarjeta dd {
+  margin: 0;
+}
+.responsabilidad-tarjeta dd p {
+  margin: .2rem 0;
+}
+.responsabilidad-tarjeta dd button {
+  display: block;
+}
+.alto-contraste .responsabilidad-tarjeta h2 {
+  background: white;
+  color: black;
+  border-bottom: 1px solid;
+}
+

@@ -20,7 +20,7 @@ from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona, Pr
 from congregacion.forms import ListaHabilitadosForm
 from reuniones.habilitaciones import validar_habilitaciones_registradas
 from reuniones.models import RequisitoPuesto
-from organizacion.models import Limpieza, Responsabilidad
+from organizacion.models import Agasajo, Limpieza, Responsabilidad
 from organizacion.rotacion import datos_grupo
 from predicacion.forms import TrabajoForm, SalidaForm
 from predicacion.models import Campania
@@ -135,6 +135,13 @@ MODULOS = {
         "Organización",
         "Semanas de limpieza",
         "inicio fin grupo notas estado",
+        "grupo__nombre",
+    ),
+    "agasajo": (
+        Agasajo,
+        "Organización",
+        "Agasajo de oradores",
+        "fecha grupo estado",
         "grupo__nombre",
     ),
     "precursores": (

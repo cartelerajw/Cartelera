@@ -6,6 +6,7 @@ export type Seccion =
   | "apoyo"
   | "territorios"
   | "limpieza"
+  | "agasajo"
   | "grupos"
   | "precursores"
   | "responsabilidades"
@@ -63,6 +64,12 @@ export const secciones: {
     titulo: "Grupos",
     descripcion: "Integrantes y responsables.",
     icono: "◎",
+  },
+  {
+    id: "agasajo",
+    titulo: "Agasajo de oradores",
+    descripcion: "Grupos asignados para recibir al orador después de la reunión.",
+    icono: "✧",
   },
   {
     id: "precursores",
@@ -345,6 +352,7 @@ export const endpoints: Partial<Record<Seccion, string>> = {
   apoyo: "reuniones",
   territorios: "territorios",
   limpieza: "limpieza",
+  agasajo: "agasajo",
   grupos: "grupos",
   precursores: "precursores",
   responsabilidades: "responsabilidades",

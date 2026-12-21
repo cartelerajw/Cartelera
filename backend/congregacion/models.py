@@ -46,9 +46,10 @@ class ListaHabilitados(models.Model):
         verbose_name_plural = "listas de habilitados"
 
     def __str__(self):
-        from .habilitados import etiqueta_rol
+        from .habilitados import admite_lista, etiqueta_rol
 
-        return etiqueta_rol(self.rol)
+        etiqueta = etiqueta_rol(self.rol)
+        return etiqueta if admite_lista(self.rol) else f"{etiqueta} (lista inactiva)"
 
 
 class Grupo(models.Model):

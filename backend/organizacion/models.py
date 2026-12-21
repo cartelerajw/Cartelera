@@ -59,6 +59,24 @@ class Limpieza(models.Model):
         return f"{self.inicio} — {self.grupo}"
 
 
+class Agasajo(models.Model):
+    fecha = models.DateField("domingo", unique=True)
+    grupo = models.ForeignKey(Grupo, on_delete=models.PROTECT, verbose_name="grupo")
+    estado = models.CharField(max_length=15, choices=ESTADOS, default="borrador")
+
+    class Meta:
+        ordering = ["fecha"]
+        verbose_name = "agasajo de oradores"
+        verbose_name_plural = "agasajos de oradores"
+
+    def clean(self):
+        if self.fecha and self.fecha.weekday() != 6:
+            raise ValidationError({"fecha": "Selecciona la fecha del domingo."})
+
+    def __str__(self):
+        return f"{self.fecha} — {self.grupo}"
+
+
 class Responsabilidad(models.Model):
     titulo = models.CharField("responsabilidad", max_length=200)
     persona = models.ForeignKey(
@@ -69,11 +87,6 @@ class Responsabilidad(models.Model):
     )
     activo = models.BooleanField("activa", default=True)
     notas = models.TextField("notas públicas", blank=True)
-
-    def clean(self):
-        from congregacion.habilitados import clave_responsabilidad, validar_cambio_lista
-
-        validar_cambio_lista(self, clave_responsabilidad(self.titulo), "persona", "titulo")
 
     class Meta:
         ordering = ["titulo", "persona__nombre"]
