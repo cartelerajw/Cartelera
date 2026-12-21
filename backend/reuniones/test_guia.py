@@ -27,7 +27,7 @@ class GuiaTests(SimpleTestCase):
         semana = analizar_paginas([pagina()], 2026)["semanas"][0]
         self.assertEqual(semana["inicio"], "2026-11-02")
         self.assertEqual(semana["referencia"], "TEXTO 49, 50")
-        self.assertEqual(len(semana["partes"]), 12)
+        self.assertEqual(len(semana["partes"]), 10)
         self.assertTrue(
             all(
                 a["persona"] is None
@@ -42,13 +42,13 @@ class GuiaTests(SimpleTestCase):
             [a["rol"] for a in demo["asignaciones"]], ["Estudiante", "Ayudante"]
         )
         self.assertEqual(demo["duracion_minutos"], 3)
-        self.assertTrue(
-            all(
-                p["duracion_minutos"] is None
-                for p in semana["partes"]
-                if p["tipo_actividad"] in ("cancion", "oracion")
-            )
-        )
+        partes = semana["partes"]
+        self.assertEqual([p["tipo_actividad"] for p in partes[1:3]], ["cancion", "introduccion"])
+        self.assertEqual([p["tipo_actividad"] for p in partes[-2:]], ["conclusion", "cancion"])
+        self.assertEqual([p["duracion_minutos"] for p in [*partes[1:3], *partes[-2:]]], [5, 1, 3, 5])
+        for p in (partes[1], partes[-1]):
+            self.assertEqual([a["rol"] for a in p["asignaciones"]], ["Oración"])
+        self.assertIsNone(next(p for p in partes if p["titulo"] == "Canción 44")["duracion_minutos"])
 
     def test_continuacion_de_semana_en_segunda_pagina(self):
         texto = pagina()

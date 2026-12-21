@@ -48,6 +48,7 @@ interface Registro {
   contexto: string;
   datos: Valores;
   version: string;
+  pdf_nombre?: string;
 }
 interface Lista {
   campos: Campo[];
@@ -104,6 +105,8 @@ export function Panel({
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [edicion, setEdicion] = useState<Registro | "nuevo" | null>(null);
+  const [archivoPdf, setArchivoPdf] = useState<File | null>(null);
+  const [quitarPdf, setQuitarPdf] = useState(false);
   const [valores, setValores] = useState<Valores>({});
   const [errores, setErrores] = useState<Record<string, string[]>>({});
   const [firmaInicial, setFirmaInicial] = useState<string | null>(null);
@@ -215,10 +218,12 @@ export function Panel({
   const cambiado = Boolean(
     edicion &&
       lista &&
-      (base || firmaFormulario(valores, lista.campos) !== firmaInicial),
+      (base || archivoPdf || quitarPdf || firmaFormulario(valores, lista.campos) !== firmaInicial),
   );
   useCambiosPendientes(cambiado);
   useEffect(() => {
+    setArchivoPdf(null);
+    setQuitarPdf(false);
     if (!edicion) return;
     requestAnimationFrame(() =>
       document
@@ -341,17 +346,24 @@ export function Panel({
     setErrores({});
     try {
       const editando = edicion !== "nuevo";
+      const datos = { ...valores, ...(estado ? { estado } : {}) };
+      const multipart = tarea.id === "anuncios" && (archivoPdf || quitarPdf) ? new FormData() : null;
+      if (multipart) {
+        for (const [campo, valor] of Object.entries(datos)) multipart.set(campo, String(valor ?? ""));
+        if (archivoPdf) multipart.set("archivo_pdf", archivoPdf);
+        if (quitarPdf) multipart.set("quitar_pdf", "true");
+      }
       const response = await fetch(
         `/api/panel/${tarea.id}/${editando ? `${edicion.id}/` : ""}${!editando && base ? `?base=${base.id}` : ""}`,
         {
           method: editando ? "PUT" : "POST",
           credentials: "same-origin",
           headers: {
-            "Content-Type": "application/json",
+            ...(!multipart && { "Content-Type": "application/json" }),
             "X-CSRFToken": leerTokenCsrf(),
             ...(editando ? { "If-Match": edicion.version } : {}),
           },
-          body: JSON.stringify({ ...valores, ...(estado ? { estado } : {}) }),
+          body: multipart ?? JSON.stringify(datos),
         },
       );
       comprobarRespuestaEdicion(response);
@@ -499,6 +511,32 @@ export function Panel({
           </div>
         )}
         <fieldset disabled={guardando || calculandoRotacion}>
+          {tarea.id === "anuncios" && (
+            <div className="panel-campo">
+              <label>
+                Adjuntar PDF
+                <input type="file" accept="application/pdf,.pdf" onChange={(event) => {
+                  const archivo = event.target.files?.[0] ?? null;
+                  if (archivo && archivo.size > 3_000_000) {
+                    event.target.value = "";
+                    setArchivoPdf(null);
+                    setErrores({ archivo_pdf: ["El PDF debe pesar como máximo 3 MB."] });
+                    return;
+                  }
+                  setArchivoPdf(archivo);
+                  setQuitarPdf(false);
+                  setErrores({});
+                }} />
+              </label>
+              <small className="ayuda">Hasta 3 MB. Al publicar el anuncio, cualquier visitante podrá descargar el archivo.</small>
+              {!archivoPdf && edicion !== "nuevo" && edicion?.pdf_nombre && (
+                <label className="casilla">
+                  <input type="checkbox" checked={quitarPdf} onChange={(e) => setQuitarPdf(e.target.checked)} />
+                  Quitar PDF adjunto ({edicion.pdf_nombre})
+                </label>
+              )}
+            </div>
+          )}
           {lista.campos
             .filter((c) => !c.privado)
             .map((campo) => (

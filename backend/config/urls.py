@@ -57,6 +57,8 @@ urlpatterns = [
     ),
     path("api/limpieza/", cartelera.limpieza, name="limpieza"),
     path("api/agasajo/", cartelera.agasajo, name="agasajo"),
+    path("api/anuncios/", cartelera.anuncios, name="anuncios"),
+    path("api/anuncios/<int:pk>/pdf/", cartelera.anuncio_pdf, name="anuncio_pdf"),
     path("api/grupos/", cartelera.grupos, name="grupos"),
     path("api/precursores/", cartelera.precursores, name="precursores"),
     path(

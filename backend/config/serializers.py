@@ -3,7 +3,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 from congregacion.models import Grupo, Precursor
-from organizacion.models import Agasajo, Limpieza, Responsabilidad
+from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from predicacion.models import Manzana, Salida, Territorio, TurnoExhibidor
 from reuniones.models import Apoyo, Asignacion, Parte, Reunion
 from reuniones.horarios import calcular
@@ -186,6 +186,17 @@ class LimpiezaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Limpieza
         fields = ["id", "inicio", "fin", "grupo", "superintendente", "auxiliar", "notas", "estado"]
+
+
+class AnuncioSerializer(serializers.ModelSerializer):
+    archivo_pdf = serializers.SerializerMethodField()
+
+    def get_archivo_pdf(self, obj):
+        return f"/api/anuncios/{obj.pk}/pdf/" if obj.pdf_nombre else ""
+
+    class Meta:
+        model = Anuncio
+        fields = ["id", "titulo", "contenido", "documento", "fecha", "archivo_pdf"]
 
 
 class AgasajoSerializer(LimpiezaSerializer):

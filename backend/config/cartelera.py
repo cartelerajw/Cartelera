@@ -3,6 +3,8 @@
 from datetime import date, timedelta
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.http import FileResponse
+from io import BytesIO
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view, permission_classes
@@ -10,11 +12,12 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Grupo, Persona, Precursor
-from organizacion.models import Agasajo, Limpieza, Responsabilidad
+from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from predicacion.models import Salida, Territorio, TurnoExhibidor
 from reuniones.models import Reunion
 from .serializers import (
     AgasajoSerializer,
+    AnuncioSerializer,
     ExhibidorSerializer,
     GrupoSerializer,
     LimpiezaSerializer,
@@ -162,6 +165,30 @@ def limpieza(request):
         semanas,
         LimpiezaSerializer,
     )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def anuncios(request):
+    return paginar(request, Anuncio.objects.filter(
+        estado="publicado", fecha__lte=timezone.localdate()
+    ).defer("pdf_datos"), AnuncioSerializer)
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def anuncio_pdf(request, pk):
+    anuncio = get_object_or_404(
+        Anuncio, pk=pk, estado="publicado", fecha__lte=timezone.localdate(),
+        pdf_datos__isnull=False,
+    )
+    respuesta = FileResponse(
+        BytesIO(bytes(anuncio.pdf_datos)), as_attachment=True,
+        filename=anuncio.pdf_nombre, content_type="application/pdf",
+    )
+    respuesta["X-Content-Type-Options"] = "nosniff"
+    return respuesta
 
 
 @api_view(["GET"])

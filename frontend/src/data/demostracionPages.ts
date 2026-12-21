@@ -85,6 +85,7 @@ function crearDatos(hoy: string): Record<string, Registro[]> {
       id: i + 1, persona, tipo: "Regular", fecha_referencia: lunes,
     })),
     agasajo: [],
+    anuncios: [],
     salidas: semanas.flatMap((inicio, i) => [
       { id: 2 * i + 1, fecha: sumarDias(inicio, 4), hora: "16:00:00", estado: "publicado", modalidad: "presencial",
         lugar: "Punto de encuentro de ejemplo", conductor: personas[2], auxiliar: personas[3], territorios: ["DEMO-01"] },

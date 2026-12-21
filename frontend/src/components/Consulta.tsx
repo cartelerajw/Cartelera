@@ -19,6 +19,7 @@ import { EditorReunion } from "./EditorReunion";
 import { EditorPredicacion } from "./EditorPredicacion";
 import { Panel } from "./Panel";
 import { ResponsabilidadesResumen } from "./ResponsabilidadesResumen";
+import { AnuncioCartelera } from "./AnuncioCartelera";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { UltimoProgramaPublicado } from "./UltimoProgramaPublicado";
 
@@ -67,6 +68,7 @@ export function Consulta({
     conductores: "salidas",
     limpieza: "limpieza",
     agasajo: "agasajo",
+    anuncios: "anuncios",
     grupos: "grupos",
     precursores: "precursores",
     responsabilidades: "responsabilidades",
@@ -491,10 +493,10 @@ export function Consulta({
             {!datos && !error && <p role="status">Cargando información…</p>}
             {datos && (
               <>
-                <p className="ayuda">
+                {seccion !== "responsabilidades" && <p className="ayuda">
                   {datos.total} {datos.total === 1 ? "registro" : "registros"}
                   {datos.total > 50 && ` · Página ${datos.pagina}`}
-                </p>
+                </p>}
                 {datos.resultados.length === 0 ? (
                   seccion === "predicacion" || seccion === "limpieza" ? (
                     <UltimoProgramaPublicado key={periodo.desde}
@@ -509,13 +511,13 @@ export function Consulta({
                   <div className="lista-programas">
                     {datos.resultados.map((r) => (
                       <div key={r.id} className="registro-cartelera">
-                        <Programa
+                        {seccion === "anuncios" ? <AnuncioCartelera registro={r} /> : <Programa
                           key={r.id}
                           registro={r}
                           seccion={seccion}
                           permisos={permisos}
                           siguiente={r.id === siguienteApoyo}
-                        />
+                        />}
                         {!edicion && puedeEditar && (
                           <div className="acciones no-imprimir editar-registro">
                             <button

@@ -1,7 +1,11 @@
+from io import BytesIO
+
+import pypdfium2 as pdfium
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.admin.models import LogEntry
 from django.test import Client, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 from congregacion.models import ListaHabilitados, Persona
 from predicacion.models import Lugar, Salida, Territorio, Manzana, TrabajoTerritorial
 from reuniones.models import Reunion
@@ -9,6 +13,39 @@ from .panel import MODULOS, formulario
 
 
 class PanelTests(TestCase):
+    def test_pdf_de_anuncio_se_guarda_y_solo_se_descarga_al_publicar(self):
+        from organizacion.models import Anuncio
+
+        self.permisos("organizacion", "view_anuncio", "add_anuncio", "change_anuncio")
+        url = "/api/panel/anuncios/"
+        with pdfium.PdfDocument.new() as documento:
+            pagina = documento.new_page(200, 200)
+            pagina.close()
+            buffer = BytesIO()
+            documento.save(buffer)
+        pdf = buffer.getvalue()
+        datos = {"titulo": "Aviso de prueba", "fecha": "2026-10-18", "estado": "borrador"}
+        falso = self.client.post(url, {
+            **datos, "archivo_pdf": SimpleUploadedFile("danado.pdf", b"%PDF-1.4\n%%EOF\n"),
+        }, **self.headers)
+        self.assertEqual(falso.status_code, 400)
+        respuesta = self.client.post(url, {**datos, "archivo_pdf": SimpleUploadedFile("aviso.pdf", pdf)}, **self.headers)
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        registro = respuesta.json()["registro"]
+        self.assertEqual(registro["pdf_nombre"], "aviso.pdf")
+        anuncio = Anuncio.objects.get(pk=registro["id"])
+        descarga = f"/api/anuncios/{anuncio.pk}/pdf/"
+        self.assertEqual(Client().get(descarga).status_code, 404)
+        respuesta = self.client.put(
+            f"{url}{anuncio.pk}/", {**datos, "estado": "publicado"},
+            content_type="application/json", HTTP_IF_MATCH=registro["version"], **self.headers,
+        )
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        publico = Client().get(descarga)
+        self.assertEqual(publico.status_code, 200)
+        self.assertEqual(b"".join(publico.streaming_content), pdf)
+        self.assertIn("attachment", publico["Content-Disposition"])
+
     def preparar_reunion_base(self):
         self.permisos(
             "reuniones", "view_reunion", "add_reunion", "view_parte", "add_parte"
@@ -193,6 +230,7 @@ class PanelTests(TestCase):
         )
         guardar("integrantes", {"grupo": grupo, "persona": persona, "activo": True})
         guardar("agasajo", {"fecha": "2026-10-18", "grupo": grupo, "estado": "borrador"})
+        guardar("anuncios", {"titulo": "Aviso ficticio", "contenido": "Texto ficticio", "fecha": "2026-10-18", "estado": "borrador"})
         territorio = guardar(
             "territorios", {"codigo": "ENSAYO", "color": "#163f5c", "activo": True}
         )

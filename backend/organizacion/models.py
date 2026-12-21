@@ -2,6 +2,7 @@
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 from config.dominio import ESTADOS
 from congregacion.models import Grupo, Persona
 
@@ -75,6 +76,31 @@ class Agasajo(models.Model):
 
     def __str__(self):
         return f"{self.fecha} — {self.grupo}"
+
+
+class Anuncio(models.Model):
+    titulo = models.CharField("título", max_length=160)
+    contenido = models.TextField("texto público", blank=True)
+    documento = models.URLField("enlace HTTPS al PDF", blank=True)
+    pdf_nombre = models.CharField(max_length=255, blank=True, editable=False)
+    pdf_datos = models.BinaryField(null=True, editable=False)
+    pdf_revision = models.UUIDField(null=True, editable=False)
+    fecha = models.DateField(default=timezone.localdate)
+    estado = models.CharField(max_length=15, choices=ESTADOS, default="borrador")
+
+    class Meta:
+        ordering = ["-fecha", "-pk"]
+        verbose_name = "anuncio"
+        verbose_name_plural = "anuncios"
+
+    def clean(self):
+        if self.documento and not self.documento.lower().startswith("https://"):
+            raise ValidationError({"documento": "Usa un enlace HTTPS."})
+        if self.estado == "publicado" and not (self.contenido.strip() or self.documento or self.pdf_nombre):
+            raise ValidationError("Escribe el anuncio o agrega un PDF antes de publicar.")
+
+    def __str__(self):
+        return self.titulo
 
 
 class Responsabilidad(models.Model):

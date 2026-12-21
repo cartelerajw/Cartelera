@@ -7,6 +7,7 @@ export type Seccion =
   | "territorios"
   | "limpieza"
   | "agasajo"
+  | "anuncios"
   | "grupos"
   | "precursores"
   | "responsabilidades"
@@ -23,6 +24,7 @@ export const secciones: {
   descripcion: string;
   icono: string;
 }[] = [
+  { id: "anuncios", titulo: "Anuncios", descripcion: "Avisos, listas y documentos de la congregación.", icono: "▤" },
   {
     id: "predicacion",
     titulo: "Salidas de predicación",
@@ -146,6 +148,9 @@ export interface Registro {
   participantes?: string[];
   tipo?: string;
   titulo?: string;
+  contenido?: string;
+  documento?: string;
+  archivo_pdf?: string;
   partes?: Parte[];
   apoyos?: Apoyo[];
   usa_imagenes?: boolean;
@@ -353,6 +358,7 @@ export const endpoints: Partial<Record<Seccion, string>> = {
   territorios: "territorios",
   limpieza: "limpieza",
   agasajo: "agasajo",
+  anuncios: "anuncios",
   grupos: "grupos",
   precursores: "precursores",
   responsabilidades: "responsabilidades",

@@ -24,6 +24,8 @@ class EstadoSinBaseDeDatosTests(SimpleTestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.json(), {"autenticado": False, "usuario": None})
         self.assertIn("csrftoken", respuesta.cookies)
+        self.assertIn("no-store", respuesta.headers["Cache-Control"])
+        self.assertIn("private", respuesta.headers["Cache-Control"])
 
     def test_estado_no_consulta_sesiones_si_la_base_falla(self):
         self.client.cookies["sessionid"] = "a" * 32
@@ -54,6 +56,13 @@ class SesionesYPermisosTests(TestCase):
 
     def setUp(self):
         self.client = Client(enforce_csrf_checks=True)
+
+    def test_sesion_autenticada_es_privada_y_no_se_almacena(self):
+        self.client.force_login(get_user_model().objects.get(username="usuario_prueba"))
+        respuesta = self.client.get(reverse("sesion"))
+        self.assertEqual(respuesta.json()["usuario"]["nombre"], "usuario_prueba")
+        self.assertIn("private", respuesta.headers["Cache-Control"])
+        self.assertIn("no-store", respuesta.headers["Cache-Control"])
 
     def token_csrf(self):
         return self.client.cookies["csrftoken"].value

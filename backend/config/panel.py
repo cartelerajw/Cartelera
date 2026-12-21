@@ -12,6 +12,7 @@ from django.http import QueryDict
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.utils.crypto import salted_hmac
+from .pdf import pdf_legible
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -20,7 +21,8 @@ from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona, Pr
 from congregacion.forms import ListaHabilitadosForm
 from reuniones.habilitaciones import validar_habilitaciones_registradas
 from reuniones.models import RequisitoPuesto
-from organizacion.models import Agasajo, Limpieza, Responsabilidad
+from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
+from uuid import uuid4
 from organizacion.rotacion import datos_grupo
 from predicacion.forms import TrabajoForm, SalidaForm
 from predicacion.models import Campania
@@ -144,6 +146,7 @@ MODULOS = {
         "fecha grupo estado",
         "grupo__nombre",
     ),
+    "anuncios": (Anuncio, "Organización", "Anuncios", "titulo contenido documento fecha estado", "titulo"),
     "precursores": (
         Precursor,
         "Organización",
@@ -388,6 +391,7 @@ def registro(obj, config, user=None):
         json.dumps(
             {
                 **datos,
+                **({"pdf_revision": obj.pdf_revision} if isinstance(obj, Anuncio) else {}),
                 **{campo: getattr(obj, campo) for campo in campos_privados(type(obj))},
                 **(
                     {"acceso_virtual": obj.acceso_virtual}
@@ -411,6 +415,7 @@ def registro(obj, config, user=None):
         "contexto": " · ".join(contexto),
         "datos": datos,
         "version": version,
+        **({"pdf_nombre": obj.pdf_nombre} if isinstance(obj, Anuncio) else {}),
     }
 
 
@@ -499,6 +504,8 @@ def lista(request, nombre):
     form = formulario(config, user=request.user)
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
+    if config[0] is Anuncio:
+        qs = qs.defer("pdf_datos")
     if config[0] is Integrante and request.query_params.get("grupo"):
         try:
             grupo_id = int(request.query_params["grupo"])
@@ -595,6 +602,8 @@ def guardar(request, config, instance=None, base=None):
     if not isinstance(request.data, dict):
         raise ValidationError("Envía los campos de un formulario.")
     permitted_fields = config[3].split()
+    if config[0] is Anuncio:
+        permitted_fields += ["archivo_pdf", "quitar_pdf"]
     if set(request.data) - set(permitted_fields):
         raise ValidationError("El formulario contiene campos no permitidos.")
     values = QueryDict(mutable=True)
@@ -621,6 +630,8 @@ def guardar(request, config, instance=None, base=None):
     ):
         values["duracion_minutos"] = instance.duracion_minutos
     for name, value in request.data.items():
+        if config[0] is Anuncio and name in {"archivo_pdf", "quitar_pdf"}:
+            continue
         if config[0] is Asignacion and name == "requerido" and value is None:
             values[name] = "unknown"
             continue
@@ -629,6 +640,24 @@ def guardar(request, config, instance=None, base=None):
         elif value is not None:
             values[name] = value
     form = formulario(config, instance=instance, data=values, user=request.user)
+    if config[0] is Anuncio:
+        archivos = request.FILES.getlist("archivo_pdf")
+        if "archivo_pdf" in request.data and len(archivos) != 1:
+            raise ValidationError("Selecciona un único archivo PDF.")
+        if archivos:
+            archivo = archivos[0]
+            if archivo.size > 3_000_000:
+                raise ValidationError("El PDF debe pesar como máximo 3 MB.")
+            pdf = archivo.read()
+            if not pdf_legible(pdf):
+                raise ValidationError("El archivo seleccionado no tiene un formato PDF válido.")
+            form.instance.pdf_nombre = archivo.name
+            form.instance.pdf_datos = pdf
+            form.instance.pdf_revision = uuid4()
+        elif request.data.get("quitar_pdf") in (True, "true"):
+            form.instance.pdf_nombre = ""
+            form.instance.pdf_datos = None
+            form.instance.pdf_revision = None
     descripcion(form, request.user)
     if not form.is_valid():
         return Response(

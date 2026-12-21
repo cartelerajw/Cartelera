@@ -27,6 +27,9 @@
   .pagina-portada .tarjetas-portada {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   }
+  .pagina-portada .anuncios-portada {
+    max-width: 44rem;
+  }
   .pagina-portada .tarjeta-foto {
     height: clamp(9rem, 12vw, 12rem);
   }
@@ -187,7 +190,7 @@
 }
 .responsabilidades-cuadricula {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .85rem;
   align-items: start;
 }
@@ -197,7 +200,7 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.responsabilidad-tarjeta h2 {
+.responsabilidad-tarjeta h3 {
   margin: 0;
   padding: .65rem .9rem;
   font-size: 1.05rem;
@@ -224,9 +227,16 @@
 .responsabilidad-tarjeta dd button {
   display: block;
 }
-.alto-contraste .responsabilidad-tarjeta h2 {
+.anuncio-cartelera h2 { margin: 0 0 .25rem; }
+.anuncio-cartelera time { display: block; margin-bottom: .75rem; }
+.anuncio-contenido { white-space: pre-wrap; overflow-wrap: anywhere; }
+.alto-contraste .responsabilidad-tarjeta h3 {
   background: white;
   color: black;
   border-bottom: 1px solid;
+}
+
+@media (max-width: 42rem) {
+  .responsabilidades-cuadricula { grid-template-columns: minmax(0, 1fr); }
 }
 

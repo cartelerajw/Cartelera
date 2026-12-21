@@ -6,7 +6,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import Client, TestCase
 from django.utils import timezone
 from congregacion.models import Grupo, Integrante, Persona, Precursor
-from organizacion.models import Limpieza, Responsabilidad
+from organizacion.models import Anuncio, Limpieza, Responsabilidad
 from predicacion.admin import TrabajoForm
 from predicacion.models import (
     Lugar,
@@ -21,6 +21,15 @@ from reuniones.models import Apoyo, Asignacion, Parte, Reunion
 
 
 class CarteleraTests(TestCase):
+    def test_anuncios_solo_muestra_publicados_vigentes(self):
+        Anuncio.objects.create(titulo="Visible", contenido="Texto", estado="publicado")
+        Anuncio.objects.create(titulo="Borrador privado", contenido="Texto")
+        Anuncio.objects.create(titulo="Futuro", contenido="Texto", estado="publicado", fecha=self.hoy + timedelta(days=1))
+        respuesta = self.client.get("/api/anuncios/")
+        self.assertEqual([r["titulo"] for r in respuesta.json()["resultados"]], ["Visible"])
+        with self.assertRaises(ValidationError):
+            Anuncio(titulo="Invalido", documento="http://example.com/aviso.pdf").full_clean()
+
     def test_historial_reciente_excluye_borradores_y_cancelados(self):
         ayer = self.hoy - timedelta(days=1)
         Salida.objects.create(fecha=ayer, hora="10:00", lugar=self.lugar, estado="publicado")

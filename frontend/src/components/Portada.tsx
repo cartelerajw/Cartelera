@@ -9,6 +9,7 @@ import limpieza from "../assets/portada/limpieza.jpg";
 import grupos from "../assets/portada/publicadores.jpg";
 import precursores from "../assets/portada/precursores.jpg";
 import responsabilidades from "../assets/portada/responsabilidades.jpg";
+import anuncios from "../assets/portada/anuncios.jpg";
 
 const imagenes: Partial<Record<Seccion, string>> = {
   predicacion,
@@ -18,6 +19,7 @@ const imagenes: Partial<Record<Seccion, string>> = {
   apoyo,
   limpieza,
   agasajo: limpieza,
+  anuncios,
   grupos,
   precursores,
   responsabilidades,
@@ -26,6 +28,7 @@ const imagenes: Partial<Record<Seccion, string>> = {
   "mi-ficha": grupos,
 };
 const categorias: { titulo: string; secciones: Seccion[] }[] = [
+  { titulo: "Anuncios", secciones: ["anuncios"] },
   {
     titulo: "Predicación",
     secciones: ["predicacion", "territorios"],
@@ -77,13 +80,14 @@ export function Portada({
               : true,
         );
         if (!visibles.length) return null;
+        const anunciosSeparados = visibles[0] === "anuncios";
         return (
           <section
-            className="categoria-portada"
+            className={anunciosSeparados ? "categoria-portada anuncios-portada" : "categoria-portada"}
             key={grupo.titulo}
             aria-label={grupo.titulo}
           >
-            <h2>{grupo.titulo}</h2>
+            {!anunciosSeparados && <h2>{grupo.titulo}</h2>}
             <div className="tarjetas-portada">
               {visibles.map((id) => {
                 const item = secciones.find((s) => s.id === id)!;

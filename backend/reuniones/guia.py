@@ -2,13 +2,12 @@
 
 import hashlib
 import re
-import threading
 import unicodedata
 from datetime import date, timedelta
 
 import pypdfium2 as pdfium
+from config.pdf import pdf_lock
 
-_pdf_lock = threading.Lock()  # PDFium no permite uso concurrente en hilos.
 MAX_PDF_BYTES = 10 * 1024 * 1024
 MESES = dict(
     zip(
@@ -271,7 +270,7 @@ def leer_pdf(contenido, anio):
     if not contenido.startswith(b"%PDF-"):
         raise ValueError("El archivo no es un PDF. Selecciona la Guía en PDF.")
     try:
-        with _pdf_lock, pdfium.PdfDocument(contenido) as documento:
+        with pdf_lock, pdfium.PdfDocument(contenido) as documento:
             if not 1 <= len(documento) <= 32:
                 raise ValueError("La Guía debe tener entre 1 y 32 páginas.")
             textos = []
