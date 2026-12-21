@@ -48,6 +48,8 @@ jobs:
           python backend/manage.py migrate --check
       - name: Ejecutar pruebas Django
         working-directory: backend
+        env:
+          DJANGO_DEBUG: "true"
         run: python manage.py test --noinput
       - name: Compilar React
         working-directory: frontend
