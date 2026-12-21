@@ -230,6 +230,19 @@
 .anuncio-cartelera h2 { margin: 0 0 .25rem; }
 .anuncio-cartelera time { display: block; margin-bottom: .75rem; }
 .anuncio-contenido { white-space: pre-wrap; overflow-wrap: anywhere; }
+.anuncio-seleccion {
+  display: flex;
+  align-items: start;
+  gap: .65rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.anuncio-seleccion input {
+  flex: none;
+  margin: .2em 0 0;
+  width: 1em;
+  height: 1em;
+}
 .cuadricula-anuncios {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));

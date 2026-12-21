@@ -884,7 +884,17 @@ export function Panel({
               <RenglonAdministrativo
                 key={r.id}
                 id={`registro-panel-${tarea.id}-${r.id}`}
-                titulo={r.titulo}
+                titulo={tarea.id === "anuncios" && tarea.editar && r.datos.estado === "borrador" ? (
+                  <label className="anuncio-seleccion">
+                    <input type="checkbox" checked={seleccionAnuncios.includes(r.id)} disabled={guardando || !!edicion}
+                      aria-label={`Seleccionar para publicar: ${r.titulo}`}
+                      onChange={(e) => {
+                        const marcado = e.target.checked;
+                        setSeleccionAnuncios((ids) => marcado ? [...ids, r.id] : ids.filter((id) => id !== r.id));
+                      }} />
+                    <span>{r.titulo}</span>
+                  </label>
+                ) : r.titulo}
                 editando={edicion !== null && edicion.id === r.id}
                 acciones={
                   tarea.editar && (tarea.id === "anuncios" ? (
@@ -901,16 +911,6 @@ export function Panel({
                 }
                 lectura={
                   <>
-                    {tarea.id === "anuncios" && tarea.editar && r.datos.estado === "borrador" && (
-                      <label>
-                        <input type="checkbox" checked={seleccionAnuncios.includes(r.id)} disabled={guardando || !!edicion}
-                          aria-label={`Seleccionar para publicar: ${r.titulo}`}
-                          onChange={(e) => {
-                            const marcado = e.target.checked;
-                            setSeleccionAnuncios((ids) => marcado ? [...ids, r.id] : ids.filter((id) => id !== r.id));
-                          }} /> Seleccionar para publicar
-                      </label>
-                    )}
                     <p className="ayuda">{r.contexto}</p>
                     <dl className="admin-valores">
                       {lista.campos
