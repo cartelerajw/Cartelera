@@ -577,7 +577,7 @@ export function Panel({
                   setErrores({});
                 }} />
               </label>
-              <small className="ayuda">Hasta 3 MB. Al publicar el anuncio, cualquier visitante podrá descargar el archivo.</small>
+              <small className="ayuda">Adjunta el archivo (hasta 3 MB) para mostrarlo dentro del anuncio publicado y permitir su descarga.</small>
               {!archivoPdf && edicion !== "nuevo" && edicion?.pdf_nombre && (
                 <label className="casilla">
                   <input type="checkbox" checked={quitarPdf} onChange={(e) => setQuitarPdf(e.target.checked)} />

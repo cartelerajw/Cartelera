@@ -7,7 +7,7 @@ export function AnuncioCartelera({ registro }: { registro: Registro }) {
   const [mostrarPdf, setMostrarPdf] = useState(false);
   const pdf = registro.archivo_pdf;
   const enlace = registro.documento?.toLowerCase().startsWith("https://") ? registro.documento : undefined;
-  const vistaPdf = pdf ? `${pdf}?vista=1` : enlace;
+  const vistaPdf = pdf ? `${pdf}?vista=1` : undefined;
 
   return <article className="programa anuncio-cartelera">
     <h2>{registro.titulo}</h2>
@@ -18,7 +18,6 @@ export function AnuncioCartelera({ registro }: { registro: Registro }) {
       title={`Vista previa de ${registro.titulo}`}
       src={vistaPdf}
       loading="lazy"
-      sandbox={pdf ? undefined : "allow-scripts"}
       referrerPolicy="no-referrer"
     />}
     {vistaPdf && <div className="acciones anuncio-acciones no-imprimir">
@@ -27,22 +26,24 @@ export function AnuncioCartelera({ registro }: { registro: Registro }) {
         modal.current?.showModal();
         setMostrarPdf(true);
       }} aria-label={`Ampliar PDF: ${registro.titulo}`}>Ampliar PDF</button>
-      {pdf ? <a className="enlace-boton" href={pdf} download>Descargar PDF</a> :
-        <a className="enlace-boton" href={enlace} target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a>}
+      <a className="enlace-boton" href={pdf} download>Descargar PDF</a>
     </div>}
+    {!pdf && enlace && (
+      <a className="boton secundario no-imprimir" href={enlace} target="_blank" rel="noopener noreferrer">
+        Abrir PDF externo
+      </a>
+    )}
     {vistaPdf && <dialog ref={modal} className="historial-asignaciones anuncio-visor" aria-labelledby={titulo}
       onClose={() => setMostrarPdf(false)}>
       <form method="dialog">
         <button className="enlace-boton" autoFocus>Cerrar</button>
       </form>
       <h2 id={titulo}>{registro.titulo}</h2>
-      {pdf ? <a className="enlace-boton" href={pdf} download>Descargar PDF adjunto</a> :
-        <a className="enlace-boton" href={enlace} target="_blank" rel="noopener noreferrer">Abrir PDF en otra pestaña</a>}
+      <a className="enlace-boton" href={pdf} download>Descargar PDF adjunto</a>
       {mostrarPdf && <iframe
         className="anuncio-pdf"
         title={`PDF de ${registro.titulo}`}
         src={vistaPdf}
-        sandbox={pdf ? undefined : "allow-scripts"}
         referrerPolicy="no-referrer"
       />}
     </dialog>}
