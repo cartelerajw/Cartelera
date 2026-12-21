@@ -58,6 +58,8 @@ Para activar producción, primero comprobá una ejecución exitosa de la rama de
 | `VERCEL_TOKEN` | Secreto del repositorio | Token de Vercel con acceso al proyecto Cartelera Real |
 | `CARTELERA_DEPLOY_AUTOMATICO` | Variable del repositorio | `true` únicamente al terminar el cambio de disparador |
 
+Con el flujo ya en `main`, ejecutalo manualmente con **ensayo** activado. Vercel prepara la compilación y Django comprueba el estado de Neon en solo lectura. El ensayo requiere que la base esté al día y conserva la versión pública.
+
 Antes de habilitar la variable del repositorio, deshabilitá el despliegue Git nativo de Vercel para `main` con `git.deploymentEnabled.main: false` en `vercel.json`. Las vistas previas pueden seguir usando su flujo actual. Con el flujo activo, un push a `main` valida el código, prepara el despliegue sin cambiar el dominio público, aplica las migraciones en Neon y después promueve la versión. GitHub Actions muestra la etapa fallida si el proceso se interrumpe.
 
 Las migraciones automáticas deben ser compatibles con la versión que todavía está sirviendo Vercel. Para retirar columnas o restricciones usadas por la versión anterior, separá la transición en despliegues distintos y verificá el respaldo antes del cambio. Revertir código en Vercel no revierte el esquema de Neon.

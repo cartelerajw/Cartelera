@@ -4,6 +4,11 @@ on:
   push:
     branches: [main, ci/neon-vercel]
   workflow_dispatch:
+    inputs:
+      ensayo:
+        description: "Preparar Vercel y comprobar Neon en solo lectura"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -60,7 +65,9 @@ jobs:
           python manage.py test --noinput
 
   produccion:
-    if: github.repository == 'cartelerajw/Cartelera' && github.ref == 'refs/heads/main' && vars.CARTELERA_DEPLOY_AUTOMATICO == 'true'
+    if: >-
+      github.repository == 'cartelerajw/Cartelera' && github.ref == 'refs/heads/main' &&
+      (vars.CARTELERA_DEPLOY_AUTOMATICO == 'true' || (github.event_name == 'workflow_dispatch' && inputs.ensayo))
     needs: verificar
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -94,16 +101,22 @@ jobs:
           url=$(npx --yes vercel@69.6.1 deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN")
           [[ "$url" =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]
           printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
-      - name: Aplicar migraciones de Django en Neon
+      - name: Comprobar o aplicar migraciones de Django en Neon
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_DIRECT }}
           NEON_HOST_ESPERADO: ${{ vars.NEON_HOST_ESPERADO }}
           DJANGO_ALLOWED_HOSTS: cartelera-real-alpha.vercel.app
+          SOLO_ENSAYO: ${{ github.event_name == 'workflow_dispatch' && inputs.ensayo }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
-          python backend/migrar_neon_ci.py
+          if [[ "$SOLO_ENSAYO" == "true" ]]; then
+            python backend/migrar_neon_ci.py --comprobar
+          else
+            python backend/migrar_neon_ci.py
+          fi
       - name: Publicar la versión y comprobar el servicio
+        if: github.event_name != 'workflow_dispatch' || !inputs.ensayo
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           DESPLIEGUE: ${{ steps.preparar.outputs.url }}
