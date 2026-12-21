@@ -13,6 +13,62 @@ from .panel import MODULOS, formulario
 
 
 class PanelTests(TestCase):
+    def test_publica_borradores_de_distintos_modulos_con_sus_reglas(self):
+        from congregacion.models import Grupo
+        from organizacion.models import Agasajo, Limpieza
+        from predicacion.models import TurnoExhibidor
+        from reuniones.models import Parte
+
+        grupo = Grupo.objects.create(nombre="Grupo ficticio")
+        vm = Reunion.objects.create(
+            titulo="Reunión ficticia", fecha="2026-10-23", hora="19:30", tipo="entre_semana",
+        )
+        Parte.objects.create(reunion=vm, titulo="Actividad ficticia", orden=3)
+        publica = Reunion.objects.create(
+            titulo="Otra reunión", fecha="2026-10-25", hora="10:00", tipo="publica",
+        )
+        salida = Salida.objects.create(
+            fecha="2026-10-25", hora="10:00", lugar=self.lugar, conductor=self.persona,
+            notas_privadas="Nota ficticia restringida",
+        )
+        territorio = Territorio.objects.create(codigo="TEST")
+        salida.territorios.add(territorio)
+        limpieza = Limpieza.objects.create(inicio="2026-10-19", fin="2026-10-25", grupo=grupo)
+        agasajo = Agasajo.objects.create(fecha="2026-10-25", grupo=grupo)
+        turno = TurnoExhibidor.objects.create(fecha="2026-10-25", inicio="10:00", fin="11:00", lugar=self.lugar)
+        self.permisos("reuniones", "view_reunion", "change_reunion", *(
+            f"{accion}_{modelo}"
+            for modelo in ("parte", "asignacion", "apoyo")
+            for accion in ("view", "add", "change")
+        ))
+        self.permisos("predicacion", "view_salida", "change_salida", "view_lugar", "view_territorio", "view_turnoexhibidor", "change_turnoexhibidor")
+        self.permisos("congregacion", "view_persona", "view_grupo")
+        self.permisos("organizacion", "view_limpieza", "change_limpieza", "view_agasajo", "change_agasajo")
+
+        def publicar(modulo, tipo=""):
+            url = f"/api/panel/{modulo}/"
+            respuesta = self.client.get(url, {"estado": "borrador", **({"tipo": tipo} if tipo else {})})
+            self.assertEqual(respuesta.status_code, 200)
+            registros = respuesta.json()["registros"]
+            self.assertEqual(len(registros), 1)
+            borradores = [{"id": r["id"], "version": r.get("version_publicacion", r["version"])} for r in registros]
+            return self.client.post(f"{url}publicar/", {"borradores": borradores}, content_type="application/json", **self.headers)
+
+        self.assertEqual(publicar("reuniones", "publica").status_code, 400)
+        for modulo, obj, tipo in (
+            ("reuniones", vm, "entre_semana"), ("salidas", salida, ""),
+            ("limpieza", limpieza, ""), ("agasajo", agasajo, ""), ("exhibidores", turno, ""),
+        ):
+            with self.subTest(modulo=modulo):
+                respuesta = publicar(modulo, tipo)
+                self.assertEqual(respuesta.status_code, 200, respuesta.content)
+                obj.refresh_from_db()
+                self.assertEqual(obj.estado, "publicado")
+        publica.refresh_from_db()
+        self.assertEqual(publica.estado, "borrador")
+        self.assertEqual(vm.partes.get().orden, 3)
+        self.assertEqual(salida.notas_privadas, "Nota ficticia restringida")
+
     def test_publicar_anuncios_en_lote_valida_todos_y_respeta_versiones(self):
         from organizacion.models import Anuncio
 

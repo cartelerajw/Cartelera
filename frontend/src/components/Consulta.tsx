@@ -99,7 +99,7 @@ export function Consulta({
     setEdicion(null);
     setRevision((r) => r + 1);
     if (edicion?.soloBorradores)
-      devolverFocoEdicion("#ver-borradores-anuncios");
+      devolverFocoEdicion("#ver-borradores-cartelera");
     if (edicion?.tarea === "reuniones" && edicion.nuevo)
       devolverFocoEdicion("#nuevo-programa-cartelera");
     if (edicion?.elegirBase)
@@ -316,12 +316,16 @@ export function Consulta({
                   : "Agregar"}
             </button>
           )}
-          {puedeEditar && seccion === "anuncios" && (
+          {puedeEditar && tareaPagina && ["anuncios", "reuniones", "salidas", "limpieza", "agasajo"].includes(tareaPagina) && (
             <button
               type="button"
-              id="ver-borradores-anuncios"
+              id="ver-borradores-cartelera"
               className="boton secundario"
-              onClick={() => setEdicion({ tarea: "anuncios", soloBorradores: true })}
+              onClick={() => setEdicion({
+                tarea: tareaPagina,
+                soloBorradores: true,
+                tipo: paginaDeReuniones ? tipoPagina : undefined,
+              })}
             >
               Ver borradores
             </button>
@@ -345,8 +349,8 @@ export function Consulta({
                 }
               >
                 {tareaPagina === "salidas"
-                  ? "Editar semana y borradores"
-                  : "Ver borradores y programas"}
+                  ? "Editar semana"
+                  : "Buscar programas"}
               </button>
             )}
         </div>
@@ -366,7 +370,7 @@ export function Consulta({
       )}
       {edicion && (
         <div className="edicion-en-cartelera">
-          {edicion.tarea === "reuniones" ? (
+          {edicion.tarea === "reuniones" && !edicion.soloBorradores ? (
             <EditorReunion
               key={`reunion-${edicion.registro || "nuevo"}`}
               integrado
@@ -377,7 +381,7 @@ export function Consulta({
               volver={cerrarEdicion}
               onGuardado={() => setRevision((r) => r + 1)}
             />
-          ) : edicion.tarea === "salidas" ? (
+          ) : edicion.tarea === "salidas" && !edicion.soloBorradores ? (
             <EditorPredicacion
               integrado
               fechaInicial={edicion.fecha || periodo.desde}
@@ -387,6 +391,15 @@ export function Consulta({
           ) : (
             <Panel
               contexto={edicion}
+              onEditarBorrador={["reuniones", "salidas"].includes(edicion.tarea) ? (r) => {
+                setEdicion({
+                  tarea: edicion.tarea,
+                  tipo: edicion.tipo,
+                  nuevo: r === "nuevo",
+                  registro: r === "nuevo" ? undefined : r.id,
+                  fecha: r === "nuevo" ? periodo.desde : String(r.datos.fecha),
+                });
+              } : undefined}
               onCerrar={cerrarEdicion}
               onGuardado={() => setRevision((r) => r + 1)}
             />

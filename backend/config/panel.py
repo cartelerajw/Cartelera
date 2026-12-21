@@ -38,7 +38,7 @@ from predicacion.models import (
 from reuniones.models import Apoyo, Asignacion, Parte, Reunion
 from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
 from reuniones.forms import AsignacionForm
-from reuniones.publicacion import validar_puestos, auditar_clasificacion
+from reuniones.publicacion import auditar_clasificacion, mensajes_revision, validar_puestos
 from predicacion.privacidad import (
     autorizado as privado_predicacion,
     campos as campos_privados,
@@ -197,6 +197,8 @@ MODULOS = {
         "territorio__codigo direccion",
     ),
 }
+
+PUBLICACION_LOTE = {"anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"}
 
 
 def bloquear_edicion(model):
@@ -378,7 +380,7 @@ def valor_formulario(form, name):
     return valor
 
 
-def registro(obj, config, user=None):
+def registro(obj, config, user=None, incluir_version_publicacion=False):
     form = formulario(config, instance=obj, user=user)
     datos = {name: valor_formulario(form, name) for name in form.fields}
     # Añadir contexto para que nombres repetidos no hagan ambiguas las listas.
@@ -416,7 +418,14 @@ def registro(obj, config, user=None):
         "datos": datos,
         "version": version,
         **({"pdf_nombre": obj.pdf_nombre} if isinstance(obj, Anuncio) else {}),
+        **({"version_publicacion": version_publicacion(obj)} if incluir_version_publicacion and isinstance(obj, Reunion) and obj.estado == "borrador" else {}),
     }
+
+
+def version_publicacion(obj):
+    from .editor_reuniones import documento
+
+    return documento(obj)["version"]
 
 
 @never_cache
@@ -504,10 +513,12 @@ def lista(request, nombre):
     form = formulario(config, user=request.user)
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
+    if nombre in PUBLICACION_LOTE and request.query_params.get("estado") == "borrador":
+        modulo(request, nombre, "change")
+        qs = qs.filter(estado="borrador")
+        if config[0] is Reunion and "tipo" in request.query_params:
+            qs = qs.filter(tipo=request.query_params["tipo"])
     if config[0] is Anuncio:
-        if request.query_params.get("estado") == "borrador":
-            modulo(request, nombre, "change")
-            qs = qs.filter(estado="borrador")
         qs = qs.defer("pdf_datos")
     if config[0] is Integrante and request.query_params.get("grupo"):
         try:
@@ -548,7 +559,10 @@ def lista(request, nombre):
             "total": pager.count,
             "pagina": page.number,
             "hay_mas": page.has_next(),
-            "registros": [registro(obj, config, request.user) for obj in page],
+            "registros": [
+                registro(obj, config, request.user, incluir_version_publicacion=True)
+                for obj in page
+            ],
             **({"grupos_limpieza": [
                 datos_grupo(grupo)
                 for grupo in Grupo.objects.select_related("superintendente", "auxiliar")
@@ -582,9 +596,12 @@ def editar(request, nombre, pk):
 @never_cache
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-def publicar_anuncios(request):
-    config = modulo(request, "anuncios", "change")
-    seleccion = request.data.get("anuncios") if isinstance(request.data, dict) else None
+def publicar_borradores(request, nombre):
+    if nombre not in PUBLICACION_LOTE:
+        raise ValidationError("Esta sección no admite publicación por lote.")
+    config = modulo(request, nombre, "change")
+    modelo = config[0]
+    seleccion = request.data.get("borradores", request.data.get("anuncios")) if isinstance(request.data, dict) else None
     if not isinstance(seleccion, list) or not 1 <= len(seleccion) <= 50:
         raise ValidationError("Selecciona entre 1 y 50 borradores.")
 
@@ -594,35 +611,63 @@ def publicar_anuncios(request):
             raise ValidationError("La selección de borradores no es válida.")
         versiones[item["id"]] = item["version"]
     if len(versiones) != len(seleccion):
-        raise ValidationError("La selección contiene anuncios repetidos.")
+        raise ValidationError("La selección contiene borradores repetidos.")
 
     with transaction.atomic():
-        bloquear_edicion(Anuncio)
-        anuncios = list(
-            Anuncio.objects.select_for_update().defer("pdf_datos")
-            .filter(pk__in=versiones).order_by("pk")
-        )
-        formularios = []
-        if len(anuncios) != len(versiones):
+        bloquear_edicion(modelo)
+        consulta = modelo.objects.select_for_update().filter(pk__in=versiones).order_by("pk")
+        if modelo is Anuncio:
+            consulta = consulta.defer("pdf_datos")
+        borradores = list(consulta)
+        if len(borradores) != len(versiones):
             return Response({"detail": "Algún borrador ya no está disponible. Actualiza la lista."}, status=409)
-        for anuncio in anuncios:
-            actual = registro(anuncio, config)
-            if anuncio.estado != "borrador" or actual["version"] != versiones[anuncio.pk]:
-                return Response({"detail": f"«{anuncio.titulo}» cambió. Actualiza la lista antes de publicar."}, status=409)
-            form = formulario(config, instance=anuncio, data={**actual["datos"], "estado": "publicado"}, user=request.user)
+        for borrador in borradores:
+            if modelo is Reunion:
+                list(borrador.partes.select_for_update())
+                list(Asignacion.objects.select_for_update().filter(parte__reunion=borrador))
+                list(borrador.apoyos.select_for_update())
+            actual = registro(borrador, config, request.user, incluir_version_publicacion=True)
+            version = actual.get("version_publicacion", actual["version"])
+            if borrador.estado != "borrador" or version != versiones[borrador.pk]:
+                return Response({"detail": f"«{borrador}» cambió. Actualiza la lista antes de publicar."}, status=409)
+            if modelo is Reunion:
+                from .editor_reuniones import Entrada, acceso, documento
+
+                acceso(request.user)
+                if not all(permitido(request.user, m, a) for m in (Parte, Asignacion, Apoyo) for a in ("add", "change")):
+                    raise PermissionDenied("Faltan permisos para publicar actividades y asignaciones.")
+                datos = documento(borrador)
+                for campo in ("id", "estado", "version"):
+                    datos.pop(campo)
+                entrada = Entrada(data={**datos, "accion": "publicar"})
+                if not entrada.is_valid():
+                    raise ValidationError(f"«{borrador}» — {' '.join(mensajes_revision(entrada.errors))}")
+                try:
+                    validar_puestos(borrador.partes.order_by("orden", "pk"))
+                    validar_habilitaciones_registradas(borrador)
+                except ErrorDjango as exc:
+                    raise ValidationError(f"«{borrador}» — {' '.join(exc.messages)}") from exc
+            if modelo is Salida:
+                from .editor_predicacion import Fila, acceso
+
+                acceso(request.user)
+                fila = Fila(data={**actual["datos"], "estado": "publicado"})
+                if not fila.is_valid():
+                    raise ValidationError(f"«{borrador}» — {' '.join(mensajes_revision(fila.errors))}")
+            form = formulario(config, instance=borrador, data={**actual["datos"], "estado": "publicado"}, user=request.user)
             if not form.is_valid():
                 errores = " ".join(str(error) for campo in form.errors.values() for error in campo)
-                raise ValidationError(f"«{anuncio.titulo}» — {errores}")
-            formularios.append(form)
-        for form in formularios:
-            form.save()
+                raise ValidationError(f"«{borrador}» — {errores}")
+        for borrador in borradores:
+            borrador.estado = "publicado"
+            borrador.save(update_fields=["estado"])
         LogEntry.objects.log_actions(
             user_id=request.user.pk,
-            queryset=Anuncio.objects.filter(pk__in=versiones),
+            queryset=modelo.objects.filter(pk__in=versiones),
             action_flag=CHANGE,
-            change_message="Publicado desde la selección de borradores de Anuncios.",
+            change_message="Publicado desde la selección de borradores de la Cartelera.",
         )
-    return Response({"publicados": len(anuncios)})
+    return Response({"publicados": len(borradores)})
 
 
 def guardar(request, config, instance=None, base=None):

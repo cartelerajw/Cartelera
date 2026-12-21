@@ -230,14 +230,14 @@
 .anuncio-cartelera h2 { margin: 0 0 .25rem; }
 .anuncio-cartelera time { display: block; margin-bottom: .75rem; }
 .anuncio-contenido { white-space: pre-wrap; overflow-wrap: anywhere; }
-.anuncio-seleccion {
+.borrador-seleccion {
   display: flex;
   align-items: start;
   gap: .65rem;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.anuncio-seleccion input {
+.borrador-seleccion input {
   flex: none;
   margin: .2em 0 0;
   width: 1em;
