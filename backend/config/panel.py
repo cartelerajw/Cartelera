@@ -579,6 +579,52 @@ def editar(request, nombre, pk):
         return guardar(request, config, instance)
 
 
+@never_cache
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def publicar_anuncios(request):
+    config = modulo(request, "anuncios", "change")
+    seleccion = request.data.get("anuncios") if isinstance(request.data, dict) else None
+    if not isinstance(seleccion, list) or not 1 <= len(seleccion) <= 50:
+        raise ValidationError("Selecciona entre 1 y 50 borradores.")
+
+    versiones = {}
+    for item in seleccion:
+        if not isinstance(item, dict) or type(item.get("id")) is not int or not isinstance(item.get("version"), str):
+            raise ValidationError("La selección de borradores no es válida.")
+        versiones[item["id"]] = item["version"]
+    if len(versiones) != len(seleccion):
+        raise ValidationError("La selección contiene anuncios repetidos.")
+
+    with transaction.atomic():
+        bloquear_edicion(Anuncio)
+        anuncios = list(
+            Anuncio.objects.select_for_update().defer("pdf_datos")
+            .filter(pk__in=versiones).order_by("pk")
+        )
+        formularios = []
+        if len(anuncios) != len(versiones):
+            return Response({"detail": "Algún borrador ya no está disponible. Actualiza la lista."}, status=409)
+        for anuncio in anuncios:
+            actual = registro(anuncio, config)
+            if anuncio.estado != "borrador" or actual["version"] != versiones[anuncio.pk]:
+                return Response({"detail": f"«{anuncio.titulo}» cambió. Actualiza la lista antes de publicar."}, status=409)
+            form = formulario(config, instance=anuncio, data={**actual["datos"], "estado": "publicado"}, user=request.user)
+            if not form.is_valid():
+                errores = " ".join(str(error) for campo in form.errors.values() for error in campo)
+                raise ValidationError(f"«{anuncio.titulo}» — {errores}")
+            formularios.append(form)
+        for form in formularios:
+            form.save()
+        LogEntry.objects.log_actions(
+            user_id=request.user.pk,
+            queryset=Anuncio.objects.filter(pk__in=versiones),
+            action_flag=CHANGE,
+            change_message="Publicado desde la selección de borradores de Anuncios.",
+        )
+    return Response({"publicados": len(anuncios)})
+
+
 def guardar(request, config, instance=None, base=None):
     comprobar_predicacion(request.user, request.data, config[0])
     requerido_anterior = (

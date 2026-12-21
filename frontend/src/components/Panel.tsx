@@ -105,6 +105,9 @@ export function Panel({
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
+  const [seleccionAnuncios, setSeleccionAnuncios] = useState<number[]>([]);
+  const [confirmacionAnuncios, setConfirmacionAnuncios] = useState<"individual" | "lote">("individual");
+  const dialogoAnuncios = useRef<HTMLDialogElement>(null);
   const [edicion, setEdicion] = useState<Registro | "nuevo" | null>(null);
   const [archivoPdf, setArchivoPdf] = useState<File | null>(null);
   const [quitarPdf, setQuitarPdf] = useState(false);
@@ -184,6 +187,7 @@ export function Panel({
     if (!tarea) return;
     const controller = new AbortController();
     setLista(null);
+    setSeleccionAnuncios([]);
     setError("");
     const query = new URLSearchParams({
       pagina: String(pagina),
@@ -342,6 +346,40 @@ export function Panel({
     }
     setValores((v) => ({ ...v, [nombre]: valor }));
   }
+  const seleccionados = tarea?.id === "anuncios" && tarea.editar
+    ? lista?.registros.filter((r) => r.datos.estado === "borrador" && seleccionAnuncios.includes(r.id)) ?? []
+    : [];
+
+  function confirmarAnuncios(modo: "individual" | "lote") {
+    setConfirmacionAnuncios(modo);
+    dialogoAnuncios.current?.showModal();
+  }
+
+  async function publicarSeleccion() {
+    if (!seleccionados.length || guardando || edicion) return;
+    setGuardando(true);
+    setMensaje("");
+    setError("");
+    try {
+      const respuesta = await fetch("/api/panel/anuncios/publicar/", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
+        body: JSON.stringify({ anuncios: seleccionados.map(({ id, version }) => ({ id, version })) }),
+      });
+      comprobarRespuestaEdicion(respuesta);
+      const resultado = await respuesta.json();
+      if (!respuesta.ok) throw new Error(errorFormulario(resultado));
+      setMensaje(resultado.publicados === 1 ? "Anuncio publicado." : `Se publicaron ${resultado.publicados} anuncios.`);
+      setPagina(1);
+      setRevision((r) => r + 1);
+      onGuardado?.();
+    } catch (e) {
+      setError(mensajeErrorEdicion(e));
+    } finally {
+      setGuardando(false);
+    }
+  }
   async function guardar(estado?: string) {
     if (!tarea || !edicion) return;
     setGuardando(true);
@@ -410,7 +448,7 @@ export function Panel({
       setBase(null);
       setRevision((r) => r + 1);
       onGuardado?.();
-      if (contexto) onCerrar?.();
+      if (contexto && !contexto.soloBorradores) onCerrar?.();
     } catch (e) {
       setErrores({
         __all__: [mensajeErrorEdicion(e)],
@@ -425,7 +463,9 @@ export function Panel({
         className="panel-formulario"
         onSubmit={(e) => {
           e.preventDefault();
-          void guardar();
+          if (tarea.id === "anuncios" && valores.estado === "publicado")
+            confirmarAnuncios("individual");
+          else void guardar();
         }}
       >
         <h3>{edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
@@ -602,11 +642,13 @@ export function Panel({
                   type="button"
                   disabled={!!base}
                   onClick={() => {
+                    if (tarea.id === "anuncios") {
+                      confirmarAnuncios("individual");
+                      return;
+                    }
                     if (
                       window.confirm(
-                        tarea.id === "anuncios"
-                          ? "¿Publicar este anuncio en la cartelera pública?"
-                          : "¿Publicar este programa para que aparezca en la cartelera pública?",
+                        "¿Publicar este programa para que aparezca en la cartelera pública?",
                       )
                     )
                       void guardar("publicado");
@@ -693,6 +735,25 @@ export function Panel({
       id={`panel-tarea-${tarea?.id || "inicio"}`}
       className={`panel-trabajo admin-figma no-imprimir ${contexto ? "edicion-contextual" : ""}`}
     >
+      {tarea?.id === "anuncios" && (
+        <dialog ref={dialogoAnuncios} className="historial-asignaciones anuncio-visor" aria-label="Confirmar publicación">
+          <h2>Confirmar publicación</h2>
+          <p>Los anuncios quedarán visibles en la cartelera pública a partir de su fecha.</p>
+          {confirmacionAnuncios === "lote" ? (
+            <ul>{seleccionados.map((r) => <li key={r.id}>{r.titulo}</li>)}</ul>
+          ) : (
+            <p><strong>{String(valores.titulo || "Anuncio sin título")}</strong></p>
+          )}
+          <div className="acciones">
+            <button type="button" className="boton secundario" autoFocus onClick={() => dialogoAnuncios.current?.close()}>Cancelar</button>
+            <button type="button" className="boton" disabled={guardando} onClick={() => {
+              dialogoAnuncios.current?.close();
+              if (confirmacionAnuncios === "lote") void publicarSeleccion();
+              else void guardar("publicado");
+            }}>Confirmar publicación</button>
+          </div>
+        </dialog>
+      )}
       {contexto ? (
         <>
           <h2>
@@ -805,6 +866,12 @@ export function Panel({
                 Crear nuevo
               </button>
             )}
+            {tarea.id === "anuncios" && tarea.editar && lista.registros.some((r) => r.datos.estado === "borrador") && (
+              <button type="button" className="boton" disabled={guardando || !!edicion || !seleccionados.length}
+                onClick={() => confirmarAnuncios("lote")}>
+                Publicar seleccionados{seleccionados.length ? ` (${seleccionados.length})` : ""}
+              </button>
+            )}
           </div>
           <p>
             {lista.total} registros · Página {lista.pagina}
@@ -834,6 +901,16 @@ export function Panel({
                 }
                 lectura={
                   <>
+                    {tarea.id === "anuncios" && tarea.editar && r.datos.estado === "borrador" && (
+                      <label>
+                        <input type="checkbox" checked={seleccionAnuncios.includes(r.id)} disabled={guardando || !!edicion}
+                          aria-label={`Seleccionar para publicar: ${r.titulo}`}
+                          onChange={(e) => {
+                            const marcado = e.target.checked;
+                            setSeleccionAnuncios((ids) => marcado ? [...ids, r.id] : ids.filter((id) => id !== r.id));
+                          }} /> Seleccionar para publicar
+                      </label>
+                    )}
                     <p className="ayuda">{r.contexto}</p>
                     <dl className="admin-valores">
                       {lista.campos

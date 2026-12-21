@@ -13,6 +13,36 @@ from .panel import MODULOS, formulario
 
 
 class PanelTests(TestCase):
+    def test_publicar_anuncios_en_lote_valida_todos_y_respeta_versiones(self):
+        from organizacion.models import Anuncio
+
+        url = "/api/panel/anuncios/publicar/"
+        primero = Anuncio.objects.create(titulo="Primero", contenido="Aviso")
+        segundo = Anuncio.objects.create(titulo="Segundo")
+        self.permisos("organizacion", "view_anuncio")
+        self.assertEqual(self.client.post(url, {}, content_type="application/json", **self.headers).status_code, 403)
+        self.permisos("organizacion", "change_anuncio")
+
+        def obtener_seleccion():
+            respuesta = self.client.get("/api/panel/anuncios/?estado=borrador")
+            return {"anuncios": [
+                {"id": r["id"], "version": r["version"]} for r in respuesta.json()["registros"]
+            ]}
+
+        seleccion = obtener_seleccion()
+        self.assertEqual(self.client.post(url, seleccion, content_type="application/json").status_code, 403)
+        self.assertEqual(self.client.post(url, seleccion, content_type="application/json", **self.headers).status_code, 400)
+        primero.refresh_from_db()
+        self.assertEqual(primero.estado, "borrador")
+        segundo.contenido = "Aviso corregido"
+        segundo.save()
+        self.assertEqual(self.client.post(url, seleccion, content_type="application/json", **self.headers).status_code, 409)
+        respuesta = self.client.post(url, obtener_seleccion(), content_type="application/json", **self.headers)
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        self.assertEqual(respuesta.json()["publicados"], 2)
+        self.assertEqual(Anuncio.objects.filter(estado="publicado").count(), 2)
+        self.assertEqual(LogEntry.objects.filter(user=self.user, action_flag=2).count(), 2)
+
     def test_vista_de_borradores_de_anuncios_requiere_edicion(self):
         from django.utils import timezone
         from organizacion.models import Anuncio
