@@ -50,7 +50,9 @@ jobs:
         working-directory: backend
         env:
           DJANGO_DEBUG: "true"
-        run: python manage.py test --noinput
+        run: |
+          python manage.py collectstatic --noinput
+          python manage.py test --noinput
       - name: Compilar React
         working-directory: frontend
         run: |
