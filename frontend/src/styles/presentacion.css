@@ -230,6 +230,21 @@
 .anuncio-cartelera h2 { margin: 0 0 .25rem; }
 .anuncio-cartelera time { display: block; margin-bottom: .75rem; }
 .anuncio-contenido { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cuadricula-anuncios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+.cuadricula-anuncios > .registro-cartelera {
+  min-width: 0;
+}
+.anuncio-cartelera h2 {
+  overflow-wrap: anywhere;
+}
+.anuncio-acciones {
+  margin-top: 1rem;
+}
 .historial-asignaciones.anuncio-visor {
   width: min(70rem, calc(100% - 1rem));
   background: Canvas;
@@ -245,6 +260,15 @@
   height: 65dvh;
   margin-top: 1rem;
   border: 0;
+}
+.anuncio-pdf.anuncio-pdf-en-tarjeta {
+  height: clamp(16rem, 36dvh, 24rem);
+  border-radius: .5rem;
+}
+@media print {
+  .cuadricula-anuncios {
+    display: block;
+  }
 }
 .admin-figma .editar-anuncio {
   padding: .45rem .8rem;
