@@ -58,6 +58,7 @@ class PanelTests(TestCase):
         anuncio = Anuncio.objects.get(pk=registro["id"])
         descarga = f"/api/anuncios/{anuncio.pk}/pdf/"
         self.assertEqual(Client().get(descarga).status_code, 404)
+        self.assertEqual(Client().get(descarga, {"vista": "1"}).status_code, 404)
         respuesta = self.client.put(
             f"{url}{anuncio.pk}/", {**datos, "estado": "publicado"},
             content_type="application/json", HTTP_IF_MATCH=registro["version"], **self.headers,
@@ -67,6 +68,11 @@ class PanelTests(TestCase):
         self.assertEqual(publico.status_code, 200)
         self.assertEqual(b"".join(publico.streaming_content), pdf)
         self.assertIn("attachment", publico["Content-Disposition"])
+        vista = Client().get(descarga, {"vista": "1"})
+        self.assertEqual(vista.status_code, 200)
+        self.assertIn("inline", vista["Content-Disposition"])
+        self.assertEqual(vista["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(b"".join(vista.streaming_content), pdf)
 
     def preparar_reunion_base(self):
         self.permisos(

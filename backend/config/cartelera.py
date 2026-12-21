@@ -183,11 +183,14 @@ def anuncio_pdf(request, pk):
         Anuncio, pk=pk, estado="publicado", fecha__lte=timezone.localdate(),
         pdf_datos__isnull=False,
     )
+    vista_previa = request.query_params.get("vista") == "1"
     respuesta = FileResponse(
-        BytesIO(bytes(anuncio.pdf_datos)), as_attachment=True,
+        BytesIO(bytes(anuncio.pdf_datos)), as_attachment=not vista_previa,
         filename=anuncio.pdf_nombre, content_type="application/pdf",
     )
     respuesta["X-Content-Type-Options"] = "nosniff"
+    if vista_previa:
+        respuesta["X-Frame-Options"] = "SAMEORIGIN"
     return respuesta
 
 
