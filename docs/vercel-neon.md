@@ -49,14 +49,13 @@ Si un cambio incluye migraciones de Django, verificá el respaldo y aplicá las 
 
 El flujo **Validar y desplegar Cartelera Real** prueba las migraciones y la aplicación en PostgreSQL temporal en cada actualización de `main` o de `ci/neon-vercel`. La rama de prueba usa credenciales ficticias y nunca ejecuta el trabajo de producción.
 
-Para activar producción, primero comprobá una ejecución exitosa de la rama de prueba. Creá el entorno de GitHub Actions **produccion** y restringí sus despliegues a `main`. Configurá estos valores mediante GitHub Settings, fuera del repositorio.
+Para activar producción, primero comprobá una ejecución exitosa de la rama de prueba. Configurá estos valores en **Settings → Secrets and variables → Actions** del repositorio privado. El trabajo de producción solo se ejecuta desde `main`. Los secretos de repositorio permiten usar GitHub Free, por lo que el acceso de escritura al repositorio debe limitarse a personas de confianza.
 
 | Nombre | Ubicación | Valor |
 | --- | --- | --- |
-| `NEON_DATABASE_URL_DIRECT` | Secreto del entorno | URL directa de la rama principal de `cartelera-real` con TLS |
-| `NEON_HOST_ESPERADO` | Variable del entorno | Host exacto de esa conexión directa de Neon |
-| `DJANGO_SECRET_KEY_CI` | Secreto del entorno | Clave propia para ejecutar los comandos de Django en CI |
-| `VERCEL_TOKEN` | Secreto del entorno | Token de Vercel con acceso al proyecto Cartelera Real |
+| `NEON_DATABASE_URL_DIRECT` | Secreto del repositorio | URL directa de la rama principal de `cartelera-real` con TLS |
+| `NEON_HOST_ESPERADO` | Variable del repositorio | Host exacto de esa conexión directa de Neon |
+| `VERCEL_TOKEN` | Secreto del repositorio | Token de Vercel con acceso al proyecto Cartelera Real |
 | `CARTELERA_DEPLOY_AUTOMATICO` | Variable del repositorio | `true` únicamente al terminar el cambio de disparador |
 
 Antes de habilitar la variable del repositorio, deshabilitá el despliegue Git nativo de Vercel para `main` con `git.deploymentEnabled.main: false` en `vercel.json`. Las vistas previas pueden seguir usando su flujo actual. Con el flujo activo, un push a `main` valida el código, prepara el despliegue sin cambiar el dominio público, aplica las migraciones en Neon y después promueve la versión. GitHub Actions muestra la etapa fallida si el proceso se interrumpe.

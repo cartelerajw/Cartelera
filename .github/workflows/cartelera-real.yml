@@ -60,7 +60,6 @@ jobs:
   produccion:
     if: github.repository == 'cartelerajw/Cartelera' && github.ref == 'refs/heads/main' && vars.CARTELERA_DEPLOY_AUTOMATICO == 'true'
     needs: verificar
-    environment: produccion
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -98,9 +97,9 @@ jobs:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_DIRECT }}
           NEON_HOST_ESPERADO: ${{ vars.NEON_HOST_ESPERADO }}
           DJANGO_ALLOWED_HOSTS: cartelera-real-alpha.vercel.app
-          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY_CI }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
           python backend/migrar_neon_ci.py
       - name: Publicar la versión y comprobar el servicio
         env:
