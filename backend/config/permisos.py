@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from .mapa import puede_consultar_mapa
 from .panel import MODULOS, permitido
 from django.views.decorators.cache import never_cache
+from congregacion.traslados import habilitado
 
 
 @never_cache
@@ -40,6 +41,7 @@ def permisos(request):
     return Response(
         {
             "administracion": request.user.is_staff,
+            **({"traslados": True} if habilitado(request.user) else {}),
             "edicion": edicion,
             "creacion": creacion,
             "mapa_actividad": puede_consultar_mapa(request.user),

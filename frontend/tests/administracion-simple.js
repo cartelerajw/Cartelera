@@ -53,7 +53,8 @@ async base => {
         return;
       }
       const respuestas = {
-        '/api/sesion/': { autenticado: true, usuario: { nombre: 'uat_panel_ficticio', es_personal: true } },
+        '/api/sesion/': { autenticado: true, usuario: { nombre: 'uat_panel_ficticio', es_personal: true },
+          cartelera: { nombre: 'Prueba', siglas: 'P', zona: 'UTC', entre_semana: '19:00', publica: '11:00', salidas: ['09:00'] } },
         '/api/permisos/': {
           administracion: true,
           edicion: limitado ? { personas: true } : permisosCompletos,

@@ -1,16 +1,10 @@
 """Ciclos semanales y propuestas sin persistencia."""
 from datetime import date, timedelta
 
+from config.instancia import actual
 from django.core.exceptions import ValidationError
 
 from congregacion.models import Grupo
-
-
-ANCLA = date(2026, 11, 16)
-CICLO = tuple(f"Grupo {numero}" for numero in range(1, 6))
-ANCLA_AGASAJO = date(2026, 11, 29)
-CICLO_AGASAJO = tuple(f"Grupo {numero}" for numero in (1, 4, 3, 5, 2))
-INICIO_LIMPIEZA_PUBLICA = date(2026, 12, 7)
 
 
 def semana(fecha):
@@ -20,35 +14,35 @@ def semana(fecha):
 
 def nombre_grupo(fecha):
     inicio, _ = semana(fecha)
-    return CICLO[((inicio - ANCLA).days // 7) % len(CICLO)]
+    ciclo = actual().limpieza
+    return ciclo.grupo(inicio) if ciclo else None
 
 
 def completar_rotacion(registros, desde, hasta, modelo):
     from .models import Limpieza
 
     limpieza = modelo is Limpieza
+    ciclo = actual().limpieza if limpieza else actual().agasajo
+    if not ciclo:
+        return registros
     if limpieza:
-        inicio = max(desde, INICIO_LIMPIEZA_PUBLICA)
+        inicio = max(desde, ciclo.desde)
         inicio -= timedelta(days=inicio.weekday())
-        nombres = CICLO
     else:
         al_domingo = 6 - desde.weekday()
         if (hasta - desde).days < al_domingo:
             return registros
-        inicio = max(desde + timedelta(days=al_domingo), ANCLA_AGASAJO)
-        nombres = CICLO_AGASAJO
+        inicio = max(desde + timedelta(days=al_domingo), ciclo.desde)
     if inicio > hasta:
         return registros
     catalogo = {}
-    for grupo in Grupo.objects.filter(
-        nombre__iregex=r"^Grupo [1-5]$"
-    ).select_related("superintendente", "auxiliar"):
+    for grupo in Grupo.objects.select_related("superintendente", "auxiliar"):
         catalogo.setdefault(grupo.nombre.casefold(), []).append(grupo)
 
     calendario = list(registros)
     while inicio <= hasta:
         fin = inicio + timedelta(days=min(6, (date.max - inicio).days)) if limpieza else inicio
-        nombre = nombre_grupo(inicio) if limpieza else nombres[((inicio - ANCLA_AGASAJO).days // 7) % len(nombres)]
+        nombre = ciclo.grupo(inicio)
         grupos = catalogo.get(nombre.casefold(), [])
         cubierto = any(
             (r.inicio <= fin and r.fin >= inicio) if limpieza else r.fecha == inicio
@@ -76,10 +70,9 @@ def datos_grupo(grupo):
 def proponer(fecha):
     inicio, fin = semana(fecha)
     nombre = nombre_grupo(inicio)
-    grupos = list(Grupo.objects.filter(nombre__iexact=nombre).select_related(
-        "superintendente", "auxiliar"
-    ))
-    if len(grupos) != 1 or not grupos[0].activo:
+    grupos = [g for g in Grupo.objects.select_related("superintendente", "auxiliar")
+              if g.nombre.casefold() == nombre.casefold()] if nombre else []
+    if nombre and (len(grupos) != 1 or not grupos[0].activo):
         raise ValidationError(
             f"No se puede proponer la limpieza: {nombre} falta, está inactivo "
             "o su nombre no es inequívoco. Revisa el catálogo; no se eligió otro grupo."
@@ -90,7 +83,7 @@ def proponer(fecha):
     return {
         "inicio": inicio,
         "fin": fin,
-        "grupo": datos_grupo(grupos[0]),
+        "grupo": datos_grupo(grupos[0]) if grupos else None,
         "existentes": list(Limpieza.objects.filter(
             inicio__lte=fin, fin__gte=inicio
         ).values("id", "inicio", "fin", "estado")),

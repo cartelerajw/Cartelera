@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
+from .instancia import Sede, leer_perfil, leer_rotacion, leer_sedes, leer_utm, verificar_destino
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 load_dotenv(BASE_DIR / ".env")
@@ -55,6 +57,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.sedes.aislar_sede",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -72,6 +75,7 @@ TEMPLATES = [
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
+                "config.instancia.identidad",
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
@@ -134,7 +138,23 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "es"
-TIME_ZONE = "America/Montevideo"
+CARTELERA = leer_perfil(os.environ)
+TIME_ZONE = CARTELERA["zona"]
+_original = CARTELERA["nombre"] == "Punta Gorda"
+verificar_destino(os.environ, DATABASES["default"], _original)
+ROTACION_LIMPIEZA = leer_rotacion(os.environ, "LIMPIEZA", _original)
+ROTACION_AGASAJO = leer_rotacion(os.environ, "AGASAJO", _original)
+MAPA_UTM = leer_utm(os.environ)
+CARTELERA_SEDES = leer_sedes(
+    os.environ.get("CARTELERA_SEDES", ""), ALLOWED_HOSTS,
+    Sede("public", CARTELERA, ROTACION_LIMPIEZA, ROTACION_AGASAJO, MAPA_UTM),
+)
+if CARTELERA_SEDES:
+    verificar_destino(os.environ, DATABASES["default"], False)
+    # Cada host solo admite su propio origen y sus propias cookies.
+    CSRF_TRUSTED_ORIGINS = []
+    SESSION_COOKIE_NAME = "sessionid" if DEBUG else "__Host-sessionid"
+    CSRF_COOKIE_NAME = "csrftoken" if DEBUG else "__Host-csrftoken"
 USE_I18N = True
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

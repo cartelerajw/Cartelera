@@ -1,4 +1,6 @@
 import { HojaPreparacionReunion } from "./HojaPreparacionReunion";
+import { OradorPublica } from "./OradorPublica";
+import { coincideRolPublica } from "../lib/programaPublica";
 import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
 import { PieEdicionPrograma } from "./PieEdicionPrograma";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +11,7 @@ import {
   comprobarRespuestaEdicion,
   mensajeErrorEdicion,
 } from "../lib/api";
-import { coincideBusquedaPrograma, fechaLegible, fechaLocal, obtener } from "../lib/cartelera";
+import { coincideBusquedaPrograma, fechaLegible, fechaLocal, obtener, perfil } from "../lib/cartelera";
 import type { Registro } from "../lib/cartelera";
 import { colorSeccion, seccionesVida } from "../lib/presentacionReunion";
 import { Programa } from "./Programa";
@@ -23,6 +25,7 @@ import { esTituloDeFormatoPublica, localizarCamposPublica, localizarPuestoPublic
 
 import { candidatosApoyo, candidatosPuesto, type PersonaReunion as Persona } from "../lib/habilitacionesReunion";
 type Puesto = {
+  orador_externo?: string | null;
   id?: number | null;
   rol: string;
   persona: number | null;
@@ -71,7 +74,7 @@ function programaVacio(tipo: TipoReunion): Documento {
   return {
     estado: "borrador",
     fecha: "",
-    hora: tipo === "entre_semana" ? "19:30" : tipo === "publica" ? "10:00" : "",
+    hora: tipo === "especial" ? "" : perfil[tipo],
     tipo,
     titulo: nombresReunion[tipo],
     notas: "",
@@ -421,7 +424,7 @@ export function EditorReunion({
     if (!masOpciones && !visible) setMasOpciones(true);
     ultimoPuesto.current = posicion;
     devolverFocoEdicion(
-      `#puesto-editor-${actividad}-${puesto} input[role="combobox"]`,
+      `#puesto-editor-${actividad}-${puesto} input:is([role="combobox"], [type="text"])`,
       "#revisar-publicacion-reunion",
     );
   }
@@ -460,7 +463,7 @@ export function EditorReunion({
   );
   const puestosPendientes = (doc?.partes || []).flatMap((p, actividad) =>
     p.asignaciones.flatMap((a, puesto) =>
-      a.persona === null ? [{ actividad, puesto, necesario: a.requerido === true }] : [],
+      a.persona === null && !a.orador_externo?.trim() ? [{ actividad, puesto, necesario: a.requerido === true }] : [],
     ),
   );
   const puestosNecesarios = puestosPendientes.filter(p => p.necesario);
@@ -478,11 +481,11 @@ export function EditorReunion({
   const revisionActividades = (doc?.partes || [])
     .map((p, indice) => {
       const pendientes = p.asignaciones.filter(
-        (a) => a.persona === null,
+        (a) => a.persona === null && !a.orador_externo?.trim(),
       ).length;
       const avisos = [
         ...(p.asignaciones.some(
-          (a) => a.requerido === true && a.persona === null,
+          (a) => a.requerido === true && a.persona === null && !a.orador_externo?.trim(),
         )
           ? ["puesto requerido sin participante"]
           : []),
@@ -1098,7 +1101,7 @@ export function EditorReunion({
                             </details>
                             <label>
                               {p.tipo_actividad === "cancion"
-                                ? "Canción: número o referencia"
+                                ? (tipo === "publica" ? "Cántico: número" : "Canción: número o referencia")
                                 : tipo === "publica" &&
                                     p.seccion === "Discurso público"
                                   ? "Tema del discurso"
@@ -1165,14 +1168,20 @@ export function EditorReunion({
                                       asignaciones: p.asignaciones.map(
                                         (a, k) =>
                                           j === k
-                                            ? { ...a, rol: e.target.value }
+                                            ? { ...a, rol: e.target.value, orador_externo: null }
                                             : a,
                                       ),
                                     })
                                   }
                                 />
                               </label>
-                              <SelectorPersona
+                              {tipo === "publica" && coincideRolPublica(a.rol, "Orador") ? (
+                                <OradorPublica personas={catalogo?.personas || []} puesto={a} fecha={doc.fecha}
+                                  cambiar={(persona, orador_externo) => parte(i, {
+                                    ...p, asignaciones: p.asignaciones.map((x, k) =>
+                                      j === k ? { ...x, persona, orador_externo } : x),
+                                  })} />
+                              ) : <SelectorPersona
                                 etiqueta="Participante"
                                 contexto={`Actividad ${i + 1} · ${p.titulo || p.seccion || "Sin tema"} · ${a.rol || `Puesto ${j + 1}`}`}
                                 personas={candidatosPuesto(catalogo?.personas || [], a.rol, a.persona)}
@@ -1186,8 +1195,8 @@ export function EditorReunion({
                                     ),
                                   })
                                 }
-                              />
-                              {a.requerido === true && a.persona === null && (
+                              />}
+                              {a.requerido === true && a.persona === null && !a.orador_externo?.trim() && (
                                 <p className="ayuda">Falta un participante para publicar.</p>
                               )}
                               {!publicado && (

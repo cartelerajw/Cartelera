@@ -1,10 +1,28 @@
 """Configuración del servicio Django en Vercel."""
 import os
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
 if not os.environ.get("DATABASE_URL", "").strip():
     raise ImproperlyConfigured("Define DATABASE_URL en el entorno de Vercel.")
+
+# La migración directa y la aplicación usan el mismo mapa versionado de hosts.
+if os.environ.get("CARTELERA_SEDES") == "@real":
+    if os.environ.get("VERCEL_ENV") == "preview":
+        raise ImproperlyConfigured("La vista previa requiere una configuración independiente.")
+    mapa = Path(__file__).with_name("sedes_real.json").read_text(encoding="utf-8")
+    os.environ["CARTELERA_SEDES"] = mapa
+    os.environ["DJANGO_ALLOWED_HOSTS"] = ",".join(json.loads(mapa))
+    # Aceptar exclusivamente el endpoint directo verificado o su pool de Neon.
+    esperado = os.environ.get("CARTELERA_DB_ESPERADA", "")
+    host, _, resto = esperado.partition(":")
+    endpoint, _, region = host.partition(".")
+    pool = f"{endpoint}-pooler.{region}"
+    if host.endswith(".neon.tech") and urlsplit(os.environ["DATABASE_URL"]).hostname == pool:
+        os.environ["CARTELERA_DB_ESPERADA"] = f"{pool}:{resto}"
 
 from .settings import *  # noqa: E402,F403
 

@@ -1,5 +1,6 @@
 """Etapa 2: no se definen todavía modelos funcionales."""
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from config.dominio import ESTADOS
 from congregacion.models import Persona
@@ -43,6 +44,12 @@ class Reunion(models.Model):
 
     def __str__(self):
         return f"{self.fecha} — {self.titulo}"
+
+    def clean(self):
+        if self.pk and self.tipo != "publica" and self.partes.filter(
+            asignaciones__orador_externo__isnull=False
+        ).exists():
+            raise ValidationError("Una reunión con orador invitado debe ser pública.")
 
 
 class RequisitoPuesto(models.Model):
@@ -125,7 +132,10 @@ class Parte(models.Model):
         return f"{self.orden}. {self.titulo or self.seccion or 'Texto del programa'}"
 
     def clean(self):
-        from django.core.exceptions import ValidationError
+        if self.pk and self.reunion_id and self.reunion.tipo != "publica" and self.asignaciones.filter(
+            orador_externo__isnull=False
+        ).exists():
+            raise ValidationError("El orador invitado solo puede asignarse a Reunión Pública.")
 
         if self.duracion_minutos is not None and self.duracion_minutos <= 0:
             raise ValidationError(
@@ -138,6 +148,10 @@ class Parte(models.Model):
 
 
 class Asignacion(models.Model):
+    orador_externo = models.CharField(
+        "nombre público del orador invitado", max_length=150, blank=True, null=True,
+        help_text="Solo para el orador de Reunión Pública sin ficha. Escribe únicamente su nombre.",
+    )
     requerido = models.BooleanField(
         "necesario para publicar", null=True, default=None, blank=True
     )
@@ -162,13 +176,37 @@ class Asignacion(models.Model):
         verbose_name = "asignación"
         verbose_name_plural = "asignaciones"
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(persona__isnull=True) | models.Q(orador_externo__isnull=True),
+                name="orador_invitado_sin_ficha",
+            ),
             models.UniqueConstraint(
                 fields=["parte", "rol", "persona"], name="asignacion_reunion_unica"
             )
         ]
 
     def __str__(self):
-        return f"{self.rol}: {self.persona or 'Pendiente'}"
+        return f"{self.rol}: {self.persona or self.orador_externo or 'Pendiente'}"
+
+    @staticmethod
+    def validar_invitado(tipo, rol, persona, nombre):
+        if not nombre:
+            return
+        if tipo != "publica" or rol.strip().casefold() not in {
+            "orador", "orador visitante", "conferenciante", "conferencista",
+        }:
+            raise ValidationError("Solo el orador de Reunión Pública admite un nombre sin ficha.")
+        if persona is not None:
+            raise ValidationError("Elige una persona de la lista o escribe el nombre del invitado.")
+        if not nombre.isprintable():
+            raise ValidationError("Escribe el nombre del orador en una sola línea.")
+
+    def clean(self):
+        self.orador_externo = (self.orador_externo or "").strip() or None
+        if self.parte_id and self.orador_externo:
+            self.validar_invitado(
+                self.parte.reunion.tipo, self.rol, self.persona_id, self.orador_externo
+            )
 
 class Apoyo(models.Model):
     reunion = models.ForeignKey(

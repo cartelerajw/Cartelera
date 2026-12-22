@@ -5,12 +5,12 @@
     <meta charset="utf-8">
     <link rel="icon" type="image/svg+xml" href="{% static 'favicon.svg' %}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block titulo %}Cartelera Digital{% endblock %} · Punta Gorda</title>
+    <title>{% block titulo %}Cartelera Digital{% endblock %} · {{ congregacion }}</title>
     <link rel="stylesheet" href="{% static 'cuentas.css' %}">
   </head>
   <body>
     <main class="contenedor">
-      <p class="identidad">CONGREGACIÓN PUNTA GORDA</p>
+      <p class="identidad">CONGREGACIÓN {{ congregacion|upper }}</p>
       {% block contenido %}{% endblock %}
     </main>
   </body>

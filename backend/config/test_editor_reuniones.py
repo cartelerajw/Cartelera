@@ -95,6 +95,75 @@ class EditorReunionTests(TestCase):
         self.assertEqual(Asignacion.objects.count(), 2)
         self.assertEqual(Parte.objects.get().duracion_minutos, 4)
 
+    def test_invitado_sin_ficha_en_borrador_vista_publicacion_y_correccion(self):
+        self.datos["tipo"] = "publica"
+        parte = self.datos["partes"][0]
+        parte.update(seccion="Discurso público", tipo_actividad="expositiva", asignaciones=[{
+            "rol": "Orador", "persona": None, "orador_externo": " Invitado ficticio ", "requerido": True,
+        }])
+        self.datos["partes"].extend([
+            dict(parte, seccion="Datos", titulo="Congregación", texto="Norte ficticio",
+                 asignaciones=[], tipo_actividad="informativa", duracion_minutos=None),
+            dict(parte, seccion="Apertura", titulo="37", texto="", asignaciones=[], tipo_actividad="cancion"),
+        ])
+        ruta = "/api/editores/reuniones/"
+        publica = "/api/reuniones/?tipo=publica&desde=2026-10-22&hasta=2026-10-22"
+        doc = self.crear()
+        self.assertEqual(Client().get(publica).json()["total"], 0)
+        leido = self.client.get(f"{ruta}{doc['id']}/").json()
+        self.assertEqual(leido, doc)
+        self.assertEqual(leido["partes"][0]["asignaciones"][0]["orador_externo"], "Invitado ficticio")
+        previa = self.client.post(ruta + "previsualizar/", self.datos, content_type="application/json").json()
+        self.assertEqual(previa["revision_publicacion"]["bloqueos"], [])
+        esperado = [{"rol": "Orador", "persona": "Invitado ficticio"}]
+        self.assertEqual(previa["partes"][0]["asignaciones"], esperado)
+        publicado = self.enviar(doc, "publicar").json()
+        resultado = Client().get(publica).json()["resultados"][0]
+        self.assertEqual(resultado["partes"][0]["asignaciones"], esperado)
+        self.assertEqual(resultado["partes"][1]["texto"], "Norte ficticio")
+        self.assertEqual(resultado["partes"][2]["titulo"], "37")
+        self.assertEqual(Persona.objects.count(), 1)
+        puesto = publicado["partes"][0]["asignaciones"][0]
+        puesto.update(orador_externo=None, requerido=False)
+        self.assertEqual(self.enviar(publicado, "corregir").status_code, 400)
+        self.assertEqual(Asignacion.objects.get().orador_externo, "Invitado ficticio")
+        puesto.update(persona=self.persona.pk, requerido=True)
+        correccion = self.enviar(publicado, "corregir").json()
+        self.assertEqual(Asignacion.objects.get().persona_id, self.persona.pk)
+        correccion["partes"][0]["asignaciones"][0].update(persona=None, orador_externo="Otro invitado")
+        self.assertEqual(self.enviar(correccion, "corregir").status_code, 200)
+        self.assertEqual(Asignacion.objects.get().pk, puesto["id"])
+        self.assertEqual(self.enviar(correccion, "corregir").status_code, 409)
+
+    def test_invitado_no_sustituye_otros_roles_ni_admite_doble_identidad(self):
+        ruta = "/api/editores/reuniones/"
+        puesto = self.datos["partes"][0]["asignaciones"][0]
+        puesto.update(rol="Orador", persona=None, orador_externo="Invitado ficticio")
+        for tipo, rol, persona in [
+            ("entre_semana", "Orador", None), ("especial", "Orador", None),
+            ("publica", "Presidente", None), ("publica", "Orador", self.persona.pk),
+        ]:
+            self.datos["tipo"] = tipo
+            puesto.update(rol=rol, persona=persona)
+            for accion in ("", "previsualizar/"):
+                respuesta = self.client.post(ruta + accion, self.datos, content_type="application/json")
+                self.assertEqual(respuesta.status_code, 400)
+        self.assertFalse(Reunion.objects.exists())
+        puesto.update(persona=None, orador_externo="   ")
+        doc = self.crear()
+        self.assertEqual(self.enviar(doc, "publicar").status_code, 400)
+
+    def test_orador_local_solo_si_integra_un_grupo_activo(self):
+        from congregacion.models import Grupo, Integrante
+        grupo = Grupo.objects.create(nombre="Grupo ficticio")
+        integrante = Integrante.objects.create(persona=self.persona, grupo=grupo)
+        def local():
+            return self.client.get("/api/editores/reuniones/?tipo=publica").json()["personas"][0]["local"]
+        self.assertTrue(local())
+        integrante.activo = False
+        integrante.save()
+        self.assertFalse(local())
+
     def test_presidente_vida_y_ministerio_requiere_anciano_activo(self):
         self.datos["partes"][0]["asignaciones"][0]["rol"] = "Presidente"
         rechazado = self.client.post("/api/editores/reuniones/", self.datos, content_type="application/json")

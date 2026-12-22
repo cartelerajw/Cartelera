@@ -76,6 +76,8 @@ class VariablesProduccionTests(SimpleTestCase):
             "DJANGO_CSRF_TRUSTED_ORIGINS",
             "DJANGO_TRUST_PROXY",
             "DJANGO_HSTS_SECONDS",
+            "CARTELERA_SEDES",
+            "CARTELERA_DB_ESPERADA",
         ):
             env.pop(key, None)
         env.update(
@@ -106,6 +108,43 @@ class VariablesProduccionTests(SimpleTestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "correcto")
+
+    def test_modo_compartido_exige_destino_y_cookies_por_host(self):
+        variables = {
+            "DATABASE_URL": "postgresql://prueba@localhost:5432/ensayo",
+            "DJANGO_ALLOWED_HOSTS": "sur.test,norte.test",
+            "DJANGO_CSRF_TRUSTED_ORIGINS": "https://sur.test,https://norte.test",
+            "CARTELERA_SEDES": '{"sur.test":{"esquema":"public"},"norte.test":{"esquema":"sede_norte","nombre":"Norte"}}',
+        }
+        code = """
+import config.settings as s
+assert len(s.CARTELERA_SEDES) == 2
+assert not s.CSRF_TRUSTED_ORIGINS
+assert s.CSRF_COOKIE_NAME == "__Host-csrftoken" and s.CSRF_COOKIE_SECURE
+assert s.SESSION_COOKIE_NAME == "__Host-sessionid" and s.SESSION_COOKIE_SECURE
+"""
+        variables["CARTELERA_DB_ESPERADA"] = "localhost:5432/distinta"
+        self.assertIn("CARTELERA_DB_ESPERADA", self.run_settings(variables, code).stderr)
+        variables["CARTELERA_DB_ESPERADA"] = "localhost:5432/ensayo"
+        resultado = self.run_settings(variables, code)
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+
+    def test_mapa_real_admite_solo_su_endpoint_y_pool(self):
+        variables = {
+            "CARTELERA_SEDES": "@real", "VERCEL_ENV": "production",
+            "CARTELERA_DB_ESPERADA": "ep-ficticio.region.neon.tech:5432/neondb",
+        }
+        for endpoint in ("ep-ficticio", "ep-ficticio-pooler", "ep-distinto-pooler"):
+            variables["DATABASE_URL"] = f"postgresql://prueba@{endpoint}.region.neon.tech/neondb?sslmode=require"
+            r = self.run_settings(variables, """
+import config.vercel_settings as s
+assert set(s.CARTELERA_SEDES) == set(s.ALLOWED_HOSTS)
+assert any(x.prueba for x in s.CARTELERA_SEDES.values())
+""")
+            if endpoint.startswith("ep-distinto"):
+                self.assertIn("CARTELERA_DB_ESPERADA", r.stderr)
+            else:
+                self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_rechaza_otro_motor_y_url_invalida_sin_secretos(self):
         for value in (

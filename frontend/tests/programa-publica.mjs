@@ -12,7 +12,7 @@ test("Pública proyecta siete campos sin horarios, apoyo ni notas adicionales", 
     parte("Estudio", "Estudio", "", [{ rol: "Conductor", persona: "Persona FICTICIA C" }, { rol: "Lector", persona: "Persona FICTICIA D" }]),
   ], notas: "No pertenece al resumen", apoyos: [] };
   const before = JSON.stringify(r), rows = filasPublica(r);
-  assert.deepEqual(rows.map(r => r.etiqueta), ["Presidente", "Canción", "Discurso", "Orador", "Congregación", "Conductor", "Lector"]);
+  assert.deepEqual(rows.map(r => r.etiqueta), ["Presidente", "Cántico", "Discurso", "Orador", "Congregación", "Conductor", "Lector"]);
   assert.equal(rows[1].valor, "37"); assert.equal(rows[2].valor, "Tema FICTICIO");
   assert.equal(rows[4].valor, "Congregación FICTICIA"); assert.equal(JSON.stringify(r), before);
 });

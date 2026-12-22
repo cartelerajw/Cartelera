@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
 import reportlab
+from .instancia import actual
 from django.http import HttpResponse
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -25,10 +26,11 @@ def programa_predicacion(request):
         font = Path(reportlab.__file__).parent / "fonts" / "Vera.ttf"
         pdfmetrics.registerFont(TTFont("Cartelera", str(font)))
     stream = BytesIO()
+    nombre = actual().perfil["nombre"]
     doc = SimpleDocTemplate(
         stream,
-        title="Programa de predicación - Punta Gorda",
-        author="Congregación Punta Gorda",
+        title=f"Programa de predicación - {nombre}",
+        author=f"Congregación {nombre}",
         leftMargin=1.8 * cm,
         rightMargin=1.8 * cm,
         topMargin=1.8 * cm,
@@ -65,7 +67,7 @@ def programa_predicacion(request):
 
     story = [
         Paragraph("Programa de predicación", title),
-        Paragraph("Congregación Punta Gorda", body),
+        Paragraph(f"Congregación {text(nombre)}", body),
         Paragraph(f"{start:%d/%m/%Y} al {end:%d/%m/%Y}", body),
     ]
     previous = None
@@ -110,7 +112,7 @@ def programa_predicacion(request):
 
     def footer(canvas, document):
         canvas.setFont("Cartelera", 8)
-        canvas.drawString(1.8 * cm, 1 * cm, "Cartelera Digital - Punta Gorda")
+        canvas.drawString(1.8 * cm, 1 * cm, f"Cartelera Digital - {nombre}")
         canvas.drawRightString(
             document.pagesize[0] - 1.8 * cm, 1 * cm, f"Página {document.page}"
         )

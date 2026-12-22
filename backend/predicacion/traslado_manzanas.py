@@ -1,6 +1,7 @@
 from collections import defaultdict
 import json
 
+from config.instancia import actual
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -18,8 +19,8 @@ def recalcular_limites(ids):
     territorios = list(Territorio.objects.filter(pk__in=ids, activo=True, definido_por_manzanas=True))
     if not territorios:
         return
-    a_metros = Transformer.from_crs(4326, 32721, always_xy=True).transform
-    a_mapa = Transformer.from_crs(32721, 4326, always_xy=True).transform
+    a_metros = Transformer.from_crs(4326, actual().utm, always_xy=True).transform
+    a_mapa = Transformer.from_crs(actual().utm, 4326, always_xy=True).transform
     oficial = {
         pk: make_valid(transform(shape(geometria), a_metros, interleaved=False))
         for pk, geometria in ContornoManzana.objects.values_list("pk", "geometria")

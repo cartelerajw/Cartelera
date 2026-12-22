@@ -79,7 +79,7 @@ export function TelefonosSalida({ id, fecha }: { id: number; fecha: string }) {
       )}
       {abierta && lista && (
         <>
-          <p>Solo para esta salida, durante el día de hoy en Montevideo.</p>
+          <p>Solo para esta salida, durante el día de hoy según la hora de la congregación.</p>
           {lista.resultados.length === 0 && (
             <p>
               Sin teléfonos activos registrados para los territorios asignados.

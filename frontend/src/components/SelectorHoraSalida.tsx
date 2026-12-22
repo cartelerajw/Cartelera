@@ -1,4 +1,4 @@
-const habituales = ["09:30", "10:00", "16:00", "16:30", "17:00", "18:00"];
+import { perfil } from "../lib/cartelera";
 const todas = Array.from({ length: 48 }, (_, i) =>
   `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`,
 );
@@ -8,6 +8,7 @@ export function SelectorHoraSalida({ hora, cambiar }: {
   cambiar: (hora: string) => void;
 }) {
   const valor = hora.slice(0, 5);
+  const habituales = perfil.salidas;
   return <label>
     Hora
     <select data-hora-salida value={valor} onChange={e => cambiar(e.target.value)}>

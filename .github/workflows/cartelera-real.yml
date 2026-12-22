@@ -105,7 +105,8 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_DIRECT }}
           NEON_HOST_ESPERADO: ${{ vars.NEON_HOST_ESPERADO }}
-          DJANGO_ALLOWED_HOSTS: cartelera-real-alpha.vercel.app
+          CARTELERA_SEDES: "@real"
+          CARTELERA_DB_ESPERADA: "${{ vars.NEON_HOST_ESPERADO }}:5432/neondb"
           SOLO_ENSAYO: ${{ github.event_name == 'workflow_dispatch' && inputs.ensayo }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"

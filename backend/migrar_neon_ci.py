@@ -5,9 +5,22 @@ import os
 from urllib.parse import parse_qs, urlsplit
 
 import django
+from django.conf import settings
 from django.core.management import call_command
 from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
+
+
+def sedes_configuradas(*, solo_lectura):
+    if not settings.CARTELERA_SEDES:
+        return
+    # Solo esquemas existentes y declarados. Dar de alta otra congregación
+    # requiere una operación independiente, nunca un push.
+    if not solo_lectura:
+        for sede in settings.CARTELERA_SEDES.values():
+            if sede.esquema != "public":
+                call_command("sedes", actualizar=sede.esquema)
+    call_command("sedes", comprobar=True)
 
 
 def main():
@@ -37,6 +50,7 @@ def main():
             executor.loader.check_consistent_history(connection)
             if executor.migration_plan(executor.loader.graph.leaf_nodes()):
                 raise SystemExit("Hay migraciones pendientes. Este ensayo solo verifica una base al día.")
+            sedes_configuradas(solo_lectura=True)
         print("Conexión directa y esquema al día, verificados en solo lectura.")
         return
     with connection.cursor() as cursor:
@@ -48,6 +62,7 @@ def main():
     try:
         call_command("migrate", interactive=False)
         call_command("migrate", check_unapplied=True)
+        sedes_configuradas(solo_lectura=False)
     finally:
         connection.close()
 

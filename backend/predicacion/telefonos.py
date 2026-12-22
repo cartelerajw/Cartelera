@@ -32,7 +32,7 @@ def consultar(request, pk):
     salida = salidas_autorizadas(request.user).filter(pk=pk).first()
     if not salida:
         raise PermissionDenied(
-            "Solo el conductor de una salida telefónica publicada puede consultar números durante el día de esa salida, en Montevideo."
+            "Solo el conductor de una salida telefónica publicada puede consultar números durante el día de esa salida, según la hora local de la congregación."
         )
     filas = (
         TelefonoManzana.objects.filter(
@@ -46,7 +46,7 @@ def consultar(request, pk):
     return Response(
         {
             "fecha": timezone.localdate(),
-            "zona": "America/Montevideo",
+            "zona": timezone.get_current_timezone_name(),
             "resultados": [
                 {
                     "id": t.pk,

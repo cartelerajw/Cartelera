@@ -3,7 +3,7 @@ import type { Registro } from "./cartelera";
 const normal = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 export const rolesPublica = {
   Presidente: ["presidente"],
-  Orador: ["orador", "conferenciante"],
+  Orador: ["orador", "orador visitante", "conferenciante", "conferencista"],
   Conductor: ["conductor", "conductor del estudio"],
   Lector: ["lector"],
 } as const;
@@ -19,11 +19,11 @@ export function filasPublica(r: Registro): { etiqueta: string; valor: string }[]
   const valor = (p: typeof partes[number] | undefined, etiquetas: string[]) =>
     p ? (etiquetas.includes(normal(p.titulo)) ? p.texto : p.titulo) : "";
   const discurso = campo(["discurso", "discurso público", "discurso publico"]);
-  const cancion = partes.find(p => p.tipo_actividad === "cancion") || campo(["canción", "cancion"]);
+  const cancion = partes.find(p => p.tipo_actividad === "cancion") || campo(["cantico", "cancion"]);
   const congregacion = campo(["congregación", "congregacion"]);
   return [
     { etiqueta: "Presidente", valor: persona(...rolesPublica.Presidente) },
-    { etiqueta: "Canción", valor: valor(cancion, ["cancion"]).replace(/^canci[oó]n\s*/i, "") },
+    { etiqueta: "Cántico", valor: valor(cancion, ["cancion", "cantico"]).replace(/^(?:canci[oó]n|c[aá]ntico)\s*/i, "") },
     { etiqueta: "Discurso", valor: valor(discurso, ["discurso", "discurso publico"]) },
     { etiqueta: "Orador", valor: persona(...rolesPublica.Orador) },
     { etiqueta: "Congregación", valor: valor(congregacion, ["congregacion"]) },

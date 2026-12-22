@@ -1,0 +1,9 @@
+{
+  "cartelera-real-alpha.vercel.app": {"esquema": "public"},
+  "cartelera-ensayo-pg.vercel.app": {
+    "esquema": "sede_ensayo",
+    "nombre": "Ensayo · Datos ficticios",
+    "siglas": "PR",
+    "prueba": "si"
+  }
+}

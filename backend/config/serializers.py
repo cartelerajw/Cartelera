@@ -78,7 +78,10 @@ class ExhibidorSerializer(serializers.ModelSerializer):
 
 
 class AsignacionSerializer(serializers.ModelSerializer):
-    persona = serializers.StringRelatedField()
+    persona = serializers.SerializerMethodField()
+
+    def get_persona(self, obj):
+        return str(obj.persona) if obj.persona_id else obj.orador_externo
 
     class Meta:
         model = Asignacion
@@ -90,7 +93,7 @@ class ParteSerializer(serializers.ModelSerializer):
 
     def get_asignaciones(self, obj):
         return AsignacionSerializer(
-            [a for a in obj.asignaciones.all() if a.persona_id], many=True
+            [a for a in obj.asignaciones.all() if a.persona_id or a.orador_externo], many=True
         ).data
 
     class Meta:

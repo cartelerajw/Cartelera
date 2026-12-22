@@ -1,5 +1,5 @@
 import type { Seccion } from "../lib/cartelera";
-import { secciones } from "../lib/cartelera";
+import { perfil, secciones } from "../lib/cartelera";
 import predicacion from "../assets/portada/predicacion.jpg";
 import territorios from "../assets/portada/territorios.jpg";
 import semana from "../assets/portada/reunion_semana.jpg";
@@ -67,7 +67,7 @@ export function Portada({
 }) {
   return (
     <div className="portada">
-      <h1 className="solo-lectores">Cartelera de Punta Gorda</h1>
+      <h1 className="solo-lectores">Cartelera de {perfil.nombre}</h1>
       {categorias.map((grupo) => {
         const visibles = grupo.secciones.filter((id) =>
           id !== "mi-ficha" || autenticado,

@@ -71,7 +71,7 @@ interface GrupoLimpieza {
 interface PropuestaLimpieza {
   inicio: string;
   fin: string;
-  grupo: GrupoLimpieza;
+  grupo: GrupoLimpieza | null;
   existentes: { id: number; inicio: string; fin: string; estado: string }[];
 }
 
@@ -153,7 +153,7 @@ export function Panel({
         ...actuales,
         inicio: propuesta.inicio,
         fin: propuesta.fin,
-        ...(!grupoManual.current ? { grupo: String(propuesta.grupo.id) } : {}),
+        ...(!grupoManual.current && propuesta.grupo ? { grupo: String(propuesta.grupo.id) } : {}),
       }));
     }).catch((e: Error) => {
       if (!controller.signal.aborted) setErrorRotacion(
@@ -538,14 +538,15 @@ export function Panel({
         <h3>{edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
         {tarea?.id === "limpieza" && (
           <div role="status">
-            <p>Una semana de lunes a domingo cubre ambas reuniones. Elegir una fecha
-              propone el grupo del ciclo al crear; una excepción no cambia las semanas siguientes.
-              Los registros guardados conservan su asignación.</p>
+            <p>Una semana de lunes a domingo cubre ambas reuniones. Si hay rotación,
+              puedes cambiar el grupo sin alterar las semanas siguientes.</p>
             {calculandoRotacion && <p>Calculando grupo de la semana…</p>}
             {errorRotacion && <p role="alert">{errorRotacion}</p>}
             {propuestaLimpieza && <p>
-              Propuesta del ciclo: {propuestaLimpieza.grupo.nombre}.
-              {String(valores.grupo) !== String(propuestaLimpieza.grupo.id) &&
+              {propuestaLimpieza.grupo
+                ? `Propuesta del ciclo: ${propuestaLimpieza.grupo.nombre}.`
+                : "Elige el grupo responsable de esta semana."}
+              {propuestaLimpieza.grupo && String(valores.grupo) !== String(propuestaLimpieza.grupo.id) &&
                 " Selección manual para esta semana; el ciclo posterior no cambia."}
               {propuestaLimpieza.existentes.length > 0 &&
                 " Ya existe una asignación que cruza esta semana. Abre la existente; no se guardará un duplicado."}
@@ -866,7 +867,10 @@ export function Panel({
           {principales.length > 0 && (
             <nav className="panel-accesos" aria-label="Tareas de edición">
               <h2>Personas, grupos y lugares</h2>
-              <div className="acciones">{principales.map(botonTarea)}</div>
+              <div className="acciones">
+                {principales.map(botonTarea)}
+                {permisos?.traslados && <a href="/admin/traslados/">Traslados de personas</a>}
+              </div>
             </nav>
           )}
           {adicionales.length > 0 && (

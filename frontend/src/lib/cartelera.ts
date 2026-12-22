@@ -18,6 +18,32 @@ export type Seccion =
   | "sistema";
 export const esDemostracionPages = import.meta.env?.MODE === "pages";
 
+export interface PerfilCartelera {
+  nombre: string;
+  siglas: string;
+  zona: string;
+  entre_semana: string;
+  publica: string;
+  salidas: string[];
+}
+
+// El perfil se carga una vez, antes de montar calendarios y editores.
+// Pages funciona sin servidor y sin edición.
+export let perfil: PerfilCartelera = {
+  nombre: "Demostración", siglas: "CD", zona: "America/Montevideo",
+  entre_semana: "", publica: "", salidas: [],
+};
+
+export function configurarCartelera(datos: PerfilCartelera) {
+  if (!datos?.nombre || !datos.siglas || !datos.zona || !datos.entre_semana ||
+      !datos.publica || !Array.isArray(datos.salidas)) {
+    throw new Error("Falta la configuración de la congregación.");
+  }
+  // Comprobar la zona en este navegador antes de calcular cualquier fecha.
+  new Intl.DateTimeFormat("es", { timeZone: datos.zona });
+  perfil = datos;
+}
+
 export const secciones: {
   id: Seccion;
   titulo: string;
@@ -177,6 +203,7 @@ export interface Pagina {
 }
 export interface Permisos {
   administracion?: boolean;
+  traslados?: boolean;
   edicion?: Record<string, boolean>;
   creacion?: Record<string, boolean>;
   mapa_actividad?: boolean;
@@ -188,6 +215,8 @@ export interface Ficha {
   nombre: string;
   telefono: string;
   email: string;
+  cuenta_vinculada?: boolean;
+  puede_vincular_cuenta?: boolean;
   grupos: Registro[];
   salidas: Registro[];
   exhibidores: Registro[];
@@ -296,7 +325,7 @@ export async function obtenerTerritorios(
 }
 export function fechaLocal(date = new Date()): string {
   const partes = new Intl.DateTimeFormat("en", {
-    timeZone: "America/Montevideo",
+    timeZone: perfil.zona,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",

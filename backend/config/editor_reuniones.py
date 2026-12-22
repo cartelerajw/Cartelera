@@ -14,7 +14,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from congregacion.models import Persona
+from congregacion.models import Integrante, Persona
 from congregacion.habilitados import clave_canonica, error_lista, listas_por_prefijos, variantes_puesto
 from reuniones.models import Reunion, Parte, Asignacion, Apoyo
 from reuniones.habilitaciones import error_habilitacion, requisitos_puestos
@@ -33,6 +33,7 @@ class Estricto(serializers.Serializer):
 
 
 class Puesto(Estricto):
+    orador_externo = serializers.CharField(max_length=150, allow_null=True, allow_blank=True, required=False)
     requerido = serializers.BooleanField(allow_null=True, required=False)
     id = serializers.IntegerField(required=False, allow_null=True)
     rol = serializers.CharField(max_length=100)
@@ -111,6 +112,11 @@ class Entrada(Estricto):
 
     def validate(self, data):
         funciones = [a["funcion"] for a in data["apoyos"]]
+        for parte in data["partes"]:
+            for puesto in parte["asignaciones"]:
+                Asignacion.validar_invitado(
+                    data["tipo"], puesto["rol"], puesto["persona"], puesto.get("orador_externo")
+                )
         if len(funciones) != len(set(funciones)):
             raise ValidationError("Una función de apoyo está repetida.")
         if data["accion"] in ("publicar", "corregir"):
@@ -155,7 +161,7 @@ def documento(obj, user=None):
             id=p.pk,
             asignaciones=list(
                 p.asignaciones.order_by("pk").values(
-                    "id", "rol", "persona", "requerido"
+                    "id", "rol", "persona", "requerido", "orador_externo"
                 )
             ),
         )
@@ -214,9 +220,9 @@ def vista_publica(datos):
                 "orden": i + 1,
                 "hora_prevista": inicio,
                 "asignaciones": [
-                    {"rol": a["rol"], "persona": str(a["persona"])}
+                    {"rol": a["rol"], "persona": str(a["persona"] or a["orador_externo"])}
                     for a in p["asignaciones"]
-                    if a["persona"]
+                    if a["persona"] or a.get("orador_externo")
                 ],
             }
         )
@@ -262,6 +268,9 @@ def lista(request):
     requisitos = requisitos_puestos(tipo)
     listas = listas_por_prefijos("apoyo.", agrupar_puestos=True)
     roles = requisitos.keys() | variantes_puesto(tipo, listas)
+    locales = set(Integrante.objects.filter(
+        activo=True, grupo__activo=True
+    ).values_list("persona_id", flat=True)) if tipo == "publica" else set()
     return Response(
         {
             "registros": list(
@@ -274,6 +283,7 @@ def lista(request):
                     "id": persona.pk,
                     "nombre": persona.nombre,
                     "activo": persona.activo,
+                    **({"local": persona.pk in locales} if tipo == "publica" else {}),
                     "habilitaciones": {
                         rol: not error_habilitacion(tipo, rol, persona, requisitos, listas)
                         for rol in roles
@@ -396,6 +406,8 @@ def guardar(request, pk=None):
     ids_validos(todos, puestos)
     for a in todos:
         previo = puestos.get(a.get("id"))
+        if previo and previo.orador_externo and "orador_externo" not in a:
+            raise ValidationError("Vuelve a abrir la reunión para conservar el orador invitado.")
         a.setdefault("requerido", previo.requerido if previo else None)
     if accion in ("publicar", "corregir"):
         try:
@@ -430,8 +442,9 @@ def guardar(request, pk=None):
             if (
                 obj.estado == "publicado"
                 and viejo
-                and viejo.persona_id
+                and (viejo.persona_id or viejo.orador_externo)
                 and a["persona"] is None
+                and not a.get("orador_externo")
             ):
                 raise ValidationError(
                     "No se puede vaciar un puesto publicado sin retirar primero el programa."
@@ -499,6 +512,7 @@ def guardar(request, pk=None):
             puesto = puestos.get(ident) or Asignacion(parte=parte)
             requerido_anterior = puesto.requerido
             puesto.rol, puesto.persona = a["rol"], a["persona"]
+            puesto.orador_externo = a.get("orador_externo") or None
             puesto.requerido = a["requerido"]
             puesto.full_clean()
             puesto.save()

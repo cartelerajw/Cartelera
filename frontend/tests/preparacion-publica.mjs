@@ -1,6 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asignarPersonaPublica, localizarPuestoPublica } from "../src/lib/preparacionPublica.ts";
+import { asignarPersonaPublica, completarCongregacion, localizarPuestoPublica } from "../src/lib/preparacionPublica.ts";
+
+test("El invitado usa el mismo puesto que un orador de la lista", () => {
+  const original = documento([parte({asignaciones: [{id: 21, rol: "Orador", requerido: true, persona: 4}]})]);
+  const invitado = asignarPersonaPublica(original, "Orador", null, "Invitado ficticio");
+  assert.deepEqual(invitado.partes[0].asignaciones, [
+    {id: 21, rol: "Orador", requerido: true, persona: null, orador_externo: "Invitado ficticio"},
+  ]);
+  const local = asignarPersonaPublica(invitado, "Orador", 7);
+  assert.equal(local.partes[0].asignaciones[0].orador_externo, null);
+  assert.equal(local.partes[0].asignaciones[0].persona, 7);
+  assert.equal(original.partes[0].asignaciones[0].persona, 4);
+});
+test("Es posible comenzar por el orador y respetar la congregación escrita", () => {
+  const inicial = asignarPersonaPublica(documento(), "Orador", null, "Nombre de prueba");
+  assert.equal(inicial.partes[0].seccion, "Discurso público");
+  const doc = completarCongregacion(inicial, "Origen escrito");
+  assert.equal(completarCongregacion(doc, "Local"), doc);
+  assert.equal(doc.partes.length, 2);
+});
 
 const parte = (datos = {}) => ({ id: 10, seccion: "Discurso público", titulo: "Tema FICTICIO", texto: "Referencia conservada", tipo_actividad: "expositiva", duracion_minutos: 30, asignaciones: [], ...datos });
 const documento = (partes = []) => ({ id: 4, version: "VERSION FICTICIA", estado: "borrador", fecha: "2026-12-13", hora: "10:00", tipo: "publica", titulo: "FICTICIO", notas: "Nota conservada", usa_imagenes: false, partes, apoyos: [] });

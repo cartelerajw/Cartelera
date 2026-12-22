@@ -15,6 +15,7 @@ import type { Pagina, Permisos, Seccion, Registro } from "../lib/cartelera";
 import { Programa } from "./Programa";
 import { MapaTerritorios } from "./MapaTerritorios";
 import { FichaPersonal } from "./FichaPersonal";
+import { FichasGrupo } from "./FichasGrupo";
 import { EditorReunion } from "./EditorReunion";
 import { EditorPredicacion } from "./EditorPredicacion";
 import { Panel } from "./Panel";
@@ -49,6 +50,7 @@ export function Consulta({
     hasta: finConsulta,
   });
   const [pagina, setPagina] = useState(1);
+  const [grupoConFichas, setGrupoConFichas] = useState<number>();
   const [mesElegido, setMesElegido] = useState(hoy.slice(5, 7));
   const [anioElegido, setAnioElegido] = useState(hoy.slice(0, 4));
   const [errorFechas, setErrorFechas] = useState("");
@@ -582,6 +584,18 @@ export function Consulta({
                             </button>
                           </div>
                         )}
+                        {!edicion &&
+                          seccion === "grupos" &&
+                          permisos?.edicion?.personas && (
+                            <div className="no-imprimir">
+                              <button type="button" className="enlace-boton"
+                                aria-expanded={grupoConFichas === r.id}
+                                onClick={() => setGrupoConFichas(grupoConFichas === r.id ? undefined : r.id)}>
+                                {grupoConFichas === r.id ? "Cerrar fichas" : "Ver fichas del grupo"}
+                              </button>
+                              {grupoConFichas === r.id && <FichasGrupo grupo={r.id} desde={periodo.desde} hasta={periodo.hasta} />}
+                            </div>
+                          )}
                         {!edicion &&
                           seccion === "grupos" &&
                           (permisos?.edicion?.integrantes ||

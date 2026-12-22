@@ -1,6 +1,7 @@
 """Comprobaciones de la base del proyecto; no contienen datos operativos."""
 
 from django.conf import settings
+from .instancia import actual
 from django.db import DatabaseError, connection
 from django.http import HttpResponse
 from django.shortcuts import render
@@ -47,7 +48,7 @@ def estado(request):
 
     return Response(
         {
-            "aplicacion": "Cartelera Digital — Punta Gorda",
+            "aplicacion": f"Cartelera Digital — {actual().perfil['nombre']}",
             "mensaje": "Django responde correctamente.",
             "base_de_datos": {
                 "motor": "PostgreSQL",
@@ -69,7 +70,10 @@ def sesion(request):
             "nombre": request.user.get_username(),
             "es_personal": request.user.is_staff,
         }
-    return Response({"autenticado": request.user.is_authenticated, "usuario": usuario})
+    datos = {"autenticado": request.user.is_authenticated, "usuario": usuario}
+    if request.query_params.get("perfil") == "1":
+        datos["cartelera"] = actual().perfil
+    return Response(datos)
 
 
 @api_view(["GET", "POST"])

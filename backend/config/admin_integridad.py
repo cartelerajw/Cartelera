@@ -41,6 +41,7 @@ def version(obj):
                         "asignaciones__id",
                         "asignaciones__rol",
                         "asignaciones__persona_id",
+                        "asignaciones__orador_externo",
                         "asignaciones__requerido",
                     )
                     .order_by("pk", "asignaciones__pk")

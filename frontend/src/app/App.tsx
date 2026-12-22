@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { consultarSesion, leerTokenCsrf } from "../lib/api";
 import type { Sesion } from "../lib/api";
-import { esDemostracionPages, obtener, secciones } from "../lib/cartelera";
+import { configurarCartelera, esDemostracionPages, obtener, perfil, secciones } from "../lib/cartelera";
 import type { Permisos, Seccion } from "../lib/cartelera";
 import { Sistema } from "../components/Sistema";
 import { Consulta } from "../components/Consulta";
@@ -78,6 +78,11 @@ export function App() {
     void consultarSesion()
       .then((s) => {
         if (!activo) return;
+        configurarCartelera(s.cartelera);
+        document.title = `Cartelera Digital · ${perfil.nombre}`;
+        document.querySelector('meta[name="description"]')?.setAttribute(
+          "content", `Cartelera Digital de la Congregación ${perfil.nombre}.`,
+        );
         setSesion(s);
         if (s.autenticado)
           void obtener<Permisos>("/api/permisos/")
@@ -92,7 +97,7 @@ export function App() {
       .catch(() => {
         if (activo)
           setErrorSesion(
-            "No se pudo consultar tu sesión. Comprueba la conexión.",
+            "No se pudo cargar la cartelera. Comprueba la conexión y vuelve a intentar.",
           );
       })
       .finally(() => {
@@ -115,6 +120,13 @@ export function App() {
     document.documentElement.classList.toggle("letra-grande", letraGrande);
     document.documentElement.classList.toggle("alto-contraste", contraste);
   }, [letraGrande, contraste]);
+  if (!sesionCargada) return <p role="status">Cargando cartelera…</p>;
+  if (!esDemostracionPages && !sesion) return (
+    <main className="pagina">
+      <p role="alert">{errorSesion}</p>
+      <button onClick={() => window.location.reload()}>Reintentar</button>
+    </main>
+  );
   const mapa = seccion === "territorios";
   const preferencias = (
     <div className="preferencias no-imprimir">
@@ -156,13 +168,13 @@ export function App() {
         <a
           className="marca"
           href="#inicio"
-          aria-label="Cartelera Digital, inicio"
+          aria-label={`Cartelera Digital, inicio · ${perfil.nombre}`}
         >
           <span className="marca-icono" aria-hidden="true">
-            PG
+            {perfil.siglas}
           </span>
           <span>
-            Punta Gorda<small>Cartelera Digital</small>
+            {perfil.nombre}<small>Cartelera Digital</small>
           </span>
         </a>
         {esDemostracionPages ? (
@@ -208,9 +220,6 @@ export function App() {
       <main id="contenido" tabIndex={-1}>
         {seccion === "inicio" ? (
           <Portada autenticado={!!sesion?.autenticado} />
-        ) : !sesionCargada &&
-          ["panel", "sistema", "conductores", "mi-ficha"].includes(seccion) ? (
-          <p role="status">Cargando página…</p>
         ) : seccion === "exhibidores" ||
           (seccion === "panel" && !sesion?.usuario?.es_personal) ||
           (seccion === "sistema" && !sesion?.usuario?.es_personal) ||
@@ -230,7 +239,7 @@ export function App() {
       </main>
       {!mapa && (
         <footer>
-          <span>Cartelera Digital · Congregación Punta Gorda</span>
+          <span>Cartelera Digital · Congregación {perfil.nombre}</span>
           {sesion?.usuario?.es_personal && (
             <a className="no-imprimir" href="#sistema">
               Estado del sistema

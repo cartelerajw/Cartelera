@@ -6,21 +6,26 @@ import { TelefonosSalida } from "./TelefonosSalida";
 export function FichaPersonal({
   desde,
   hasta,
+  personaId,
 }: {
   desde: string;
   hasta: string;
+  personaId?: number;
 }) {
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [error, setError] = useState("");
+  const [intento, setIntento] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setFicha(null);
     setError("");
     void obtener<Ficha>(
-      `/api/mi-ficha/?desde=${desde}&hasta=${hasta}`,
+      `${personaId ? `/api/fichas/${personaId}/` : "/api/mi-ficha/"}?desde=${desde}&hasta=${hasta}`,
       controller.signal,
     )
-      .then(setFicha)
+      .then((datos) => {
+        if (!controller.signal.aborted) setFicha(datos);
+      })
       .catch((e) => {
         if (!controller.signal.aborted)
           setError(
@@ -28,59 +33,81 @@ export function FichaPersonal({
           );
       });
     return () => controller.abort();
-  }, [desde, hasta]);
+  }, [desde, hasta, intento, personaId]);
   if (error)
     return (
       <div className="aviso error" role="alert">
-        {error}
+        <p>{error}</p>
+        <button type="button" className="boton secundario" onClick={() => setIntento((n) => n + 1)}>
+          Reintentar
+        </button>
       </div>
     );
-  if (!ficha) return <p role="status">Cargando tu ficha…</p>;
+  if (!ficha) return <p role="status">Cargando ficha…</p>;
+  const reuniones = [
+    ...ficha.asignaciones.map((a) => ({ ...a, categoria: "Participación" })),
+    ...ficha.apoyos.map((a) => ({ ...a, parte: "", categoria: "Apoyo" })),
+  ].sort((a, b) => `${a.fecha}T${a.hora}`.localeCompare(`${b.fecha}T${b.hora}`));
+  const tieneAsignaciones = reuniones.length || ficha.salidas.length || ficha.exhibidores.length;
   return (
     <div className="ficha no-imprimir">
-      <article className="programa">
-        <p className="etiqueta">INFORMACIÓN PERSONAL</p>
-        <h3>{ficha.nombre}</h3>
-        <p>
-          Teléfono: {ficha.telefono || "Sin registrar"}
-          <br />
-          Correo: {ficha.email || "Sin registrar"}
-        </p>
-        <p>
-          Grupos:{" "}
-          {ficha.grupos.map((g) => g.nombre).join(", ") ||
-            "Sin grupo registrado"}
-        </p>
+      <article className="programa ficha-datos">
+        <h2>{ficha.nombre}</h2>
+        <dl className="grupo-responsables">
+          <div><dt>Teléfono</dt><dd>{ficha.telefono || "Sin registrar"}</dd></div>
+          <div><dt>Correo electrónico</dt><dd>{ficha.email || "Sin registrar"}</dd></div>
+        </dl>
+        {personaId && <p>
+          {ficha.cuenta_vinculada ? "Cuenta vinculada" : "Sin cuenta vinculada"}
+          {ficha.puede_vincular_cuenta && <> · <a href={`/admin/congregacion/persona/${personaId}/change/`}>
+            Gestionar vínculo de cuenta
+          </a></>}
+        </p>}
+        <h3>{personaId ? "Grupos" : ficha.grupos.length === 1 ? "Mi grupo" : "Mis grupos"}</h3>
+        {ficha.grupos.length ? (
+          <ul className="ficha-grupos">
+            {ficha.grupos.map((grupo) => (
+              <li key={grupo.id}>
+                <strong>{grupo.nombre}</strong>
+                <dl className="grupo-responsables">
+                  <div><dt>Superintendente</dt><dd>{grupo.superintendente || "Por asignar"}</dd></div>
+                  <div><dt>Auxiliar</dt><dd>{grupo.auxiliar || "Por asignar"}</dd></div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : <p>Sin grupo registrado.</p>}
       </article>
-      <h3>Mis asignaciones en el periodo</h3>
-      {ficha.asignaciones.length +
-        ficha.apoyos.length +
-        ficha.salidas.length +
-        ficha.exhibidores.length ===
-        0 && (
+      <section aria-labelledby="ficha-asignaciones">
+      <h2 id="ficha-asignaciones">{personaId ? "Asignaciones" : "Mis asignaciones"}</h2>
+      {personaId && <p className="ayuda">{fechaLegible(desde)} — {fechaLegible(hasta)}</p>}
+      {!tieneAsignaciones && (
         <p className="vacio">
-          No tienes asignaciones publicadas en este periodo.
+          No hay asignaciones publicadas en este periodo.
         </p>
       )}
-      {[...ficha.asignaciones, ...ficha.apoyos]
-        .sort((a, b) =>
-          `${a.fecha}T${a.hora}`.localeCompare(`${b.fecha}T${b.hora}`),
-        )
-        .map((a, i) => (
-          <article className="programa" key={i}>
-            <p>
-              {fechaLegible(a.fecha)} · {a.hora.slice(0, 5)}
-            </p>
-            <h4>{a.reunion}</h4>
+      {!!reuniones.length && <section>
+        <h3>Reuniones</h3>
+        <ul className="ficha-asignaciones">
+        {reuniones.map((a, i) => (
+          <li key={i}>
+            <div>
+              <time dateTime={`${a.fecha}T${a.hora}`}>{fechaLegible(a.fecha)} · {a.hora.slice(0, 5)}</time>
+              <p className="ayuda">{a.reunion}</p>
+            </div>
+            <div>
+              <strong>{a.rol}</strong>
+              <p>{a.categoria}{a.parte && ` · ${a.parte}`}</p>
             {a.estado === "cancelado" && (
-              <p className="aviso">Reunión cancelada</p>
+              <p className="insignia">Reunión cancelada</p>
             )}
-            <p>
-              {a.rol}
-              {"parte" in a && a.parte ? ` · ${a.parte}` : ""}
-            </p>
-          </article>
+            </div>
+          </li>
         ))}
+        </ul>
+      </section>}
+      {!!ficha.salidas.length && <section className="lista-programas">
+      <h3>Salidas de predicación</h3>
       {ficha.salidas.map((s) => (
         <div key={`salida${s.id}`}>
           <Programa
@@ -89,11 +116,14 @@ export function FichaPersonal({
             seccion="predicacion"
             permisos={null}
           />
-          {s.telefonos_disponibles && s.fecha && (
+          {!personaId && s.telefonos_disponibles && s.fecha && (
             <TelefonosSalida id={s.id} fecha={s.fecha} />
           )}
         </div>
       ))}
+      </section>}
+      {!!ficha.exhibidores.length && <section className="lista-programas">
+      <h3>Arreglos de exhibidores</h3>
       {ficha.exhibidores.map((s) => (
         <Programa
           key={`e${s.id}`}
@@ -102,7 +132,10 @@ export function FichaPersonal({
           permisos={null}
         />
       ))}
-      <h3>Mis responsabilidades</h3>
+      </section>}
+      </section>
+      <section aria-labelledby="ficha-responsabilidades">
+      <h2 id="ficha-responsabilidades">{personaId ? "Responsabilidades" : "Mis responsabilidades"}</h2>
       {ficha.responsabilidades.length ? (
         ficha.responsabilidades.map((r) => (
           <Programa
@@ -115,6 +148,7 @@ export function FichaPersonal({
       ) : (
         <p>Sin responsabilidades registradas.</p>
       )}
+      </section>
     </div>
   );
 }

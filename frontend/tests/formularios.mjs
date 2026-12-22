@@ -1,10 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { errorFormulario, comprobarRespuestaEdicion, mensajeErrorEdicion } from "../src/lib/api.ts";
+import { errorFormulario, comprobarRespuestaEdicion, mensajeErrorEdicion, leerTokenCsrf } from "../src/lib/api.ts";
 import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../src/lib/guia.ts";
 import { tramosDeSeccion, colorSeccion } from "../src/lib/presentacionReunion.ts";
 import { firmaFormulario, firmaReunion, firmaSalidas, horaComparable } from "../src/lib/cambiosEdicion.ts";
 import { obtener } from "../src/lib/cartelera.ts";
+
+test("CSRF prioriza la cookie protegida del host al activar sedes", () => {
+  const anterior = globalThis.document;
+  try {
+    globalThis.document = {cookie: "csrftoken=anterior; __Host-csrftoken=vigente"};
+    assert.equal(leerTokenCsrf(), "vigente");
+    document.cookie = "csrftoken=local";
+    assert.equal(leerTokenCsrf(), "local");
+    document.cookie = "";
+    assert.equal(leerTokenCsrf(), "");
+  } finally {
+    if (anterior === undefined) delete globalThis.document;
+    else globalThis.document = anterior;
+  }
+});
 
 test("las lecturas explican un fallo de conexión sin mostrar el error técnico", async () => {
   const anterior = globalThis.fetch;

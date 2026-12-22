@@ -87,7 +87,7 @@ class PartesFormSet(BaseInlineFormSet):
                     "orden": p["orden"],
                     "titulo": p["titulo"],
                     "asignaciones": list(
-                        p["id"].asignaciones.values("rol", "persona", "requerido")
+                        p["id"].asignaciones.values("rol", "persona", "requerido", "orador_externo")
                     )
                     if p.get("id")
                     else [],

@@ -86,6 +86,7 @@ export interface EstadoServidor {
 }
 
 export interface Sesion {
+  cartelera: import("./cartelera").PerfilCartelera;
   autenticado: boolean;
   usuario: { nombre: string; es_personal: boolean } | null;
 }
@@ -125,15 +126,17 @@ export async function consultarEstado(): Promise<EstadoServidor> {
 }
 
 export async function consultarSesion(): Promise<Sesion> {
-  const respuesta = await fetch("/api/sesion/", { credentials: "same-origin" });
+  const respuesta = await fetch("/api/sesion/?perfil=1", { credentials: "same-origin" });
   return leerRespuesta<Sesion>(respuesta);
 }
 
 export function leerTokenCsrf(): string {
-  const cookie = document.cookie
-    .split("; ")
-    .find((value) => value.startsWith("csrftoken="));
-  return cookie ? decodeURIComponent(cookie.slice("csrftoken=".length)) : "";
+  const cookies = document.cookie.split("; ");
+  for (const nombre of ["__Host-csrftoken=", "csrftoken="]) {
+    const cookie = cookies.find((valor) => valor.startsWith(nombre));
+    if (cookie) return decodeURIComponent(cookie.slice(nombre.length));
+  }
+  return "";
 }
 
 export async function comprobarAcceso(

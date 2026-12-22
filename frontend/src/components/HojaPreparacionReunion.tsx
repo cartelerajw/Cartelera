@@ -1,7 +1,9 @@
 import { Fragment, useMemo, useState } from "react";
 import type { Documento } from "./EditorReunion";
 import { prepararPersonas, SelectorPersonaIntegrado } from "./SelectorPersonaIntegrado";
-import { asignarPersonaPublica, localizarCamposPublica, localizarPuestoPublica } from "../lib/preparacionPublica";
+import { asignarPersonaPublica, completarCongregacion, localizarCamposPublica, localizarPuestoPublica } from "../lib/preparacionPublica";
+import { perfil } from "../lib/cartelera";
+import { OradorPublica } from "./OradorPublica";
 import type { RolPublica } from "../lib/programaPublica";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { destinoActividadVida, seccionesParaAgregarVida } from "../lib/presentacionReunion";
@@ -83,13 +85,33 @@ export function HojaPreparacionReunion({ doc, personas, funciones, cambiar, pued
   const camposPublica = publica ? localizarCamposPublica(doc.partes) : null;
   function personaPublica(rol: RolPublica) {
     const encontrado = localizarPuestoPublica(doc, rol);
+    if (rol === "Orador") {
+      const puesto = encontrado ? doc.partes[encontrado.actividad].asignaciones[encontrado.puesto] : undefined;
+      return <div id={encontrado ? `puesto-editor-${encontrado.actividad}-${encontrado.puesto}` : undefined}>
+        <OradorPublica personas={personas} puesto={puesto} fecha={doc.fecha} cambiar={(id, nombre) => {
+          const actualizado = asignarPersonaPublica(doc, rol, id, nombre);
+          if (personas.some(p => p.id === id && p.local)) {
+            cambiar(completarCongregacion(actualizado, perfil.nombre));
+          } else if (personas.some(p => p.id === puesto?.persona && p.local)) {
+            // Al pasar a invitado no arrastrar la procedencia automática.
+            const i = localizarCamposPublica(actualizado.partes).congregacion;
+            cambiar({ ...actualizado, partes: actualizado.partes.map((p, j) =>
+              j === i && p.texto === perfil.nombre ? { ...p, texto: "" } : p) });
+          } else cambiar(actualizado);
+        }} />
+      </div>;
+    }
     if (encontrado) return selector(encontrado.actividad, encontrado.puesto);
     return <SelectorPersonaIntegrado etiqueta={rol} personas={personas} indice={candidatosPuesto(indice, rol, null)} valor={null} fechaReferencia={doc.fecha} onChange={persona => {
       cambiar(asignarPersonaPublica(doc, rol, persona));
     }} />;
   }
   function textoPublica(etiqueta: string, i: number, campo: "titulo" | "texto", datos: Partial<Parte>) {
-    return <input aria-label={etiqueta} data-contenido-actividad={i >= 0 ? i : undefined} value={i >= 0 ? doc.partes[i][campo] : ""} onChange={e => {
+    const cantico = datos.tipo_actividad === "cancion";
+    const valor = i >= 0 ? doc.partes[i][campo] : "";
+    return <input aria-label={etiqueta} data-contenido-actividad={i >= 0 ? i : undefined}
+      inputMode={cantico ? "numeric" : undefined} placeholder={cantico ? "Número" : undefined}
+      value={cantico ? valor.replace(/^(?:canci[oó]n|c[aá]ntico)\s+(?=\d)/i, "") : valor} onChange={e => {
       if (i >= 0) parte(i, { [campo]: e.target.value });
       else cambiar({ ...doc, partes: [...doc.partes, nuevo({ ...datos, [campo]: e.target.value })] });
     }} />;
@@ -104,7 +126,9 @@ export function HojaPreparacionReunion({ doc, personas, funciones, cambiar, pued
     {camposPublica ? <dl className="hoja-publica-campos">
       {puedePrivado && <div><dt>Zoom</dt><dd><textarea aria-label="Zoom de Reunión Pública" value={doc.acceso_virtual ?? ""} onChange={e => cambiar({ ...doc, acceso_virtual: e.target.value })} /><small>El acceso Zoom se mostrará al publicar.</small></dd></div>}
       <div><dt>Presidente</dt><dd>{personaPublica("Presidente")}</dd></div>
-      <div><dt>Canción</dt><dd>{textoPublica("Canción", camposPublica.cancion, "titulo", { tipo_actividad: "cancion" })}</dd></div>
+      <div><dt>Cántico</dt><dd>{textoPublica("Número del cántico", camposPublica.cancion,
+        /^(canci[oó]n|c[aá]ntico)$/i.test(doc.partes[camposPublica.cancion]?.titulo.trim() || "") ? "texto" : "titulo",
+        { tipo_actividad: "cancion" })}</dd></div>
       <div><dt>Discurso</dt><dd>{textoPublica("Tema del discurso", camposPublica.discurso, "titulo", { seccion: "Discurso público", tipo_actividad: "expositiva" })}</dd></div>
       <div><dt>Orador</dt><dd>{personaPublica("Orador")}</dd></div>
       <div><dt>Congregación</dt><dd>{textoPublica("Congregación", camposPublica.congregacion, "texto", { titulo: "Congregación", seccion: "Datos", tipo_actividad: "informativa" })}</dd></div>

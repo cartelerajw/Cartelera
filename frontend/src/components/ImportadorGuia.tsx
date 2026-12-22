@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { leerTokenCsrf } from "../lib/api";
 import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../lib/guia";
-import { fechaLegible, fechaLocal, sumarDias } from "../lib/cartelera";
+import { fechaLegible, fechaLocal, perfil, sumarDias } from "../lib/cartelera";
 import type { Documento } from "./EditorReunion";
 
 type Semana = {
@@ -17,7 +17,7 @@ export function ImportadorGuia({ onPreparado }: { onPreparado: (doc: Documento) 
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [indice, setIndice] = useState(0);
   const [fecha, setFecha] = useState("");
-  const [hora, setHora] = useState("19:30");
+  const [hora, setHora] = useState(perfil.entre_semana);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const solicitud = useRef<AbortController | null>(null);

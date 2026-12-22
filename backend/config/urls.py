@@ -3,6 +3,9 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
+from django.utils.functional import lazy
+from .instancia import actual
+from congregacion.traslados import gestionar
 
 from . import views
 from . import cartelera
@@ -17,8 +20,8 @@ from predicacion.telefonos import consultar as telefonos_salida
 from .permisos import permisos
 from .pdf_programa import programa_predicacion
 
-admin.site.site_header = "Administración de la Cartelera"
-admin.site.site_title = "Cartelera Digital"
+admin.site.site_header = lazy(lambda: f"Administración de la Cartelera · {actual().perfil['nombre']}", str)()
+admin.site.site_title = lazy(lambda: f"Cartelera Digital · {actual().perfil['nombre']}", str)()
 admin.site.index_title = "Administración"
 
 urlpatterns = [
@@ -36,6 +39,7 @@ urlpatterns = [
     path("api/panel/<str:nombre>/publicar/", panel.publicar_borradores, name="panel_publicar_borradores"),
     path("api/panel/<str:nombre>/", panel.lista, name="panel_lista"),
     path("api/panel/<str:nombre>/<int:pk>/", panel.editar, name="panel_editar"),
+    path("admin/traslados/", admin.site.admin_view(gestionar), name="traslados"),
     path("admin/", admin.site.urls),
     path(
         "cuenta/ingresar/",
@@ -62,6 +66,8 @@ urlpatterns = [
     path("api/anuncios/", cartelera.anuncios, name="anuncios"),
     path("api/anuncios/<int:pk>/pdf/", cartelera.anuncio_pdf, name="anuncio_pdf"),
     path("api/grupos/", cartelera.grupos, name="grupos"),
+    path("api/grupos/<int:pk>/fichas/", cartelera.fichas_grupo, name="fichas_grupo"),
+    path("api/fichas/<int:pk>/", cartelera.ficha_integrante, name="ficha_integrante"),
     path("api/precursores/", cartelera.precursores, name="precursores"),
     path(
         "api/responsabilidades/", cartelera.responsabilidades, name="responsabilidades"

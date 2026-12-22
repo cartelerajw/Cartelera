@@ -1,0 +1,59 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="/panel/">Administración</a> › Traslados de personas</div>
+{% endblock %}
+{% block content %}
+<p>Solo se comparten el nombre y un identificador interno. La otra congregación debe aceptar el traslado.</p>
+<p>Al aceptar, se desactiva la ficha y su cuenta vinculada en origen. Finalizan las pertenencias a grupos,
+las habilitaciones y el registro activo de precursor. Se mantienen los programas históricos y futuros.
+Revisa las asignaciones pendientes antes de solicitar el traslado.</p>
+<p>En destino, asigna el grupo, revisa el nombramiento y vincula una cuenta local si corresponde.
+Los contactos privados, las contraseñas y los permisos permanecen en su congregación.</p>
+<section class="module">
+  <h2>Solicitudes pendientes</h2>
+  {% for fila in pendientes %}
+  <form method="post" class="form-row">
+    {% csrf_token %}
+    <input type="hidden" name="id" value="{{ fila.pk }}">
+    <p><strong>{{ fila.nombre }}</strong> · {% if fila.entrante %}Desde{% else %}Hacia{% endif %} {{ fila.otra }} · {{ fila.solicitado }}</p>
+    <label><input type="checkbox" name="confirmar" value="si" required> Revisé la identidad y confirmo mi decisión</label>
+    {% if fila.entrante %}
+      <button class="button" name="accion" value="rechazar">Rechazar</button>
+      <button class="button" name="accion" value="aceptar">Aceptar traslado</button>
+    {% else %}
+      <button class="button" name="accion" value="cancelar">Cancelar solicitud</button>
+    {% endif %}
+  </form>
+  {% empty %}<p>No hay solicitudes pendientes.</p>{% endfor %}
+</section>
+<form method="post">
+  {% csrf_token %}
+  <fieldset class="module aligned">
+    <h2>Solicitar un traslado</h2>
+    <div class="form-row">
+      <label for="persona">Ficha de origen</label>
+      <select id="persona" name="persona" required>
+        <option value="">Selecciona una persona</option>
+        {% for persona in personas %}<option value="{{ persona.identidad }}">{{ persona.nombre }} · ficha {{ persona.pk }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="destino">Destino</label>
+      <select id="destino" name="destino" required>
+        <option value="">Selecciona una congregación</option>
+        {% for codigo, nombre in destinos %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="vCheckboxLabel"><input type="checkbox" name="confirmar" value="si" required> Confirmo la ficha, el destino y los efectos del traslado</label>
+      <button class="button" name="accion" value="solicitar">Enviar solicitud</button>
+    </div>
+  </fieldset>
+</form>
+<section class="module">
+  <h2>Últimas decisiones</h2>
+  {% for fila in recientes %}
+  <p>{{ fila.nombre }} · {% if fila.entrante %}Desde{% else %}Hacia{% endif %} {{ fila.otra }} · {{ fila.get_estado_display }} · {{ fila.resuelto }}</p>
+  {% empty %}<p>Todavía no hay decisiones.</p>{% endfor %}
+</section>
+{% endblock %}

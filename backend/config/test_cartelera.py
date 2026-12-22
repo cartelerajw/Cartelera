@@ -249,6 +249,34 @@ class CarteleraTests(TestCase):
         self.assertEqual(len(response.json()["apoyos"]), 1)
         self.assertEqual(len(response.json()["exhibidores"]), 1)
 
+    def test_ficha_de_integrante_existe_antes_de_vincular_cuenta(self):
+        integrante = Persona.objects.create(nombre="Integrante ficticio", telefono="CONTACTO_FICTICIO")
+        pertenencia = Integrante.objects.create(grupo=self.grupo, persona=integrante)
+        lista = f"/api/grupos/{self.grupo.pk}/fichas/"
+        ficha = f"/api/fichas/{integrante.pk}/"
+        self.assertEqual(self.client.get(lista).status_code, 403)
+        self.assertEqual(self.client.get(ficha).status_code, 403)
+        self.client.force_login(self.usuario)
+        self.dar_permiso(self.usuario, "congregacion", "view_persona")
+        self.assertEqual(self.client.get(ficha).status_code, 403)
+        self.dar_permiso(self.usuario, "congregacion", "change_persona")
+        self.assertIn({"persona_id": integrante.pk, "persona__nombre": integrante.nombre}, self.client.get(lista).json())
+        respuesta = self.client.get(ficha)
+        self.assertContains(respuesta, "CONTACTO_FICTICIO")
+        self.assertIn("no-store", respuesta["Cache-Control"])
+        self.assertFalse(respuesta.json()["cuenta_vinculada"])
+        cuenta = get_user_model().objects.create_user("integrante_ficticio")
+        integrante.usuario = cuenta
+        integrante.save(update_fields=["usuario"])
+        self.assertTrue(self.client.get(ficha).json()["cuenta_vinculada"])
+        self.client.force_login(cuenta)
+        self.assertContains(self.client.get("/api/mi-ficha/"), "CONTACTO_FICTICIO")
+        self.assertEqual(self.client.get(ficha).status_code, 403)
+        pertenencia.activo = False
+        pertenencia.save(update_fields=["activo"])
+        self.client.force_login(self.usuario)
+        self.assertEqual(self.client.get(ficha).status_code, 404)
+
     def test_ficha_conserva_cancelacion_y_no_expone_asignaciones_en_borrador(self):
         self.client.force_login(self.usuario)
         self.reunion.estado = "cancelado"

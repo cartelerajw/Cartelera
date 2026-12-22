@@ -6,6 +6,8 @@ Monolito modular: Django + Django REST Framework, React + TypeScript + Vite y Po
 
 ## Empezar
 
+Para alojar varias congregaciones en la misma aplicación y base PostgreSQL, consulta [Cartelera compartida y traslados](docs/cartelera-compartida.md). También es posible usar [instalaciones independientes](docs/otra-congregacion.md).
+
 En la computadora ya preparada, utiliza **[Encender Cartelera.cmd](Encender%20Cartelera.cmd)** para abrir la versión actual con datos ficticios. Disponibles también Apagar y Estado. Consulta [ejecución local por doble clic](docs/ejecucion-local.md). No modifica la base operativa ni `.6`.
 
 1. Sigue [Instalación y ejecución](docs/instalacion.md).

@@ -601,6 +601,35 @@ select {
   gap: 1rem;
   margin-bottom: 2rem;
 }
+.ficha-datos h2 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.ficha-datos dd {
+  overflow-wrap: anywhere;
+}
+.ficha-grupos,
+.ficha-asignaciones {
+  list-style: none;
+  padding: 0;
+}
+.ficha-grupos li,
+.ficha-asignaciones li {
+  border-block-start: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  padding-block: .65rem;
+}
+.ficha-grupos dl {
+  margin: .5rem 0 0;
+}
+.ficha-asignaciones li {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .4rem 1rem;
+  overflow-wrap: anywhere;
+}
+.ficha-asignaciones p {
+  margin: .2rem 0 0;
+}
 .sistema {
   padding: 2rem 0;
 }

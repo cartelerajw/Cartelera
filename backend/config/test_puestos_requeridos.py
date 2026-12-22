@@ -402,4 +402,5 @@ class MigracionPuestosTests(TransactionTestCase):
                 estados, list(r_nuevo.objects.order_by("pk").values("id", "estado"))
             )
         finally:
-            MigrationExecutor(connection).migrate([self.nueva])
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())

@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fechaLegible, fechaLocal, periodoMes, sumarDias } from "../src/lib/cartelera.ts";
+import { configurarCartelera, perfil, fechaLegible, fechaLocal, periodoMes, sumarDias } from "../src/lib/cartelera.ts";
+
+test("el día de la cartelera depende del perfil recibido", () => {
+  const anterior = perfil;
+  try {
+    const instante = new Date("2026-10-13T01:00:00Z");
+    configurarCartelera({nombre: "Norte", siglas: "N", zona: "Asia/Tokyo",
+      entre_semana: "18:00", publica: "09:00", salidas: ["08:30"]});
+    assert.equal(fechaLocal(instante), "2026-10-13");
+    assert.throws(() => configurarCartelera({...perfil, zona: "Invalida"}));
+    assert.equal(perfil.nombre, "Norte");
+    configurarCartelera({...perfil, nombre: "Sur", zona: "America/Montevideo"});
+    assert.equal(fechaLocal(instante), "2026-10-12");
+  } finally {
+    configurarCartelera({...anterior, entre_semana: "19:30", publica: "10:00"});
+  }
+});
 
 test("el calendario conserva Montevideo aunque el dispositivo tenga otra zona", () => {
   const original = process.env.TZ;

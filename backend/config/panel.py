@@ -88,8 +88,8 @@ MODULOS = {
         Asignacion,
         "Reuniones",
         "Personas asignadas a partes",
-        "parte rol persona requerido",
-        "persona__nombre rol parte__reunion__titulo",
+        "parte rol persona orador_externo requerido",
+        "persona__nombre orador_externo rol parte__reunion__titulo",
     ),
     "apoyos": (
         Apoyo,
@@ -735,6 +735,8 @@ def guardar(request, config, instance=None, base=None):
     if set(request.data) - set(permitted_fields):
         raise ValidationError("El formulario contiene campos no permitidos.")
     values = QueryDict(mutable=True)
+    if isinstance(instance, Asignacion) and instance.orador_externo and "orador_externo" not in request.data:
+        values["orador_externo"] = instance.orador_externo
     if isinstance(instance, Anuncio) and "visible_hasta" not in request.data:
         values["visible_hasta"] = instance.visible_hasta or ""
     if config[0] is Reunion and instance and "acceso_virtual" not in request.data:

@@ -1,6 +1,8 @@
-"""Etapa 2: no se definen todavía modelos funcionales."""
+"""Fichas locales e identificación de traslados entre congregaciones."""
+import uuid
 
 from django.conf import settings
+from django.contrib.postgres.functions import RandomUUID
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -11,6 +13,9 @@ class Persona(models.Model):
         SIERVO = "siervo_ministerial", "Siervo ministerial"
         ANCIANO = "anciano", "Anciano"
 
+    # PostgreSQL genera un UUID distinto incluso para las filas anteriores.
+    identidad = models.UUIDField(unique=True, editable=False, db_default=RandomUUID())
+    trasladada = models.BooleanField(editable=False, default=False, db_default=False)
     nombre = models.CharField("nombre", max_length=150)
     nombramiento = models.CharField("nombramiento", max_length=20, choices=Nombramiento.choices, blank=True, db_default="")
     activo = models.BooleanField("activo", default=True)
@@ -28,9 +33,46 @@ class Persona(models.Model):
         ordering = ["nombre", "pk"]
         verbose_name = "persona"
         verbose_name_plural = "personas"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(trasladada=False) | models.Q(activo=False, usuario=None),
+                name="ficha_trasladada_inactiva",
+            ),
+        ]
+
+    def clean(self):
+        if self.trasladada is True and (self.activo or self.usuario_id):
+            raise ValidationError("Esta ficha se trasladó. Para reactivarla solicita el traslado de regreso.")
 
     def __str__(self):
         return self.nombre
+
+
+class Traslado(models.Model):
+    """Registro de decisiones en public. Los ID de cuenta solo valen en su sede."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    identidad = models.UUIDField()
+    nombre = models.CharField(max_length=150)
+    origen = models.CharField(max_length=50)
+    destino = models.CharField(max_length=50)
+    cuenta_origen = models.PositiveBigIntegerField(null=True)
+    solicitado_por = models.PositiveBigIntegerField()
+    solicitado = models.DateTimeField(auto_now_add=True)
+    resuelto_por = models.PositiveBigIntegerField(null=True)
+    resuelto = models.DateTimeField(null=True)
+    estado = models.CharField(max_length=12, default="pendiente", choices=[
+        ("pendiente", "Pendiente"), ("aceptado", "Aceptado"),
+        ("rechazado", "Rechazado"), ("cancelado", "Cancelado"),
+    ])
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["identidad"], condition=models.Q(estado="pendiente"),
+                                    name="un_traslado_pendiente"),
+            models.CheckConstraint(condition=~models.Q(origen=models.F("destino")),
+                                   name="traslado_entre_sedes"),
+        ]
 
 
 class ListaHabilitados(models.Model):

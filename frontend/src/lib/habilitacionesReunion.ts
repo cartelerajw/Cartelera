@@ -2,6 +2,7 @@ export type PersonaReunion = {
   id: number;
   nombre: string;
   activo: boolean;
+  local?: boolean;
   habilitaciones?: Record<string, boolean>;
   habilitaciones_apoyo?: Record<string, boolean>;
 };

@@ -29,7 +29,8 @@ def pendientes_puestos(partes):
             persona = puesto.get("persona") if dic else puesto.persona_id
             rol = puesto["rol"] if dic else puesto.rol
             contexto = f"Actividad {orden} «{titulo}» · Puesto {j} ({rol})"
-            if requerido is True and persona is None:
+            invitado = puesto.get("orador_externo") if dic else puesto.orador_externo
+            if requerido is True and persona is None and not invitado:
                 errores.append({"mensaje": f"{contexto}: puesto requerido sin participante.", "actividad": i - 1, "puesto": j - 1})
     return errores
 

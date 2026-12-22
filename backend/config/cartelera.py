@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from congregacion.models import Grupo, Persona, Precursor
+from congregacion.models import Grupo, Integrante, Persona, Precursor
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from organizacion.rotacion import completar_rotacion
 from predicacion.models import Salida, Territorio, TurnoExhibidor
@@ -324,12 +324,47 @@ def privado(request, conjunto, pk):
 def mi_ficha(request):
     # La identidad proviene de la sesión, nunca de un nombre o ID enviado por el cliente.
     obj = get_object_or_404(Persona, usuario=request.user, activo=True)
+    return datos_ficha(request, obj, personal=True)
+
+
+def comprobar_acceso_fichas(user):
+    if not user.has_perms(("congregacion.view_persona", "congregacion.change_persona")):
+        raise PermissionDenied("Necesitas permiso para gestionar personas.")
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def fichas_grupo(request, pk):
+    comprobar_acceso_fichas(request.user)
+    grupo = get_object_or_404(Grupo, pk=pk, activo=True)
+    integrantes = Integrante.objects.filter(grupo=grupo, activo=True, persona__activo=True)
+    return Response(list(integrantes.order_by("persona__nombre", "persona_id").values(
+        "persona_id", "persona__nombre"
+    )))
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def ficha_integrante(request, pk):
+    comprobar_acceso_fichas(request.user)
+    integrantes = Integrante.objects.filter(activo=True, grupo__activo=True).values("persona_id")
+    obj = get_object_or_404(Persona, pk=pk, activo=True, pk__in=integrantes)
+    return datos_ficha(request, obj, personal=False)
+
+
+def datos_ficha(request, obj, *, personal):
     start, end = periodo(request)
     return Response(
         {
             "nombre": obj.nombre,
             "telefono": obj.telefono,
             "email": obj.email,
+            **({} if personal else {
+                "cuenta_vinculada": bool(obj.usuario_id),
+                "puede_vincular_cuenta": request.user.is_staff and request.user.has_perm("auth.change_user"),
+            }),
             "grupos": GrupoSerializer(
                 obj.grupos.filter(
                     activo=True, integrante__persona=obj, integrante__activo=True
@@ -343,7 +378,7 @@ def mi_ficha(request):
                 .exclude(estado="borrador")
                 .filter(Q(conductor=obj) | Q(auxiliar=obj), fecha__range=(start, end)),
                 many=True,
-                context={"request": request},
+                context={"request": request} if personal else {},
             ).data,
             "exhibidores": ExhibidorSerializer(
                 obj.turnos_exhibidor.exclude(estado="borrador")
