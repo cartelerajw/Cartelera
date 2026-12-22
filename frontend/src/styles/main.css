@@ -1097,6 +1097,12 @@ footer {
 .grupo-responsables dd {
   margin: .15rem 0 0;
 }
+.rotacion-actual {
+  font-size: 1.15rem;
+}
+.consulta .rotacion-destacada {
+  box-shadow: inset 0 0 0 1px var(--acento);
+}
 .grupo-integrantes,
 .cuadricula-precursores {
   grid-template-columns: repeat(3, minmax(0, 1fr));

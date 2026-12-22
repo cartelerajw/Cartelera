@@ -36,11 +36,17 @@ export function Consulta({
   permisos: Permisos | null;
 }) {
   const hoy = fechaLocal();
-  const [desde, setDesde] = useState(hoy);
-  const [hasta, setHasta] = useState(sumarDias(hoy, 42));
+  const esRotacion = seccion === "limpieza" || seccion === "agasajo";
+  const diaSemana = new Date(`${hoy}T12:00:00Z`).getUTCDay();
+  const lunes = sumarDias(hoy, -((diaSemana + 6) % 7));
+  const domingo = sumarDias(lunes, 6);
+  const inicioConsulta = esRotacion ? sumarDias(lunes, seccion === "agasajo" ? -28 : -14) : hoy;
+  const finConsulta = esRotacion ? sumarDias(domingo, 14) : sumarDias(hoy, 42);
+  const [desde, setDesde] = useState(inicioConsulta);
+  const [hasta, setHasta] = useState(finConsulta);
   const [periodo, setPeriodo] = useState({
-    desde: hoy,
-    hasta: sumarDias(hoy, 42),
+    desde: inicioConsulta,
+    hasta: finConsulta,
   });
   const [pagina, setPagina] = useState(1);
   const [mesElegido, setMesElegido] = useState(hoy.slice(5, 7));
@@ -131,6 +137,11 @@ export function Consulta({
   const siguienteApoyo = seccion === "apoyo"
     ? datos?.resultados.find(item => item.estado !== "cancelado" && Boolean(item.fecha && item.fecha >= hoy))?.id
     : undefined;
+  const rotacionActual = esRotacion ? datos?.resultados.find(item =>
+    item.estado !== "cancelado" && (seccion === "agasajo"
+      ? item.fecha === domingo
+      : Boolean(item.inicio && item.fin && item.inicio <= hoy && hoy <= item.fin))
+  ) : undefined;
   const endpoint = endpoints[seccion];
   const tipo =
     seccion === "entre-semana"
@@ -528,6 +539,7 @@ export function Consulta({
             {!datos && !error && <p role="status">Cargando información…</p>}
             {datos && (
               <>
+                {rotacionActual && <p className="rotacion-actual">Esta semana le toca al <strong>{rotacionActual.grupo}</strong></p>}
                 {seccion !== "responsabilidades" && <p className="ayuda">
                   {datos.total} {datos.total === 1 ? "registro" : "registros"}
                   {datos.total > 50 && ` · Página ${datos.pagina}`}
@@ -556,8 +568,9 @@ export function Consulta({
                           seccion={seccion}
                           permisos={permisos}
                           siguiente={r.id === siguienteApoyo}
+                          semanaActual={r.id === rotacionActual?.id}
                         />}
-                        {!edicion && puedeEditar && (
+                        {!edicion && puedeEditar && (!esRotacion || r.id > 0) && (
                           <div className="acciones no-imprimir editar-registro">
                             <button
                               className="enlace-boton"

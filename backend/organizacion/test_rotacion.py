@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import Client, TestCase, TransactionTestCase
 
 from congregacion.models import Grupo, Persona
-from .models import Limpieza
+from .models import Agasajo, Limpieza
 from .rotacion import nombre_grupo, proponer
 
 
@@ -29,6 +29,24 @@ class RotacionTests(TestCase):
     def datos(self, inicio="2026-11-23", fin="2026-11-29", grupo=None):
         return dict(inicio=inicio, fin=fin, grupo=grupo or self.grupos[1].pk,
                     estado="borrador", notas="ENSAYO FICTICIO")
+
+    def test_ciclos_publicos_y_excepciones_sin_crear_registros(self):
+        visitante = Client()
+        limpieza = visitante.get("/api/limpieza/", {"desde": "2026-12-07", "hasta": "2027-01-10"}).json()
+        agasajo = visitante.get("/api/agasajo/", {"desde": "2026-11-29", "hasta": "2027-01-03"}).json()
+        self.assertEqual([r["grupo"] for r in limpieza["resultados"]], [f"Grupo {n}" for n in (4, 5, 1, 2, 3)])
+        self.assertEqual([r["grupo"] for r in agasajo["resultados"]], [f"Grupo {n}" for n in (1, 4, 3, 5, 2, 1)])
+        self.assertEqual(limpieza["resultados"][3]["fin"], "2027-01-03")
+        self.assertFalse(Limpieza.objects.exists())
+        self.assertFalse(Agasajo.objects.exists())
+        excepcion = Agasajo.objects.create(fecha="2026-12-27", grupo=self.grupos[3], estado="publicado")
+        agasajo = visitante.get("/api/agasajo/", {"desde": "2026-12-27", "hasta": "2027-01-03"}).json()
+        self.assertEqual([(r["fecha"], r["grupo"]) for r in agasajo["resultados"]], [
+            ("2026-12-27", "Grupo 4"), ("2027-01-03", "Grupo 1"),
+        ])
+        excepcion.estado = "cancelado"
+        excepcion.save(update_fields=["estado"])
+        self.assertEqual(visitante.get("/api/agasajo/", {"desde": "2026-12-27", "hasta": "2026-12-27"}).json()["total"], 0)
 
     def crear(self, **kwargs):
         return self.client.post("/api/panel/limpieza/", self.datos(**kwargs), content_type="application/json")

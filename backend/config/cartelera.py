@@ -13,6 +13,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Grupo, Persona, Precursor
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
+from organizacion.rotacion import completar_rotacion
 from predicacion.models import Salida, Territorio, TurnoExhibidor
 from reuniones.models import Reunion
 from .serializers import (
@@ -50,7 +51,7 @@ def paginar(request, queryset, serializer):
             raise ValueError
     except ValueError:
         raise ValidationError("La página debe ser un entero positivo.")
-    count = queryset.count()
+    count = len(queryset) if isinstance(queryset, list) else queryset.count()
     items = queryset[(page - 1) * 50 : page * 50]
     return Response(
         {
@@ -160,6 +161,8 @@ def limpieza(request):
     ).filter(inicio__lte=end, fin__gte=start)
     if request.query_params.get("orden") == "reciente":
         semanas = semanas.filter(estado="publicado").order_by("-inicio", "-pk")
+    else:
+        semanas = completar_rotacion(list(semanas), start, end, Limpieza)
     return paginar(
         request,
         semanas,
@@ -203,9 +206,11 @@ def anuncio_pdf(request, pk):
 @permission_classes([AllowAny])
 def agasajo(request):
     start, end = periodo(request)
-    return paginar(request, Agasajo.objects.filter(
-        estado="publicado", fecha__range=(start, end)
-    ).select_related("grupo__superintendente", "grupo__auxiliar"), AgasajoSerializer)
+    asignaciones = Agasajo.objects.exclude(estado="borrador").filter(
+        fecha__range=(start, end)
+    ).select_related("grupo__superintendente", "grupo__auxiliar")
+    calendario = completar_rotacion(list(asignaciones), start, end, Agasajo)
+    return paginar(request, [r for r in calendario if r.estado == "publicado"], AgasajoSerializer)
 
 
 @api_view(["GET"])

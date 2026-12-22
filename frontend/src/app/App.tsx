@@ -207,7 +207,7 @@ export function App() {
       )}
       <main id="contenido" tabIndex={-1}>
         {seccion === "inicio" ? (
-          <Portada autenticado={!!sesion?.autenticado} permisos={permisos} />
+          <Portada autenticado={!!sesion?.autenticado} />
         ) : !sesionCargada &&
           ["panel", "sistema", "conductores", "mi-ficha"].includes(seccion) ? (
           <p role="status">Cargando página…</p>

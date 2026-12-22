@@ -1,4 +1,4 @@
-import type { Permisos, Seccion } from "../lib/cartelera";
+import type { Seccion } from "../lib/cartelera";
 import { secciones } from "../lib/cartelera";
 import predicacion from "../assets/portada/predicacion.jpg";
 import territorios from "../assets/portada/territorios.jpg";
@@ -24,7 +24,6 @@ const imagenes: Partial<Record<Seccion, string>> = {
   precursores,
   responsabilidades,
   exhibidores: predicacion,
-  conductores: predicacion,
   "mi-ficha": grupos,
 };
 const categorias: { titulo: string; secciones: Seccion[] }[] = [
@@ -41,7 +40,7 @@ const categorias: { titulo: string; secciones: Seccion[] }[] = [
     titulo: "Congregación",
     secciones: ["limpieza", "agasajo", "grupos", "precursores", "responsabilidades"],
   },
-  { titulo: "Mi espacio", secciones: ["mi-ficha", "conductores"] },
+  { titulo: "Mi espacio", secciones: ["mi-ficha"] },
 ];
 const titulos: Partial<Record<Seccion, string>> = {
   predicacion: "Grupos de Predicación",
@@ -63,21 +62,15 @@ const descripciones: Partial<Record<Seccion, string>> = {
 
 export function Portada({
   autenticado,
-  permisos,
 }: {
   autenticado: boolean;
-  permisos: Permisos | null;
 }) {
   return (
     <div className="portada">
       <h1 className="solo-lectores">Cartelera de Punta Gorda</h1>
       {categorias.map((grupo) => {
         const visibles = grupo.secciones.filter((id) =>
-          id === "mi-ficha"
-            ? autenticado
-            : id === "conductores"
-              ? autenticado && permisos?.borradores
-              : true,
+          id !== "mi-ficha" || autenticado,
         );
         if (!visibles.length) return null;
         const anunciosSeparados = visibles[0] === "anuncios";
