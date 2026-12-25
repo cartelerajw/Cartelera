@@ -6,7 +6,8 @@ import hashlib
 import json
 from django.core.paginator import Paginator
 from django.db import transaction, connection
-from django.db.models import Prefetch, Q
+from django.db.models import Case, Func, Prefetch, Q, Value, When
+from django.db.models.functions import Collate, Lower, Replace, Trim
 from django.forms import modelform_factory
 from django.http import HttpResponse, QueryDict
 from http.client import HTTPSConnection, HTTPException
@@ -19,7 +20,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona, Precursor
-from congregacion.forms import ListaHabilitadosForm
+from congregacion.forms import ListaHabilitadosForm, campo_nombramiento
+from congregacion.models import TipoNombramiento
 from reuniones.habilitaciones import validar_habilitaciones_registradas
 from reuniones.models import RequisitoPuesto
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
@@ -103,6 +105,13 @@ MODULOS = {
         "Personas y grupos",
         "Personas",
         "nombre activo nombramiento telefono email",
+        "nombre",
+    ),
+    "nombramientos": (
+        TipoNombramiento,
+        "Personas y grupos",
+        "Nombramientos",
+        "nombre activo",
         "nombre",
     ),
     "grupos": (
@@ -227,9 +236,33 @@ def bloquear_edicion(model):
 
 
 def permitido(user, model, action):
+    if model is TipoNombramiento:
+        return user.is_authenticated and user.is_active and user.is_superuser
     return user.is_authenticated and user.has_perm(
         f"{model._meta.app_label}.{action}_{model._meta.model_name}"
     )
+
+
+def ordenar_personas(qs, orden):
+    if orden == "recientes":
+        return qs.order_by("-pk")
+    # Mismo orden en PostgreSQL local y alojado, sin exigir una extensión o locale.
+    texto = Func(
+        Trim("nombre"), Value("ÁÉÍÓÚÜÑáéíóúü"), Value("aeiouuñaeiouu"),
+        function="TRANSLATE",
+    )
+    nombre = Collate(Replace(Lower(texto), Value("ñ"), Value("n~")), "C")
+    if orden == "nombramiento":
+        codigos = list(TipoNombramiento.objects.values_list("codigo", flat=True))
+        codigos.append(Persona.Nombramiento.SIN_NOMBRAMIENTO)
+        rangos = Case(*(When(nombramiento=c, then=Value(i)) for i, c in enumerate(codigos)),
+                      default=Value(len(codigos)))
+        return qs.order_by(rangos, nombre, "pk")
+    if orden in ("activas", "inactivas"):
+        return qs.order_by("-activo" if orden == "activas" else "activo", nombre, "pk")
+    if orden in ("nombre", "-nombre"):
+        return qs.order_by(nombre if orden == "nombre" else nombre.desc(), "pk")
+    raise ValidationError("Elegí un orden válido para las personas.")
 
 
 def puede_editar_integrantes(user):
@@ -300,7 +333,7 @@ def modulo(request, nombre, action="view"):
     return config
 
 
-def formulario(config, instance=None, data=None, user=None):
+def formulario(config, instance=None, data=None, user=None, *, solo_valores=False):
     model, _, _, fields, _ = config
     fields = fields.split()
     if not privado_predicacion(user):
@@ -320,6 +353,11 @@ def formulario(config, instance=None, data=None, user=None):
     )
     form_class = modelform_factory(model, form=base, fields=fields)
     form = form_class(data=data, instance=instance)
+    if not solo_valores and model in (Persona, RequisitoPuesto):
+        campo = "nombramiento" if model is Persona else "requisito"
+        form.fields[campo] = campo_nombramiento(
+            getattr(instance, campo, ""), requisito=model is RequisitoPuesto, mostrar_inactivos=data is None,
+        )
     if model is Grupo and puede_editar_integrantes(user):
         # Campo virtual: el ManyToMany directo también incluiría bajas históricas.
         form.fields["miembros"] = forms.ModelMultipleChoiceField(
@@ -371,7 +409,8 @@ def descripcion(form, user):
             )
         elif isinstance(field, forms.ChoiceField):
             opciones = [
-                {"valor": str(value), "etiqueta": str(label)}
+                {"valor": str(value), "etiqueta": str(label),
+                 **({"inactiva": True} if value in getattr(field, "inactivos", ()) else {})}
                 for value, label in field.choices
             ]
             tipo = "select"
@@ -418,7 +457,7 @@ def valor_formulario(form, name):
 
 
 def registro(obj, config, user=None, incluir_version_publicacion=False):
-    form = formulario(config, instance=obj, user=user)
+    form = formulario(config, instance=obj, user=user, solo_valores=True)
     datos = {name: valor_formulario(form, name) for name in form.fields}
     # Añadir contexto para que nombres repetidos no hagan ambiguas las listas.
     contexto = [
@@ -454,6 +493,8 @@ def registro(obj, config, user=None, incluir_version_publicacion=False):
         "contexto": " · ".join(contexto),
         "datos": datos,
         "version": version,
+        **({"trasladada": obj.trasladada} if isinstance(obj, Persona) else {}),
+        **({"base": dict(Persona.Nombramiento.choices).get(obj.codigo)} if isinstance(obj, TipoNombramiento) else {}),
         **({"pdf_nombre": obj.pdf_nombre} if isinstance(obj, Anuncio) else {}),
         **({"version_publicacion": version_publicacion(obj)} if incluir_version_publicacion and isinstance(obj, Reunion) and obj.estado == "borrador" else {}),
     }
@@ -541,7 +582,7 @@ def lista(request, nombre):
                     config[0].objects.select_for_update(), pk=base_id
                 )
                 return guardar(request, config, base=base)
-        if config[0] in (RequisitoPuesto, ListaHabilitados, Grupo, Integrante):
+        if config[0] in (Persona, TipoNombramiento, RequisitoPuesto, ListaHabilitados, Grupo, Integrante):
             with transaction.atomic():
                 bloquear_edicion(config[0])
                 return guardar(request, config)
@@ -587,7 +628,10 @@ def lista(request, nombre):
                 continue
             conditions |= Q(**{f"{field}__icontains": search})
         qs = qs.filter(conditions).distinct()
-    qs = qs.order_by("-pk")
+    if config[0] is Persona:
+        qs = ordenar_personas(qs, request.query_params.get("orden", "nombre"))
+    else:
+        qs = qs.order_by("-pk")
     try:
         numero = int(request.query_params.get("pagina", "1"))
         if numero < 1:
@@ -613,6 +657,50 @@ def lista(request, nombre):
             ]} if config[0] is Limpieza else {}),
         }
     )
+
+
+@never_cache
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def asignar_nombramiento(request):
+    config = modulo(request, "personas", "change")
+    datos = request.data
+    if not isinstance(datos, dict) or set(datos) != {"personas", "nombramiento", "etiqueta"}:
+        raise ValidationError("Revisá el nombramiento y las personas seleccionadas.")
+    seleccion, codigo = datos["personas"], datos["nombramiento"]
+    if not isinstance(seleccion, list) or not 1 <= len(seleccion) <= 200:
+        raise ValidationError("Seleccioná entre 1 y 200 personas.")
+    versiones = {}
+    for ficha in seleccion:
+        if (not isinstance(ficha, dict) or set(ficha) != {"id", "version"}
+                or type(ficha["id"]) is not int or not 0 < ficha["id"] < 2**63
+                or ficha["id"] in versiones or not isinstance(ficha["version"], str)):
+            raise ValidationError("La selección de personas es inválida o contiene duplicados.")
+        versiones[ficha["id"]] = ficha["version"]
+    if not isinstance(codigo, str) or not codigo:
+        raise ValidationError("Elegí un nombramiento o «Sin nombramiento».")
+    with transaction.atomic():
+        bloquear_edicion(Persona)
+        opciones = dict(campo_nombramiento().choices)
+        if codigo not in opciones or opciones[codigo] != datos["etiqueta"]:
+            return Response({"detail": "El nombramiento cambió o ya no está disponible. Actualizá la lista."}, status=409)
+        fichas = list(Persona.objects.select_for_update().filter(pk__in=versiones).order_by("pk"))
+        if len(fichas) != len(versiones):
+            return Response({"detail": "Alguna ficha ya no está disponible. Actualizá la lista."}, status=409)
+        cambios = []
+        for persona in fichas:
+            if persona.trasladada or registro(persona, config, request.user)["version"] != versiones[persona.pk]:
+                return Response({"detail": f"La ficha de {persona} cambió o se trasladó. No se guardó ningún cambio."}, status=409)
+            if persona.nombramiento != codigo:
+                cambios.append(persona.pk)
+        if cambios:
+            afectadas = Persona.objects.filter(pk__in=cambios)
+            afectadas.update(nombramiento=codigo)
+            LogEntry.objects.log_actions(
+                user_id=request.user.pk, queryset=afectadas, action_flag=CHANGE,
+                change_message=f"Nombramiento asignado en lote: {opciones[codigo]}.",
+            )
+    return Response({"actualizadas": len(cambios)})
 
 
 @never_cache
@@ -798,8 +886,11 @@ def guardar(request, config, instance=None, base=None):
         values["tipo_actividad"] = (
             instance.tipo_actividad if instance else "sin_clasificar"
         )
-    if config[0] is Persona and instance and "nombramiento" not in request.data:
-        values["nombramiento"] = instance.nombramiento
+    if config[0] is Persona and instance:
+        if "nombramiento" not in request.data:
+            values["nombramiento"] = instance.nombramiento
+        elif instance.trasladada and request.data["nombramiento"] != instance.nombramiento:
+            raise ValidationError("No se puede cambiar el nombramiento de una ficha trasladada.")
     if (
         config[0] is Parte
         and "duracion_minutos" not in request.data

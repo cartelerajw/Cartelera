@@ -39,6 +39,7 @@ urlpatterns = [
     path("api/editores/manzanas/", editor_manzanas.editor),
     path("api/editores/limites/", editor_limites.editor),
     path("api/panel/", panel.tareas, name="panel_tareas"),
+    path("api/panel/personas/nombramiento/", panel.asignar_nombramiento, name="panel_asignar_nombramiento"),
     path("api/panel/anuncios/importar-pdf/", panel.importar_pdf_anuncio, name="panel_importar_pdf_anuncio"),
     path("api/panel/<str:nombre>/publicar/", panel.publicar_borradores, name="panel_publicar_borradores"),
     path("api/panel/<str:nombre>/", panel.lista, name="panel_lista"),

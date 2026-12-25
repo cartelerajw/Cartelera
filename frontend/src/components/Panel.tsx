@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import {
   leerTokenCsrf,
@@ -17,6 +17,7 @@ import { TrasladoManzanas } from "./TrasladoManzanas";
 import { EditorLimites } from "./EditorLimites";
 import { InicioAdministracion } from "./InicioAdministracion";
 import { ExportarTrabajo } from "./TrabajoTerritorial";
+import { AsignarNombramiento, type FichaSeleccionada, type OpcionPanel } from "./AsignarNombramiento";
 
 type Valor = string | number | boolean | string[] | number[] | null;
 type Valores = Record<string, Valor>;
@@ -37,7 +38,7 @@ interface Campo {
   obligatorio: boolean;
   privado: boolean;
   ayuda: string;
-  opciones: { valor: string; etiqueta: string }[] | null;
+  opciones: OpcionPanel[] | null;
 }
 interface Registro {
   id: number;
@@ -47,6 +48,8 @@ interface Registro {
   version: string;
   pdf_nombre?: string;
   version_publicacion?: string;
+  trasladada?: boolean;
+  base?: string;
 }
 interface Lista {
   campos: Campo[];
@@ -104,6 +107,12 @@ export function Panel({
   const [pagina, setPagina] = useState(1);
   const [buscar, setBuscar] = useState("");
   const [filtro, setFiltro] = useState("");
+  const [ordenPersonas, setOrdenPersonas] = useState("nombre");
+  const personas = tarea?.id === "personas";
+  const [fichas, setFichas] = useState<FichaSeleccionada[]>([]);
+  const nombramientos = personas && tarea?.editar && !contexto
+    ? lista?.campos.find(c => c.nombre === "nombramiento")?.opciones : null;
+  const enLote = personas && fichas.length > 0;
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
@@ -196,6 +205,7 @@ export function Panel({
       pagina: String(pagina),
       buscar: filtro,
     });
+    if (tarea.id === "personas") query.set("orden", ordenPersonas);
     if (contexto?.registro) query.set("registro", String(contexto.registro));
     if (contexto?.grupo) query.set("grupo", String(contexto.grupo));
     if (contexto?.soloBorradores) query.set("estado", "borrador");
@@ -203,6 +213,7 @@ export function Panel({
     if (contexto?.tipo) query.set("tipo", contexto.tipo);
     void obtener<Lista>(`/api/panel/${tarea.id}/?${query}`, controller.signal)
       .then((r) => {
+        if (controller.signal.aborted) return;
         setLista(r);
         if (contexto) {
           if (contexto.nuevo) {
@@ -225,7 +236,7 @@ export function Panel({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [tarea, pagina, filtro, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
+  }, [tarea, pagina, filtro, ordenPersonas, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
   const cambiado = Boolean(
     edicion &&
       lista &&
@@ -262,6 +273,8 @@ export function Panel({
       setErrores({});
       setPagina(1);
       setFiltro("");
+      setOrdenPersonas("nombre");
+      setFichas([]);
       setBuscar("");
       setMensaje("");
       setError("");
@@ -535,9 +548,17 @@ export function Panel({
           else void guardar();
         }}
       >
-        <h3>{tarea.id === "grupos"
+        <h3>{personas
+          ? edicion === "nuevo" ? "Agregar persona" : "Editar persona"
+          : tarea.id === "nombramientos"
+          ? edicion === "nuevo" ? "Crear nombramiento" : "Editar nombramiento"
+          : tarea.id === "grupos"
           ? edicion === "nuevo" ? "Crear grupo" : "Editar grupo"
           : edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
+        {tarea.id === "nombramientos" && edicion !== "nuevo" && edicion.base && (
+          <p className="aviso">Este nombramiento conserva las reglas de «{edicion.base}» aunque cambies su nombre.
+            Para una función distinta, creá un nombramiento nuevo.</p>
+        )}
         {tarea?.id === "limpieza" && (
           <div role="status">
             <p>Una semana de lunes a domingo cubre ambas reuniones. Si hay rotación,
@@ -879,6 +900,10 @@ export function Panel({
       {tarea?.id === "habilitados" && (
         <p className="ayuda">Creá una lista para cada función que quieras limitar. Sin lista, se puede elegir entre las personas activas. Los cambios se aplican a nuevas asignaciones.</p>
       )}
+      {tarea?.id === "nombramientos" && (
+        <p className="ayuda">Estos nombramientos son propios de esta congregación. Al desmarcar «Disponible para nuevas asignaciones»,
+          las fichas y los requisitos existentes se conservan. Los permisos de las cuentas se administran por separado.</p>
+      )}
       {tarea?.id === "requisitos-puestos" && (
         <p className="ayuda">Elegí la reunión, escribí el nombre del puesto tal como aparece en el programa y seleccioná quién puede ocuparlo. Para quitar una restricción de nombramiento, elegí «Cualquier persona activa».</p>
       )}
@@ -888,9 +913,8 @@ export function Panel({
           <TrasladoManzanas onGuardado={onGuardado} />
         </>}
       {tarea && !lista && !error && <p role="status">Cargando registros…</p>}
-      {tarea && lista && edicion !== "nuevo" && (
-        <>
-          <div className="acciones">
+      {tarea && (lista || personas) && edicion !== "nuevo" && (
+          <div className={personas ? "acciones controles-personas" : "acciones"}>
             <form
               className="acciones"
               onSubmit={(e) => {
@@ -903,6 +927,8 @@ export function Panel({
               <label>
                 Buscar
                 <input
+                  placeholder={personas ? "Nombre o apellido" : undefined}
+                  disabled={personas && !!edicion}
                   value={buscar}
                   onChange={(e) => setBuscar(e.target.value)}
                 />
@@ -910,36 +936,100 @@ export function Panel({
               <button className="boton secundario" disabled={!!edicion}>
                 Buscar
               </button>
+              {personas && filtro && (
+                <button type="button" className="enlace-boton" disabled={!!edicion}
+                  onClick={() => { setBuscar(""); setFiltro(""); setPagina(1); }}>
+                  Ver todas
+                </button>
+              )}
             </form>
+            {personas && (
+              <label>Ordenar por
+                <select value={ordenPersonas} disabled={!!edicion} onChange={e => {
+                  setOrdenPersonas(e.target.value);
+                  setPagina(1);
+                }}>
+                  <option value="nombre">Nombre · A a Z</option>
+                  <option value="-nombre">Nombre · Z a A</option>
+                  <option value="nombramiento">Nombramiento</option>
+                  <option value="activas">Activas primero</option>
+                  <option value="inactivas">Inactivas primero</option>
+                  <option value="recientes">Más recientes</option>
+                </select>
+              </label>
+            )}
             {tarea.crear && !contexto?.soloBajas && (
               <button
                 className="boton"
-                disabled={!!edicion}
+                disabled={!!edicion || !lista || enLote}
                 id="panel-crear-registro"
                 onClick={() => onEditarBorrador ? onEditarBorrador("nuevo") : abrir("nuevo")}
               >
-                Crear nuevo
+                {personas ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : "Crear nuevo"}
               </button>
             )}
-            {admiteLote && lista.registros.some((r) => r.datos.estado === "borrador") && (
+            {admiteLote && lista?.registros.some((r) => r.datos.estado === "borrador") && (
               <button type="button" className="boton" disabled={guardando || !!edicion || !seleccionados.length}
                 onClick={() => confirmarPublicacion("lote")}>
                 Publicar seleccionados{seleccionados.length ? ` (${seleccionados.length})` : ""}
               </button>
             )}
           </div>
+      )}
+      {tarea && lista && edicion !== "nuevo" && (
+        <>
+          {personas ? (
+            <div className="resumen-personas">
+              <span role="status">{lista.total} {lista.total === 1 ? "persona" : "personas"} · Página {lista.pagina}</span>
+              {nombramientos && !enLote && !edicion && !!lista.total && (
+                <span>Marcá varias personas para asignarles un nombramiento.</span>
+              )}
+              {(lista.pagina > 1 || lista.hay_mas) && (
+                <div className="acciones">
+                  <button className="enlace-boton" disabled={!!edicion || lista.pagina === 1} onClick={() => setPagina(lista.pagina - 1)}>← Anterior</button>
+                  <button className="enlace-boton" disabled={!!edicion || !lista.hay_mas} onClick={() => setPagina(lista.pagina + 1)}>Siguiente →</button>
+                </div>
+              )}
+            </div>
+          ) : (
           <p>
             {lista.total} {lista.total === 1 ? "registro" : "registros"} · Página {lista.pagina}
           </p>
-          {!lista.registros.length && (
-            <p>No hay registros.{tarea.crear && " Puedes crear el primero."}</p>
           )}
+          {nombramientos && enLote && (
+            <AsignarNombramiento fichas={fichas} opciones={nombramientos} cambiar={setFichas}
+              terminar={texto => {
+                setFichas([]);
+                setMensaje(texto);
+                setRevision(r => r + 1);
+                if (texto) onGuardado?.();
+                devolverFocoEdicion("#panel-resultado", "#titulo-tarea-administracion");
+              }} />
+          )}
+          {!lista.registros.length && (
+            <p>{personas && filtro ? "No hay personas que coincidan con la búsqueda." :
+              "No hay registros." + (tarea.crear ? " Puedes crear el primero." : "")}</p>
+          )}
+          {personas ? (
+            <ListaPersonas lista={lista} edicion={edicion} bloqueada={guardando || !!edicion}
+              fichas={fichas} seleccionar={nombramientos ? (r, marcada) => {
+                setMensaje("");
+                setFichas(actuales => marcada
+                  ? [...actuales, { id: r.id, titulo: r.titulo, version: r.version, nombramiento: String(r.datos.nombramiento ?? "") }]
+                  : actuales.filter(f => f.id !== r.id));
+              } : undefined}
+              editar={tarea.editar ? (r) => onEditarBorrador ? onEditarBorrador(r) : abrir(r) : undefined}>
+              {formularioEdicion}
+            </ListaPersonas>
+          ) : (
           <div className="lista-programas">
             {lista.registros.map((r) => (
               <RenglonAdministrativo
                 key={r.id}
                 id={`registro-panel-${tarea.id}-${r.id}`}
-                titulo={admiteLote && r.datos.estado === "borrador" ? (
+                titulo={tarea.id === "nombramientos" ? (
+                  <>{r.titulo} <small>{r.datos.activo ? "Activo" : "Inactivo"}</small></>
+                ) : admiteLote && r.datos.estado === "borrador" ? (
                   <label className="borrador-seleccion">
                     <input type="checkbox" checked={seleccionBorradores.includes(r.id)} disabled={guardando || !!edicion}
                       aria-label={`Seleccionar para publicar: ${r.titulo}`}
@@ -952,7 +1042,7 @@ export function Panel({
                 ) : r.titulo}
                 editando={edicion !== null && edicion.id === r.id}
                 acciones={
-                  tarea.editar && (tarea.id === "anuncios" ? (
+                  tarea.editar && (tarea.id === "anuncios" || tarea.id === "nombramientos" ? (
                     <button className="boton secundario admin-lapiz editar-anuncio" type="button"
                       aria-label={`Editar ${r.titulo}`} disabled={guardando || !!edicion}
                       onClick={() => onEditarBorrador ? onEditarBorrador(r) : abrir(r)}>Editar</button>
@@ -964,7 +1054,7 @@ export function Panel({
                     />
                   ))
                 }
-                lectura={
+                lectura={tarea.id === "nombramientos" ? null :
                   <>
                     <p className="ayuda">{r.contexto}</p>
                     <dl className="admin-valores">
@@ -995,6 +1085,7 @@ export function Panel({
               </RenglonAdministrativo>
             ))}
           </div>
+          )}
           {(pagina > 1 || lista.hay_mas) && (
             <div className="acciones">
               <button
@@ -1017,6 +1108,76 @@ export function Panel({
       )}
       {edicion === "nuevo" && formularioEdicion}
     </section>
+  );
+}
+
+function ListaPersonas({ lista, edicion, bloqueada, editar, children, fichas, seleccionar }: {
+  lista: Lista;
+  edicion: Registro | null;
+  bloqueada: boolean;
+  editar?: (persona: Registro) => void;
+  fichas: FichaSeleccionada[];
+  seleccionar?: (persona: Registro, marcada: boolean) => void;
+  children: ReactNode;
+}) {
+  const { registros, campos } = lista;
+  const marcadas = new Set(fichas.map(f => f.id));
+  if (!registros.length) return null;
+  const cargo = campos.find(c => c.nombre === "nombramiento" && !c.privado);
+  const estado = campos.some(c => c.nombre === "activo" && !c.privado);
+  const mitad = Math.ceil(registros.length / 2);
+  const bloques = registros.length >= 8
+    ? [registros.slice(0, mitad), registros.slice(mitad)]
+    : [registros];
+  return (
+    <div className="lista-personas">
+      {bloques.map((filas, i) => (
+        <table key={i} aria-label={bloques.length === 1 ? "Personas" : `Personas, bloque ${i + 1} de 2`}>
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              {cargo && <th scope="col">Nombramiento</th>}
+              {estado && <th scope="col">Estado</th>}
+              {editar && <th scope="col"><span className="solo-lectores">Acciones</span></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map(r => (
+              <tr key={r.id} id={`registro-panel-personas-${r.id}`} className="admin-renglon">
+                {edicion?.id === r.id ? (
+                  <td className="persona-abierta" colSpan={1 + Number(!!cargo) + Number(estado) + Number(!!editar)}>
+                    {children}
+                  </td>
+                ) : (
+                  <>
+                    <th scope="row"><h3>
+                      {seleccionar && !r.trasladada ? (
+                        <label className="marcar-persona">
+                          <input type="checkbox" aria-label={`Seleccionar a ${r.titulo}`}
+                            checked={marcadas.has(r.id)} disabled={bloqueada || (!marcadas.has(r.id) && fichas.length >= 200)}
+                            onChange={e => seleccionar(r, e.target.checked)} />
+                          {r.titulo}
+                        </label>
+                      ) : r.titulo}
+                    </h3></th>
+                    {cargo && <td className="persona-nombramiento">
+                      {mostrarValor(cargo, r.datos.nombramiento)}
+                    </td>}
+                    {estado && <td className="persona-estado">
+                      <span className={r.datos.activo ? "activa" : ""}>{r.datos.activo ? "Activa" : "Inactiva"}</span>
+                    </td>}
+                    {editar && <td className="persona-acciones">
+                      <button type="button" className="admin-lapiz" aria-label={`Editar ${r.titulo}`}
+                        disabled={bloqueada || !!fichas.length} onClick={() => editar(r)}>Editar</button>
+                    </td>}
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+    </div>
   );
 }
 
@@ -1100,7 +1261,7 @@ function CampoEditor({
         <SelectorOpciones
           id={id}
           etiqueta={campo.etiqueta}
-          opciones={campo.opciones || []}
+          opciones={(campo.opciones || []).filter(o => !o.inactiva || o.valor === valor)}
           valor={
             campo.tipo === "multiple"
               ? Array.isArray(valor)

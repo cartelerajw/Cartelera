@@ -64,7 +64,7 @@ async (page) => {
         ),
       );
       if (datos.registros.length && tarea.editar) await page.locator(".admin-lapiz").first().click();
-      else if (tarea.crear) await page.getByRole("button", { name: "Crear nuevo", exact: true }).click();
+      else if (tarea.crear) await page.getByRole("button", { name: tarea.id === "personas" ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : "Crear nuevo", exact: true }).click();
       else {
         await volver.click();
         continue;

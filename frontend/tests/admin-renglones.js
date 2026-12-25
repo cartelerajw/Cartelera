@@ -47,7 +47,7 @@ async (page) => {
     if (datos.registros.length && tarea.editar) await botones.first().click();
     else if (tarea.crear)
       await page
-        .getByRole("button", { name: "Crear nuevo", exact: true })
+        .getByRole("button", { name: tarea.id === "personas" ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : "Crear nuevo", exact: true })
         .click();
     else continue;
     const formulario = page.locator(".panel-formulario");

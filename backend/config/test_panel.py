@@ -6,13 +6,109 @@ from django.contrib.auth.models import Permission
 from django.contrib.admin.models import LogEntry
 from django.test import Client, TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
-from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona
+from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona, TipoNombramiento
 from predicacion.models import Lugar, Salida, Territorio, Manzana, TrabajoTerritorial
 from reuniones.models import Reunion
 from .panel import MODULOS, formulario
 
 
 class PanelTests(TestCase):
+    def test_lote_nombramientos_permisos_versiones_y_auditoria(self):
+        self.permisos("congregacion", "view_persona")
+        url = "/api/panel/personas/"
+        segunda = Persona.objects.create(nombre="Segunda", email="privado@example.test", usuario=self.user)
+        def seleccion():
+            return [{"id": p["id"], "version": p["version"]} for p in self.client.get(url).json()["registros"]]
+        def enviar(personas, **extra):
+            datos = {"personas": personas, "nombramiento": "anciano", "etiqueta": "Anciano", **extra}
+            return self.client.post(url + "nombramiento/", datos, content_type="application/json", **self.headers)
+        lote = seleccion()
+        self.assertEqual(enviar(lote).status_code, 403)
+        self.permisos("congregacion", "change_persona")
+        self.assertEqual(self.client.post(url + "nombramiento/", {}).status_code, 403)
+        for invalida in [[], lote * 2, [None], [{"id": True, "version": "x"}], lote * 101]:
+            self.assertEqual(enviar(invalida).status_code, 400)
+        self.assertEqual(enviar(lote, activo=False).status_code, 400)
+        self.assertEqual(enviar(lote, etiqueta="otro").status_code, 409)
+        segunda.telefono = "ficticio"
+        segunda.save()
+        self.assertEqual(enviar(lote).status_code, 409)
+        self.assertFalse(Persona.objects.exclude(nombramiento="").exists())
+        self.assertFalse(LogEntry.objects.exists())
+        self.assertEqual(enviar(seleccion()).json(), {"actualizadas": 2})
+        self.assertEqual(enviar(seleccion()).json(), {"actualizadas": 0})
+        self.assertEqual(LogEntry.objects.filter(user=self.user, action_flag=2).count(), 2)
+        segunda.refresh_from_db()
+        self.assertEqual((segunda.telefono, segunda.email, segunda.usuario_id, segunda.nombramiento),
+                         ("ficticio", "privado@example.test", self.user.pk, "anciano"))
+        self.assertEqual(enviar(lote).status_code, 409)
+        self.assertEqual(enviar(seleccion(), nombramiento="ninguno", etiqueta="Sin nombramiento").status_code, 200)
+
+    def test_catalogo_solo_superusuario_desactiva_sin_borrar(self):
+        from reuniones.habilitaciones import error_habilitacion
+        url = "/api/panel/nombramientos/"
+        def enviar(ruta, datos):
+            return self.client.post(ruta, datos, content_type="application/json", **self.headers)
+        datos = {"nombre": "Ejemplo", "activo": True}
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(enviar(url, datos).status_code, 403)
+        self.assertNotIn("nombramientos", [t["id"] for t in self.client.get("/api/panel/").json()["tareas"]])
+        self.user.is_superuser = True
+        self.user.save()
+        nuevo = enviar(url, datos).json()["registro"]
+        self.assertEqual(enviar(url, dict(datos, nombre=" EJEMPLO ")).status_code, 400)
+        self.assertEqual(enviar(url, dict(datos, codigo="anciano")).status_code, 400)
+        codigo = TipoNombramiento.objects.get(pk=nuevo["id"]).codigo
+        personas = "/api/panel/personas/"
+        ficha = self.client.get(personas).json()["registros"][0]
+        lote = {"personas": [{"id": ficha["id"], "version": ficha["version"]}],
+                "nombramiento": codigo, "etiqueta": "Ejemplo"}
+        reglas = "/api/panel/requisitos-puestos/"
+        regla = {"tipo": "publica", "rol": "lector", "requisito": codigo}
+        self.assertEqual(enviar(reglas, regla).status_code, 201)
+        self.assertTrue(error_habilitacion("publica", "lector", self.persona))
+        self.assertEqual(enviar(personas + "nombramiento/", lote).status_code, 200)
+        cambio = self.client.put(f"{url}{nuevo['id']}/", {"nombre": "Otro", "activo": False},
+                                 HTTP_IF_MATCH=nuevo["version"], content_type="application/json", **self.headers)
+        self.assertEqual(cambio.status_code, 200)
+        self.persona.refresh_from_db()
+        self.assertEqual(self.persona.nombramiento, codigo)
+        self.assertIsNone(error_habilitacion("publica", "lector", self.persona))
+        self.assertTrue(error_habilitacion("entre_semana", "presidente", self.persona))
+        self.assertEqual(enviar(personas + "nombramiento/", lote).status_code, 409)
+        self.assertEqual(enviar(personas, {"nombre": "Otra", "nombramiento": codigo}).status_code, 400)
+        self.assertEqual(enviar(reglas, dict(regla, rol="otro")).status_code, 400)
+        ficha = self.client.get(personas).json()["registros"][0]
+        respuesta = self.client.put(f"{personas}{ficha['id']}/", dict(ficha["datos"], nombre="Nuevo"),
+                                    HTTP_IF_MATCH=ficha["version"], content_type="application/json", **self.headers)
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_orden_personas_en_todo_el_catalogo(self):
+        self.permisos("congregacion", "view_persona")
+        url = "/api/panel/personas/"
+        Persona.objects.bulk_create([
+            Persona(nombre="Ágata", nombramiento="ninguno"),
+            Persona(nombre="Óscar", activo=False, nombramiento="anciano"),
+            Persona(nombre="Ñandú", nombramiento="siervo_ministerial"),
+            Persona(nombre="nuria", nombramiento="anciano"),
+        ])
+
+        def titulos(**params):
+            respuesta = self.client.get(url, params)
+            self.assertEqual(respuesta.status_code, 200)
+            return [obj["titulo"] for obj in respuesta.json()["registros"]]
+
+        self.assertEqual(titulos(), ["Ágata", "nuria", "Ñandú", "Óscar", self.persona.nombre])
+        self.assertEqual(titulos(orden="-nombre"), titulos()[::-1])
+        self.assertEqual(titulos(orden="nombramiento"), ["nuria", "Óscar", "Ñandú", "Ágata", self.persona.nombre])
+        self.assertEqual(titulos(orden="activas")[-1], "Óscar")
+        self.assertEqual(titulos(orden="inactivas")[0], "Óscar")
+        self.assertEqual(titulos(orden="recientes")[0], "nuria")
+        self.assertEqual(self.client.get(url, {"orden": "telefono"}).status_code, 400)
+        Persona.objects.bulk_create([Persona(nombre=f"Ficha {i:02d}") for i in range(55, 0, -1)])
+        self.assertEqual(titulos(buscar="Ficha", pagina=2), [f"Ficha {i}" for i in range(51, 56)])
+        self.assertEqual(titulos(buscar="Ficha", orden="-nombre")[0], "Ficha 55")
+
     def test_baja_y_vigencia_de_anuncio_tambien_ocultan_el_pdf(self):
         from datetime import timedelta
         from django.utils import timezone
@@ -402,6 +498,7 @@ class PanelTests(TestCase):
             return registro["id"]
 
         persona = guardar("personas", {"nombre": "Persona artificial", "activo": True})
+        guardar("nombramientos", {"nombre": "Nombramiento de ejemplo", "activo": True})
         guardar("habilitados", {"rol": "predicacion.conductor", "personas": [persona]})
         guardar("requisitos-puestos", {"tipo": "publica", "rol": "Lector", "requisito": "nombrado"})
         lugar = guardar("lugares", {"nombre": "Lugar artificial", "activo": True})

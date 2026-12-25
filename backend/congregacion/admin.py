@@ -1,7 +1,8 @@
 from config.admin_integridad import IntegridadAdmin
 from django.contrib import admin
 from .models import Grupo, Integrante, ListaHabilitados, Persona, Precursor
-from .forms import ListaHabilitadosForm
+from .forms import ListaHabilitadosForm, PersonaForm
+from .models import TipoNombramiento
 
 
 @admin.register(ListaHabilitados)
@@ -16,10 +17,25 @@ class IntegranteInline(admin.TabularInline):
     extra = 0
 
 
+class FiltroNombramiento(admin.SimpleListFilter):
+    title = "nombramiento"
+    parameter_name = "nombramiento"
+
+    def lookups(self, request, model_admin):
+        return [("pendiente", "Sin completar"), ("ninguno", "Sin nombramiento"),
+                *TipoNombramiento.objects.values_list("codigo", "nombre")]
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(nombramiento="" if self.value() == "pendiente" else self.value())
+        return queryset
+
+
 @admin.register(Persona)
 class PersonaAdmin(IntegridadAdmin, admin.ModelAdmin):
+    form = PersonaForm
     list_display = ["nombre", "activo", "usuario"]
-    list_filter = ["activo", "nombramiento"]
+    list_filter = ["activo", FiltroNombramiento]
     search_fields = ["nombre"]
     autocomplete_fields = ["usuario"]
 

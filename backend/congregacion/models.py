@@ -7,6 +7,40 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 
+def codigo_nombramiento():
+    return "n_" + uuid.uuid4().hex[:18]
+
+
+class TipoNombramiento(models.Model):
+    """Catálogo de la sede. El código permanece estable al cambiar la etiqueta."""
+    codigo = models.CharField(max_length=20, default=codigo_nombramiento, unique=True, editable=False)
+    nombre = models.CharField("nombre", max_length=80)
+    activo = models.BooleanField("disponible para nuevas asignaciones", default=True)
+
+    class Meta:
+        ordering = ["nombre", "pk"]
+        default_permissions = ()
+        verbose_name = "nombramiento"
+        constraints = [
+            models.UniqueConstraint(models.functions.Lower("nombre"), name="nombre_nombramiento_unico"),
+        ]
+
+    def clean(self):
+        self.nombre = " ".join(self.nombre.split())
+        reservado = {
+            "sin nombramiento": "ninguno", "sin completar": "",
+            "cualquier persona activa": "cualquiera", "anciano o siervo ministerial": "nombrado",
+            "anciano": "anciano", "siervo ministerial": "siervo_ministerial",
+        }
+        if not self.nombre or reservado.get(self.nombre.casefold(), self.codigo) != self.codigo:
+            raise ValidationError({"nombre": "Este nombre está reservado. Elegí otro nombre."})
+        if type(self).objects.exclude(pk=self.pk).filter(nombre__iexact=self.nombre).exists():
+            raise ValidationError({"nombre": "Ya existe un nombramiento con ese nombre."})
+
+    def __str__(self):
+        return self.nombre
+
+
 class Persona(models.Model):
     class Nombramiento(models.TextChoices):
         SIN_NOMBRAMIENTO = "ninguno", "Sin nombramiento"
@@ -17,7 +51,7 @@ class Persona(models.Model):
     identidad = models.UUIDField(unique=True, editable=False, db_default=RandomUUID())
     trasladada = models.BooleanField(editable=False, default=False, db_default=False)
     nombre = models.CharField("nombre", max_length=150)
-    nombramiento = models.CharField("nombramiento", max_length=20, choices=Nombramiento.choices, blank=True, db_default="")
+    nombramiento = models.CharField("nombramiento", max_length=20, blank=True, db_default="")
     activo = models.BooleanField("activo", default=True)
     telefono = models.CharField("teléfono privado", max_length=50, blank=True)
     email = models.EmailField("correo privado", blank=True)
@@ -43,6 +77,9 @@ class Persona(models.Model):
     def clean(self):
         if self.trasladada is True and (self.activo or self.usuario_id):
             raise ValidationError("Esta ficha se trasladó. Para reactivarla solicita el traslado de regreso.")
+        if (self.nombramiento and self.nombramiento not in self.Nombramiento.values
+                and not TipoNombramiento.objects.filter(codigo=self.nombramiento).exists()):
+            raise ValidationError({"nombramiento": "El nombramiento no pertenece a esta congregación."})
 
     def __str__(self):
         return self.nombre

@@ -14,7 +14,7 @@ async base => {
   };
   const gruposDeTareas = {
     'Personas y grupos': {
-      personas: 'Personas', grupos: 'Grupos', integrantes: 'Integrantes de grupos',
+      personas: 'Personas', nombramientos: 'Nombramientos', grupos: 'Grupos', integrantes: 'Integrantes de grupos',
       habilitados: 'Listas de habilitados', 'requisitos-puestos': 'Requisitos de puestos',
     },
     'Reuniones': {
@@ -70,10 +70,14 @@ async base => {
         },
         '/api/panel/personas/': {
           campos: [{ nombre: 'nombre', etiqueta: 'Nombre', tipo: 'text', obligatorio: true,
-            privado: false, ayuda: '', opciones: null }],
+            privado: false, ayuda: '', opciones: null }, {
+            nombre: 'nombramiento', etiqueta: 'Nombramiento', tipo: 'select', obligatorio: false,
+            privado: false, ayuda: '', opciones: [{ valor: 'anciano', etiqueta: 'Anciano' },
+              { valor: 'anterior', etiqueta: 'Anterior', inactiva: true }],
+          }],
           iniciales: { nombre: '' }, pagina: 1, total: 1, hay_mas: false,
           registros: [{ id: 1, titulo: 'Persona FICTICIA', contexto: '', version: 'ficticia-v1',
-            datos: { nombre: 'Persona FICTICIA' } }],
+            datos: { nombre: 'Persona FICTICIA', nombramiento: '' } }],
         },
         '/api/panel/grupos/': { campos: [], iniciales: {}, pagina: 1, total: 0, hay_mas: false, registros: [] },
       };
@@ -140,7 +144,28 @@ async base => {
     const encabezado = panel.locator('#titulo-tarea-administracion');
     await page.waitForFunction(() => document.activeElement?.id === 'titulo-tarea-administracion');
     comprobar('El teclado entra en la tarea y enfoca su encabezado', await encabezado.innerText() === 'Personas');
+    const orden = panel.getByRole('combobox', { name: 'Ordenar por' });
+    await panel.locator('.lista-personas').waitFor();
+    comprobar('El directorio muestra cada nombre una vez y comienza en orden alfabético',
+      await orden.inputValue() === 'nombre' && await panel.getByText('Persona FICTICIA', { exact: true }).count() === 1);
+    const porCargo = page.waitForResponse(r => r.url().includes('/api/panel/personas/') &&
+      new URL(r.url()).searchParams.get('orden') === 'nombramiento');
+    await orden.selectOption('nombramiento');
+    await porCargo;
+    const marcar = panel.getByRole('checkbox', { name: 'Seleccionar a Persona FICTICIA' });
+    await marcar.check();
+    await boton('Asignar nombramiento').click();
+    const dialogo = panel.getByRole('dialog');
+    comprobar('El lote exige una selección explícita y omite nombramientos inactivos',
+      await boton('Confirmar cambios').isDisabled() && !(await dialogo.getByText('Anterior').count()));
+    await dialogo.getByLabel('Nuevo nombramiento').selectOption('anciano');
+    comprobar('La revisión muestra la ficha y el cambio antes de guardar',
+      (await dialogo.innerText()).includes('Sin completar → Anciano') && await boton('Confirmar cambios').isEnabled());
+    await boton('Cancelar').click();
+    comprobar('Cancelar mantiene la selección sin guardar', await marcar.isChecked() && escrituras.length === 0);
+    await boton('Limpiar selección').click();
     await boton('Editar Persona FICTICIA').press('Enter');
+    comprobar('El orden queda bloqueado mientras hay una edición', await orden.isDisabled());
     const nombre = panel.locator('#panel-nombre');
     await page.waitForFunction(() => document.activeElement?.id === 'panel-nombre');
     await nombre.fill('Cambio FICTICIO sin guardar');

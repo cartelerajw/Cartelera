@@ -55,6 +55,15 @@ class ConfiguracionTests(SimpleTestCase):
 @override_settings(CARTELERA_SEDES=SEDES, ALLOWED_HOSTS=[*DATOS, "sin.test"],
                    CSRF_TRUSTED_ORIGINS=[], PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
 class SedesTests(TestCase):
+    def test_catalogos_de_nombramientos_independientes(self):
+        from congregacion.models import TipoNombramiento
+        with en_sede("sede_prueba"):
+            TipoNombramiento.objects.create(nombre="Solo Norte")
+            TipoNombramiento.objects.filter(codigo="anciano").update(activo=False)
+        with en_sede("public"):
+            self.assertFalse(TipoNombramiento.objects.filter(nombre="Solo Norte").exists())
+            self.assertTrue(TipoNombramiento.objects.get(codigo="anciano").activo)
+
     @classmethod
     def setUpTestData(cls):
         call_command("sedes", crear="sede_prueba")

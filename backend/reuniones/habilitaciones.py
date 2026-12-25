@@ -1,13 +1,18 @@
-from congregacion.models import Persona
+from congregacion.models import Persona, TipoNombramiento
 from congregacion.habilitados import admite_lista, clave_puesto, error_lista, listas_por_prefijos
 from django.core.exceptions import ValidationError
 from .models import RequisitoPuesto
 
 
 def requisitos_puestos(tipo):
-    return dict(RequisitoPuesto.objects.filter(tipo=tipo)
+    reglas = dict(RequisitoPuesto.objects.filter(tipo=tipo)
                 .exclude(requisito=RequisitoPuesto.Requisito.CUALQUIERA)
                 .values_list("rol", "requisito"))
+    if not reglas:
+        return {}
+    nombres = dict(TipoNombramiento.objects.values_list("codigo", "nombre"))
+    nombres["nombrado"] = f"{nombres.get('anciano', 'Anciano')} o {nombres.get('siervo_ministerial', 'Siervo ministerial')}"
+    return {rol: (codigo, nombres.get(codigo, "nombramiento requerido")) for rol, codigo in reglas.items()}
 
 
 def cumple_requisito(persona, requisito):
@@ -23,13 +28,9 @@ def error_habilitacion(tipo, rol, persona, requisitos=None, listas=None):
         requisitos = requisitos_puestos(tipo)
     if listas is None:
         listas = listas_por_prefijos(agrupar_puestos=True)
-    requisito = requisitos.get(rol.strip().lower())
+    requisito, nombre = requisitos.get(rol.strip().lower(), (None, None))
     if requisito and not cumple_requisito(persona, requisito):
-        if requisito == RequisitoPuesto.Requisito.ANCIANO:
-            return f"{rol}: selecciona un anciano activo."
-        if requisito == RequisitoPuesto.Requisito.SIERVO:
-            return f"{rol}: selecciona un siervo ministerial activo."
-        return f"{rol}: selecciona un anciano o siervo ministerial activo."
+        return f"{rol}: selecciona a alguien con el nombramiento de {nombre.lower()} activo."
     if admite_lista(f"reunion.{tipo}.{rol}"):
         return error_lista(clave_puesto(tipo, rol), persona, listas)
     return None

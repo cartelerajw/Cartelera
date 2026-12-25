@@ -32,7 +32,7 @@ async (page) => {
   await page.getByRole("button", { name: "Personas", exact: true }).click();
   await page.getByRole("heading", { name: texto, exact: true }).waitFor();
   ok("Doble clic conserva un único resultado recuperable", true);
-  await page.locator(".admin-lapiz").first().click();
+  await page.getByRole("button", { name: `Editar ${texto}`, exact: true }).click();
   const cambiado = `${texto} RESPUESTA INTERRUMPIDA`;
   await nombre.fill(cambiado);
   perderRespuesta = true;

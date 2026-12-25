@@ -14,7 +14,7 @@ const grupos = [
   {
     titulo: "Congregación",
     icono: "M15 21v-2a6 6 0 0 0-12 0v2 M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M16 4a4 4 0 0 1 0 7 M17 14q5 1 5 7",
-    ids: ["personas", "grupos", "integrantes", "precursores", "anuncios", "traslados"],
+    ids: ["personas", "nombramientos", "grupos", "integrantes", "precursores", "anuncios", "traslados"],
   },
   {
     titulo: "Asignaciones",
@@ -30,6 +30,7 @@ const grupos = [
 
 const claves: Record<string, string> = {
   personas: "fichas nombres publicadores roles miembros",
+  nombramientos: "roles cargos ancianos siervos ministeriales",
   integrantes: "cambiar grupo miembros",
   apoyos: "microfonos plataforma entrada auditorio sonido",
   agasajo: "turnos grupos rotacion",

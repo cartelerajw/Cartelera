@@ -3,7 +3,7 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from config.dominio import ESTADOS
-from congregacion.models import Persona
+from congregacion.models import Persona, TipoNombramiento
 
 
 class Reunion(models.Model):
@@ -61,7 +61,7 @@ class RequisitoPuesto(models.Model):
 
     tipo = models.CharField("tipo de reunión", max_length=20, choices=Reunion._meta.get_field("tipo").choices)
     rol = models.CharField("nombre del puesto", max_length=100)
-    requisito = models.CharField("quién puede ocuparlo", max_length=20, choices=Requisito.choices)
+    requisito = models.CharField("quién puede ocuparlo", max_length=20)
 
     class Meta:
         verbose_name = "requisito de puesto"
@@ -70,6 +70,9 @@ class RequisitoPuesto(models.Model):
 
     def clean(self):
         self.rol = self.rol.strip().lower()
+        if (self.requisito and self.requisito not in self.Requisito.values
+                and not TipoNombramiento.objects.filter(codigo=self.requisito).exists()):
+            raise ValidationError({"requisito": "El nombramiento no pertenece a esta congregación."})
 
     def __str__(self):
         return f"{self.get_tipo_display()} · {self.rol.capitalize()}"
