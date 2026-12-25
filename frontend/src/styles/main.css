@@ -752,37 +752,6 @@ footer {
   }
 }
 
-.panel-accesos + .panel-accesos {
-  margin-top: 1.25rem;
-}
-.panel-accesos h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.1rem;
-}
-.panel-accesos a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-}
-.panel-tareas {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1.2rem;
-  margin: 1rem 0;
-}
-.panel-tareas h2 {
-  font-size: 1rem;
-}
-.panel-tareas button {
-  display: block;
-  width: 100%;
-  margin-bottom: 0.5rem;
-  text-align: left;
-}
-.panel-trabajo :is(.panel-accesos, .panel-tareas) [aria-pressed="true"] {
-  background: #163f5c;
-  color: white;
-}
 .panel-trabajo details {
   margin: 1rem 0;
 }

@@ -15,6 +15,7 @@ async base => {
   const gruposDeTareas = {
     'Personas y grupos': {
       personas: 'Personas', grupos: 'Grupos', integrantes: 'Integrantes de grupos',
+      habilitados: 'Listas de habilitados', 'requisitos-puestos': 'Requisitos de puestos',
     },
     'Reuniones': {
       reuniones: 'Reuniones', partes: 'Partes del programa',
@@ -25,6 +26,7 @@ async base => {
     },
     'Organización': {
       limpieza: 'Semanas de limpieza', precursores: 'Precursores', responsabilidades: 'Responsabilidades',
+      anuncios: 'Anuncios', agasajo: 'Agasajo de oradores',
     },
     'Territorios y lugares': {
       lugares: 'Lugares de encuentro', territorios: 'Territorios', manzanas: 'Puntos de manzanas',
@@ -100,15 +102,40 @@ async base => {
 
     const mas = panel.locator('summary').filter({ hasText: /^Más herramientas$/ });
     comprobar('Más herramientas comienza cerrada', !(await mas.evaluate(el => el.parentElement.open)));
-    comprobar('Las acciones secundarias quedan dentro de Más herramientas', !await boton('Campañas').isVisible());
+    comprobar('Las acciones secundarias quedan dentro de Más herramientas', !await boton('Partes del programa').isVisible());
     await mas.press('Enter');
-    comprobar('El teclado permite acceder a campañas y direcciones restringidas',
-      await boton('Campañas').isVisible() && await boton('Direcciones No llegar').isVisible());
+    comprobar('El teclado permite acceder al detalle de partes', await boton('Partes del programa').isVisible());
+    comprobar('Cada tarea habilitada aparece una sola vez', (await Promise.all(
+      tareas.filter(t => t.id !== 'exhibidores').map(async t => await boton(t.titulo).count() === 1),
+    )).every(Boolean));
     comprobar('La portada omite los turnos de exhibidores',
       await panel.getByRole('button', { name: 'Turnos de exhibidores', exact: true, includeHidden: true }).count() === 0);
     comprobar('La portada y sus herramientas caben a 390 píxeles',
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.setViewportSize({ width: 320, height: 680 });
+    const letra = page.getByRole('button', { name: 'Letra grande' });
+    const contraste = page.getByRole('button', { name: 'Alto contraste' });
+    await letra.click();
+    await contraste.click();
+    comprobar('Las herramientas caben a 320 píxeles con letra grande y alto contraste',
+      await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await contraste.click();
+    await letra.click();
+    await page.setViewportSize({ width: 390, height: 844 });
 
+    await mas.press('Enter');
+    const buscar = panel.getByRole('searchbox', { name: 'Buscar una tarea' });
+    await buscar.fill('microfonos');
+    comprobar('Busca por sinónimo sin tilde', await boton('Audio, video y acomodadores').isVisible() && !await personas.isVisible());
+    await buscar.fill('esquina');
+    comprobar('Encuentra lugares buscando esquina', await boton('Lugares de encuentro').isVisible());
+    await buscar.fill('editar persona');
+    comprobar('Encuentra personas por la acción', await personas.isVisible());
+    await buscar.fill('partes');
+    comprobar('Busca en las herramientas cerradas', await boton('Partes del programa').isVisible());
+    await buscar.fill('inexistente');
+    comprobar('Orienta cuando no encuentra tareas', await panel.getByText(/No se encontraron tareas/).isVisible());
+    await buscar.fill('ficha');
     await personas.press('Enter');
     const encabezado = panel.locator('#titulo-tarea-administracion');
     await page.waitForFunction(() => document.activeElement?.id === 'titulo-tarea-administracion');
@@ -123,10 +150,16 @@ async base => {
       if (dialog.type() === 'confirm' && /cambios sin guardar/i.test(dialog.message())) descartes++;
       await dialog.dismiss();
     });
-    await boton('Grupos').press('Enter');
+    const volver = panel.getByRole('button', { name: /Volver a Administración/ });
+    comprobar('El menú deja sitio a la tarea', !await buscar.isVisible() && await volver.isVisible());
+    await volver.press('Enter');
     comprobar('Rechazar el descarte conserva la tarea y el valor local',
       descartes === 1 && await encabezado.innerText() === 'Personas' &&
       await nombre.inputValue() === 'Cambio FICTICIO sin guardar');
+    page.once('dialog', dialog => dialog.accept());
+    await volver.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.id === 'acceso-panel-personas');
+    comprobar('El regreso conserva búsqueda y foco', await buscar.inputValue() === 'ficha' && await personas.isVisible());
 
     const limitada = (await abrir(true)).locator('.panel-trabajo');
     await limitada.getByRole('button', { name: 'Personas', exact: true }).waitFor();
@@ -145,6 +178,14 @@ async base => {
       ['Vida y Ministerio', 'Reunión Pública', 'Limpieza'].map(async name =>
         await limitada.getByRole('link', { name, exact: true }).count() === 0),
     )).every(Boolean));
+    await limitada.getByRole('searchbox').fill('restricciones');
+    comprobar('La búsqueda respeta los permisos', await limitada.getByText(/No se encontraron tareas/).isVisible());
+    await limitada.getByRole('searchbox').fill('editar grupos');
+    comprobar('Buscar por acción no ofrece editar grupos de solo lectura', await limitada.getByText(/No se encontraron tareas/).isVisible());
+    await limitada.getByRole('searchbox').fill('grupos');
+    await limitada.getByRole('button', { name: 'Grupos', exact: true }).click();
+    await limitada.getByText('No hay registros.', { exact: true }).waitFor();
+    comprobar('La consulta de grupos no ofrece crear', !await limitada.getByRole('button', { name: 'Crear nuevo' }).isVisible());
     comprobar('Explorar y descartar el cambio local mantiene la API sin escrituras', escrituras.length === 0);
     return casos;
   } finally {

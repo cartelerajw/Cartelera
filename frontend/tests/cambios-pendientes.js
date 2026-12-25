@@ -44,6 +44,8 @@ async (page) => {
       ),
     );
   async function tarea(nombre) {
+    const volver = page.getByRole("button", { name: /Volver a Administración/ });
+    if (await volver.isVisible()) await volver.click();
     const menus = page.locator('nav[aria-label="Tareas de edición"], nav[aria-label="Herramientas adicionales"]');
     const boton = menus.getByRole("button", {
       name: nombre,

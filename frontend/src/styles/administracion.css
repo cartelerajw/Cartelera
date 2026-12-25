@@ -1,0 +1,174 @@
+.cabecera-administracion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: .6rem 0 1.25rem;
+}
+.cabecera-administracion h1,
+.panel-trabajo #titulo-tarea-administracion {
+  font-size: clamp(1.8rem, 3vw, 2.4rem);
+  font-weight: 750;
+  text-align: left;
+  max-width: none;
+  margin: 0;
+  line-height: 1.2;
+}
+.panel-trabajo #titulo-tarea-administracion { margin: .8rem 0 1rem; }
+.inicio-administracion h2 {
+  font-size: 1.12rem;
+  margin: 0 0 .75rem;
+}
+.inicio-administracion svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  color: var(--enlace-oscuro, #235573);
+}
+.buscar-tarea {
+  position: relative;
+  width: min(100%, 24rem);
+  margin: 0;
+}
+.buscar-tarea svg {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: .9rem;
+  pointer-events: none;
+}
+.buscar-tarea input {
+  width: 100%;
+  min-height: 3rem;
+  padding-left: 2.8rem;
+  margin: 0;
+  border-radius: .75rem;
+  font: inherit;
+  font-weight: 400;
+}
+.buscar-tarea input::placeholder {
+  color: var(--texto-secundario-oscuro, #526879);
+  opacity: 1;
+}
+.inicio-administracion [role="status"]:not(:empty) { margin-bottom: 1rem; }
+.accesos-programas,
+.grupos-tareas,
+.otras-tareas {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.accesos-programas a {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #203449;
+  border-radius: .85rem;
+  min-height: 9rem;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  padding: 1rem 1.15rem;
+  text-decoration: none;
+}
+.accesos-programas img,
+.accesos-programas a::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  object-fit: cover;
+  object-position: center 35%;
+}
+.accesos-programas a::before {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(transparent, rgba(9, 22, 37, .08) 15%, rgba(9, 22, 37, .82) 67%, #091625);
+}
+.accesos-programas span { color: white; line-height: 1.35; }
+.accesos-programas strong { font-size: 1.22rem; }
+.accesos-programas small { display: block; font-size: .9rem; margin-top: .15rem; }
+.accesos-programas span[aria-hidden] { font-size: 1.5rem; }
+.accesos-programas a:is(:hover, :focus-visible) strong { text-decoration: underline; }
+.grupos-tareas,
+.otras-tareas {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+.grupos-tareas section,
+.otras-tareas .acceso-tarea {
+  border: 1px solid var(--admin-borde);
+  border-radius: .85rem;
+  background: var(--admin-papel);
+}
+.grupos-tareas h2 {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: 1rem 1.1rem;
+  margin: 0;
+}
+.acceso-tarea {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  line-height: 1.35;
+  padding: .65rem 1.1rem;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-top: 1px solid var(--admin-borde);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.panel-trabajo .inicio-administracion .acceso-tarea { min-height: 3rem; }
+.acceso-tarea > :first-child { margin-right: auto; }
+.acceso-tarea small { flex: none; }
+.flecha-tarea {
+  color: var(--texto-secundario-oscuro, #526879);
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.grupos-tareas .acceso-tarea:last-child { border-radius: 0 0 .85rem .85rem; }
+.inicio-administracion .acceso-tarea:is(:hover, :focus-visible) {
+  background: var(--superficie-elevada-oscura, #edf5fa);
+  text-decoration: underline;
+}
+.inicio-administracion summary {
+  padding-block: .8rem;
+  border-block: 1px solid var(--admin-borde);
+}
+.otras-tareas { margin-top: 1rem; gap: .65rem; }
+.alto-contraste .inicio-administracion { --admin-borde: black; }
+.alto-contraste .inicio-administracion svg { color: inherit; }
+.alto-contraste .accesos-programas img { display: none; }
+.alto-contraste .accesos-programas a { background: black; }
+.alto-contraste .accesos-programas a::before { display: none; }
+@media (max-width: 65rem) {
+  .accesos-programas, .grupos-tareas, .otras-tareas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 44rem) {
+  .buscar-tarea { width: 100%; }
+  .grupos-tareas, .otras-tareas { grid-template-columns: 1fr; }
+  .accesos-programas { gap: .6rem; margin-bottom: 1rem; }
+  .accesos-programas a { min-height: 7rem; padding: .7rem; }
+  .accesos-programas strong { font-size: 1rem; }
+  .accesos-programas small, .accesos-programas span[aria-hidden] { display: none; }
+}
+@media (max-width: 22rem) {
+  .accesos-programas { grid-template-columns: 1fr; }
+}

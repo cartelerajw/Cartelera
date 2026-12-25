@@ -1,0 +1,168 @@
+import { useState } from "react";
+import type { Permisos } from "../lib/cartelera";
+import type { Tarea } from "./Panel";
+import { imagenes } from "./Portada";
+
+const programas = [
+  { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio", detalle: "Partes y participantes", claves: "entre semana guia importar" },
+  { seccion: "reunion-publica", tarea: "reuniones", titulo: "Reunión Pública", detalle: "Discurso y Atalaya", claves: "domingo fin de semana orador cantico" },
+  { seccion: "predicacion", tarea: "salidas", titulo: "Predicación", detalle: "Salidas y conductores", claves: "horarios territorios" },
+  { seccion: "limpieza", tarea: "limpieza", titulo: "Limpieza", detalle: "Turnos por grupo", claves: "rotacion semanal" },
+] as const;
+
+const grupos = [
+  {
+    titulo: "Congregación",
+    icono: "M15 21v-2a6 6 0 0 0-12 0v2 M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M16 4a4 4 0 0 1 0 7 M17 14q5 1 5 7",
+    ids: ["personas", "grupos", "integrantes", "precursores", "anuncios", "traslados"],
+  },
+  {
+    titulo: "Asignaciones",
+    icono: "M8 5H5v16h14V5h-3 M8 3h8v4H8z M8 14l3 3 5-6",
+    ids: ["apoyos", "agasajo", "responsabilidades", "habilitados", "requisitos-puestos"],
+  },
+  {
+    titulo: "Predicación y mapa",
+    icono: "M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3z M9 3v15 M15 6v15",
+    ids: ["mapa", "lugares", "campanias", "trabajos", "restricciones"],
+  },
+];
+
+const claves: Record<string, string> = {
+  personas: "fichas nombres publicadores roles miembros",
+  integrantes: "cambiar grupo miembros",
+  apoyos: "microfonos plataforma entrada auditorio sonido",
+  agasajo: "turnos grupos rotacion",
+  anuncios: "avisos publicar pdf documentos borradores",
+  habilitados: "quienes pueden conducir auxiliares conductores permisos",
+  "requisitos-puestos": "roles ancianos siervos nombramientos",
+  lugares: "esquinas calles cruces domicilios salidas",
+  mapa: "manzanas limites vertices",
+  territorios: "manzanas limites trasladar editar mapa",
+  trabajos: "historial",
+  restricciones: "visitas",
+  avanzada: "cuentas permisos usuarios geometria",
+};
+
+function normalizar(texto: string) {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+type Acceso = { id: string; titulo: string } & ({ tarea: Tarea } | { href: string });
+
+export function InicioAdministracion({ tareas, permisos, abrirTarea }: {
+  tareas: Tarea[];
+  permisos?: Permisos | null;
+  abrirTarea: (tarea: Tarea) => void;
+}) {
+  const [busqueda, setBusqueda] = useState("");
+  const consulta = normalizar(busqueda);
+  const palabras = consulta.split(/\s+/);
+  function coincide(texto: string) {
+    const contenido = normalizar(texto);
+    return palabras.every(palabra => contenido.includes(palabra));
+  }
+
+  const editores = programas.filter(({ tarea, titulo, detalle, claves }) =>
+    (permisos?.edicion?.[tarea] || permisos?.creacion?.[tarea]) &&
+    coincide(`${titulo} ${detalle} ${claves} preparar editar programa borradores`),
+  );
+  const accesos: Acceso[] = tareas
+    .filter(t => t.id !== "exhibidores")
+    .map(tarea => ({ id: tarea.id, titulo: tarea.titulo, tarea }));
+  if (permisos?.traslados) accesos.push({ id: "traslados", titulo: "Traslados de personas", href: "/admin/traslados/" });
+  if (permisos?.edicion?.territorios) accesos.push({ id: "mapa", titulo: "Mapa de territorios", href: "/#territorios" });
+
+  const visibles = accesos.filter(a => {
+    const opciones = [a.titulo, claves[a.id], "ver consultar"];
+    if ("tarea" in a) {
+      if (a.tarea.crear) opciones.push("crear agregar");
+      if (a.tarea.editar) opciones.push("editar modificar cambiar");
+    }
+    return coincide(opciones.join(" "));
+  });
+  const secciones = grupos.map(grupo => ({
+    ...grupo,
+    opciones: grupo.ids.flatMap(id => visibles.filter(a =>
+      a.id === id && ("href" in a || a.tarea.crear || a.tarea.editar),
+    )),
+  })).filter(grupo => grupo.opciones.length);
+  const adicionales = visibles.filter(a => !secciones.some(g => g.opciones.includes(a)));
+  const avanzada = coincide(`Configuración avanzada ${claves.avanzada}`);
+  const total = visibles.length + editores.length + Number(avanzada);
+
+  function fila(a: Acceso) {
+    const contenido = (
+      <>
+        <span>{a.titulo}</span>
+        {"tarea" in a && !a.tarea.crear && !a.tarea.editar && <small>Solo lectura</small>}
+        <span aria-hidden="true" className="flecha-tarea">›</span>
+      </>
+    );
+    return "href" in a ? (
+      <a className="acceso-tarea" key={a.id} href={a.href}>{contenido}</a>
+    ) : (
+      <button type="button" className="acceso-tarea" key={a.id} id={`acceso-panel-${a.id}`}
+        aria-label={a.titulo} onClick={() => abrirTarea(a.tarea)}>{contenido}</button>
+    );
+  }
+  const otras = (
+    <nav className="otras-tareas" aria-label="Herramientas adicionales">
+      {adicionales.map(fila)}
+    </nav>
+  );
+
+  return (
+    <div className="inicio-administracion">
+      <a href="/#inicio">← Volver a la cartelera</a>
+      <div className="cabecera-administracion">
+        <h1>Administración</h1>
+        <label className="buscar-tarea">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
+          <input id="buscar-tarea" type="search" aria-label="Buscar una tarea" placeholder="Buscar una tarea…"
+            value={busqueda} onChange={e => setBusqueda(e.target.value)} />
+        </label>
+      </div>
+      <div role="status">
+        {consulta && (total ? `${total} ${total === 1 ? "resultado" : "resultados"}` :
+          "No se encontraron tareas. Probá con otra palabra.")}
+      </div>
+      {editores.length > 0 && (
+        <nav aria-labelledby="editores-cartelera">
+          <h2 id="editores-cartelera">Preparar programas</h2>
+          <div className="accesos-programas">
+            {editores.map(({ seccion, titulo, detalle }) => (
+              <a key={seccion} href={`/#${seccion}`} aria-label={titulo}>
+                <img src={imagenes[seccion]} alt="" />
+                <span><strong>{titulo}</strong><small>{detalle}</small></span>
+                <span aria-hidden="true">→</span>
+              </a>
+            ))}
+          </div>
+        </nav>
+      )}
+      {secciones.length > 0 && (
+        <nav className="grupos-tareas" aria-label="Tareas de edición">
+          {secciones.map(({ titulo, icono, opciones }) => (
+            <section key={titulo}>
+              <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d={icono} /></svg>{titulo}</h2>
+              {opciones.map(fila)}
+            </section>
+          ))}
+        </nav>
+      )}
+      {adicionales.length > 0 && (consulta ? (
+        <section><h2>Más herramientas</h2>{otras}</section>
+      ) : (
+        <details>
+          <summary>Más herramientas</summary>
+          {otras}
+        </details>
+      ))}
+      {!consulta && !accesos.length && !editores.length && (
+        <p className="aviso">Tu cuenta no tiene tareas asignadas en este panel.</p>
+      )}
+      {avanzada && <p className="ayuda"><a href="/admin/">Configuración avanzada</a> · Cuentas, permisos y geometrías avanzadas.</p>}
+    </div>
+  );
+}

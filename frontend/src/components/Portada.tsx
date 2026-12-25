@@ -11,7 +11,7 @@ import precursores from "../assets/portada/precursores.jpg";
 import responsabilidades from "../assets/portada/responsabilidades.jpg";
 import anuncios from "../assets/portada/anuncios.jpg";
 
-const imagenes: Partial<Record<Seccion, string>> = {
+export const imagenes: Partial<Record<Seccion, string>> = {
   predicacion,
   territorios,
   "entre-semana": semana,

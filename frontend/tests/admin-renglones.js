@@ -20,6 +20,8 @@ async (page) => {
   const menus = page.locator('nav[aria-label="Tareas de edición"], nav[aria-label="Herramientas adicionales"]');
   const botonTarea = (nombre) => menus.getByRole("button", { name: nombre, exact: true, includeHidden: true });
   async function revelar(boton) {
+    const volver = page.getByRole("button", { name: /Volver a Administración/ });
+    if (await volver.isVisible()) await volver.click();
     await boton.waitFor({ state: "attached" });
     const resumen = boton.locator("xpath=ancestor::details[not(@open)][1]/summary");
     if (await resumen.count()) await resumen.click();

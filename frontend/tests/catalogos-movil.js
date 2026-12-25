@@ -21,14 +21,15 @@ async (page) => {
     );
     const adicionales = page.locator('nav[aria-label="Herramientas adicionales"]');
     const tieneAdicionales = (await adicionales.count()) > 0;
-    const disponibles = tieneAdicionales ? tareas.filter((t) => t.id !== "exhibidores") : tareas;
+    const disponibles = tareas.filter((t) => t.id !== "exhibidores");
+    const volver = page.getByRole("button", { name: /Volver a Administración/ });
     ok(`${ancho}: el menú muestra cada tarea disponible una sola vez`,
       (await menus.getByRole("button", { includeHidden: true }).count()) === disponibles.length,
     );
     if (tieneAdicionales) {
       const principales = page.locator('nav[aria-label="Tareas de edición"]');
-      const nombresPrincipales = ["Personas", "Grupos", "Integrantes de grupos", "Lugares de encuentro"];
-      const esperados = tareas.filter((t) => nombresPrincipales.includes(t.titulo) && (t.editar || t.crear));
+      const secundarias = ["reuniones", "partes", "asignaciones", "salidas", "limpieza", "territorios", "manzanas"];
+      const esperados = disponibles.filter((t) => !secundarias.includes(t.id) && (t.editar || t.crear));
       ok(`${ancho}: solo las tareas habituales editables están a la vista`,
         (await principales.getByRole("button").count()) === esperados.length &&
         (await Promise.all(esperados.map((t) => principales.getByRole("button", { name: t.titulo, exact: true }).isVisible()))).every(Boolean),
@@ -64,7 +65,10 @@ async (page) => {
       );
       if (datos.registros.length && tarea.editar) await page.locator(".admin-lapiz").first().click();
       else if (tarea.crear) await page.getByRole("button", { name: "Crear nuevo", exact: true }).click();
-      else continue;
+      else {
+        await volver.click();
+        continue;
+      }
       await page.locator(".panel-formulario").waitFor();
       ok(
         `${ancho}/${tarea.id}: edición sin desbordamiento`,
@@ -75,6 +79,7 @@ async (page) => {
       await page.getByRole("button", { name: "Cancelar", exact: true }).click();
       await page.locator(".panel-formulario").waitFor({ state: "hidden" });
       ok(`${ancho}/${tarea.id}: cancelación disponible`, true);
+      await volver.click();
     }
   }
   ok("Ninguna escritura", escrituras === 0);

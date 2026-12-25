@@ -8,6 +8,7 @@ import "./styles/mapa-pantalla.css";
 import "./styles/programas-resumen.css";
 import "./styles/hojas-preparacion.css";
 import "./styles/presentacion.css";
+import "./styles/administracion.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No se encontró el elemento raíz de React.");

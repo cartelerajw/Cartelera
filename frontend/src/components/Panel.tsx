@@ -15,10 +15,11 @@ import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
 import { TrasladoManzanas } from "./TrasladoManzanas";
 import { EditorLimites } from "./EditorLimites";
+import { InicioAdministracion } from "./InicioAdministracion";
 
 type Valor = string | number | boolean | string[] | number[] | null;
 type Valores = Record<string, Valor>;
-interface Tarea {
+export interface Tarea {
   id: string;
   grupo: string;
   titulo: string;
@@ -27,13 +28,6 @@ interface Tarea {
   reutilizar: boolean;
 }
 const tareasPublicables = new Set(["anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"]);
-const tareasHabituales = new Set(["personas", "grupos", "integrantes", "lugares", "habilitados", "requisitos-puestos"]);
-const editoresCartelera = [
-  { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio" },
-  { seccion: "reunion-publica", tarea: "reuniones", titulo: "Reunión Pública" },
-  { seccion: "predicacion", tarea: "salidas", titulo: "Predicación" },
-  { seccion: "limpieza", tarea: "limpieza", titulo: "Limpieza" },
-];
 
 interface Campo {
   nombre: string;
@@ -256,8 +250,8 @@ export function Panel({
       window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?")
     );
   }
-  function abrirTarea(destino: Tarea) {
-    if (destino.id !== tarea?.id) {
+  function abrirTarea(destino: Tarea | null) {
+    if (destino?.id !== tarea?.id) {
       if (!descartar()) return;
       focoRetorno.current = null;
       setTarea(destino);
@@ -269,8 +263,12 @@ export function Panel({
       setFiltro("");
       setBuscar("");
       setMensaje("");
+      setError("");
     }
-    devolverFocoEdicion("#titulo-tarea-administracion");
+    devolverFocoEdicion(
+      destino ? "#titulo-tarea-administracion" : `#acceso-panel-${tarea?.id}`,
+      "#buscar-tarea",
+    );
   }
   useEffect(() => {
     const retorno = focoRetorno.current;
@@ -800,28 +798,6 @@ export function Panel({
         )}
       </section>
     );
-  const herramientas = tareas.filter((t) => t.id !== "exhibidores");
-  const principales = herramientas.filter(
-    (t) => tareasHabituales.has(t.id) && (t.crear || t.editar),
-  );
-  const adicionales = herramientas.filter((t) => !principales.includes(t));
-  const enlacesCartelera = editoresCartelera.filter(
-    ({ tarea }) => permisos?.edicion?.[tarea] || permisos?.creacion?.[tarea],
-  );
-  function botonTarea(t: Tarea) {
-    return (
-      <button
-        key={t.id}
-        type="button"
-        className="boton secundario"
-        disabled={guardando}
-        aria-pressed={tarea?.id === t.id}
-        onClick={() => abrirTarea(t)}
-      >
-        {t.titulo}
-      </button>
-    );
-  }
   return (
     <section
       id={`panel-tarea-${tarea?.id || "inicio"}`}
@@ -863,44 +839,14 @@ export function Panel({
           </button>
         </>
       ) : (
-        <h1>Administración</h1>
-      )}
-      {!contexto && (
         <>
-          {enlacesCartelera.length > 0 && (
-            <nav className="panel-accesos" aria-labelledby="editores-cartelera">
-              <h2 id="editores-cartelera">Editar en la cartelera</h2>
-              <div className="acciones">
-                {enlacesCartelera.map(({ seccion, titulo }) => (
-                  <a key={seccion} href={`/#${seccion}`}>{titulo}</a>
-                ))}
-              </div>
-            </nav>
-          )}
-          {principales.length > 0 && (
-            <nav className="panel-accesos" aria-label="Tareas de edición">
-              <h2>Personas, grupos y lugares</h2>
-              <div className="acciones">
-                {principales.map(botonTarea)}
-                {permisos?.traslados && <a href="/admin/traslados/">Traslados de personas</a>}
-              </div>
-            </nav>
-          )}
-          {adicionales.length > 0 && (
-            <details>
-              <summary>Más herramientas</summary>
-              <nav className="panel-tareas" aria-label="Herramientas adicionales">
-                {[...new Set(adicionales.map((t) => t.grupo))].map((grupo) => (
-                  <div key={grupo}>
-                    <h2>{grupo}</h2>
-                    {adicionales.filter((t) => t.grupo === grupo).map(botonTarea)}
-                  </div>
-                ))}
-              </nav>
-            </details>
-          )}
-          {!herramientas.length && (
-            <p className="aviso">Tu cuenta no tiene tareas asignadas en este panel.</p>
+          <div hidden={!!tarea}>
+            <InicioAdministracion tareas={tareas} permisos={permisos} abrirTarea={abrirTarea} />
+          </div>
+          {tarea && (
+            <button className="enlace-boton" type="button" disabled={guardando} onClick={() => abrirTarea(null)}>
+              ← Volver a Administración
+            </button>
           )}
         </>
       )}
@@ -920,7 +866,9 @@ export function Panel({
           </button>
         </p>
       )}
-      {tarea && <h2 id={contexto ? undefined : "titulo-tarea-administracion"} tabIndex={contexto ? undefined : -1}>{tarea.titulo}</h2>}
+      {tarea && (contexto ? <h2>{tarea.titulo}</h2> : (
+        <h1 id="titulo-tarea-administracion" tabIndex={-1}>{tarea.titulo}</h1>
+      ))}
       {tarea?.id === "habilitados" && (
         <p className="ayuda">Creá una lista para cada función que quieras limitar. Sin lista, se puede elegir entre las personas activas. Los cambios se aplican a nuevas asignaciones.</p>
       )}
@@ -977,7 +925,7 @@ export function Panel({
             {lista.total} {lista.total === 1 ? "registro" : "registros"} · Página {lista.pagina}
           </p>
           {!lista.registros.length && (
-            <p>No hay registros. Puedes crear el primero.</p>
+            <p>No hay registros.{tarea.crear && " Puedes crear el primero."}</p>
           )}
           <div className="lista-programas">
             {lista.registros.map((r) => (
@@ -1061,12 +1009,6 @@ export function Panel({
         </>
       )}
       {edicion === "nuevo" && formularioEdicion}
-      {!contexto && (
-        <p className="ayuda">
-          <a href="/admin/">Configuración avanzada</a> · Cuentas, permisos y
-          geometrías avanzadas.
-        </p>
-      )}
     </section>
   );
 }
