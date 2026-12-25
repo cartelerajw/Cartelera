@@ -1,0 +1,201 @@
+"""Edición de la malla. Una operación siempre afecta a todos los lados incidentes."""
+from collections import defaultdict
+from copy import deepcopy
+import hashlib
+import json
+
+from django.contrib.admin.models import CHANGE, LogEntry
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from shapely import make_valid
+from shapely.geometry import shape
+
+from config.panel import bloquear_edicion
+from .models import ContornoManzana, Manzana, Territorio, validar_geometria
+from .traslado_manzanas import OrigenModificado, recalcular_limites
+
+
+def documento(bloquear=False):
+    def filas(modelo):
+        consulta = modelo.objects.order_by("pk")
+        return consulta.select_for_update() if bloquear else consulta
+
+    territorios = list(filas(Territorio).filter(activo=True).exclude(geometria={}))
+    vinculos = defaultdict(lambda: defaultdict(list))
+    propietarios = defaultdict(set)
+    for t, c, letra in filas(Manzana).values_list("territorio_id", "contorno_id", "etiqueta"):
+        vinculos[t][c].append(letra)
+        propietarios[c].add(t)
+    viales = {c.pk: c.limite_vial for c in filas(ContornoManzana).filter(
+        pk__in=propietarios.keys(), limite_vial__isnull=False
+    )}
+    piezas = []
+    for t in territorios:
+        base = {"territorio": t.pk, "codigo": t.codigo, "color": t.color}
+        bloques = vinculos[t.pk]
+        if t.definido_por_manzanas and t.delimitado_por_ejes and bloques and all(
+            viales.get(c) and propietarios[c] == {t.pk} for c in bloques
+        ):
+            for c, letras in bloques.items():
+                piezas.append({**base, "id": f"m{c}", "letras": letras,
+                               "geometria": viales[c], "editable": True})
+        else:
+            # Nunca sustituir un límite calculado con una copia que se perdería al trasladar.
+            piezas.append({**base, "id": f"t{t.pk}", "letras": [],
+                           "geometria": t.geometria, "editable": not t.definido_por_manzanas})
+    estado = [piezas, [t.geometria for t in territorios]]
+    revision = hashlib.sha256(json.dumps(estado, sort_keys=True).encode()).hexdigest()
+    return {"revision": revision, "piezas": piezas}
+
+
+def anillos(geo):
+    if geo["type"] == "Polygon":
+        yield from geo["coordinates"]
+    else:
+        for poligono in geo["coordinates"]:
+            yield from poligono
+
+
+def interior(p, a, b):
+    # Tolerancia solo para el redondeo de una proyección sobre el segmento.
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    largo2 = dx * dx + dy * dy
+    if not largo2:
+        return False
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / largo2
+    return (0 < t < 1 and abs(a[0] + dx*t - p[0]) < 1e-11
+            and abs(a[1] + dy*t - p[1]) < 1e-11)
+
+
+def dividir_tramos(piezas, punto):
+    """Si un lado tiene más vértices, copiar sus divisiones antes de doblar el otro."""
+    aros = [aro for p in piezas for aro in anillos(p["geometria"])]
+    puntos = {tuple(p) for aro in aros for p in aro[:-1]}
+    for pieza in piezas:
+        if not pieza["editable"]:
+            continue
+        for aro in anillos(pieza["geometria"]):
+            for i in range(len(aro)-2, -1, -1):
+                a, b = aro[i], aro[i+1]
+                if punto != a and punto != b and not interior(punto, a, b):
+                    continue
+                cortes = [list(p) for p in puntos if p != tuple(a) and p != tuple(b)
+                          and interior(p, a, b)]
+                cortes.sort(key=lambda p: (a[0]-p[0])**2 + (a[1]-p[1])**2)
+                aro[i+1:i+1] = cortes
+
+
+def aplicar(piezas, paso):
+    """También divide tramos con distinta cantidad de puntos a cada lado."""
+    origen, accion = paso["punto"], paso["accion"]
+    destino = paso.get("destino")
+    if accion == "mover" and destino == origen:
+        raise ValidationError("Elegí una posición distinta para el vértice.")
+    dividir_tramos(piezas, origen)
+    if accion == "insertar":
+        # El punto medio identifica el tramo aunque se arrastre fuera de la línea.
+        if any(origen in aro for p in piezas for aro in anillos(p["geometria"])):
+            raise ValidationError("Ese punto ya existe. Mové el vértice que está allí.")
+    referencias = []
+    vecinos = set()
+    encontrado = False
+    for pieza in piezas:
+        for aro in anillos(pieza["geometria"]):
+            for i, (a, b) in enumerate(zip(aro, aro[1:])):
+                if a == origen:
+                    encontrado = True
+                    vecinos.update((tuple(aro[i-1 if i else -2]), tuple(b)))
+                    referencias.append((pieza, aro, i, False))
+                elif b != origen and interior(origen, a, b):
+                    vecinos.update((tuple(a), tuple(b)))
+                    referencias.append((pieza, aro, i+1, True))
+    if not referencias or (accion != "insertar" and not encontrado):
+        raise ValidationError("No se encontró ese vértice o tramo. Volvé a elegirlo.")
+    if accion == "quitar" and len(vecinos) != 2:
+        raise ValidationError("En este cruce confluyen varios bordes. Podés moverlo, pero no eliminarlo.")
+    for pieza, aro, i, insertar in reversed(referencias):
+        if not pieza["editable"]:
+            raise ValidationError("Ese borde pertenece también a un contorno protegido.")
+        if accion == "quitar":
+            if insertar:
+                continue
+            if len(aro) <= 4:
+                raise ValidationError("El contorno necesita al menos tres vértices.")
+            aro.pop(i)
+        elif insertar:
+            aro.insert(i, destino)
+        else:
+            aro[i] = destino
+        aro[-1] = aro[0]
+    if destino:
+        # Si el nuevo vértice cae sobre otra arista, dejarla dividida exactamente allí.
+        for pieza in piezas:
+            if not pieza["editable"]:
+                continue
+            for aro in anillos(pieza["geometria"]):
+                for i in range(len(aro)-2, -1, -1):
+                    a, b = aro[i:i+2]
+                    if destino not in (a, b) and interior(destino, a, b):
+                        aro.insert(i+1, destino)
+
+
+def preparar(base, pasos):
+    piezas = deepcopy(base["piezas"])
+    for paso in pasos:
+        aplicar(piezas, paso)
+    cambios = [p for p, inicial in zip(piezas, base["piezas"]) if p != inicial]
+    originales = {p["id"]: make_valid(shape(p["geometria"])) for p in base["piezas"]}
+    actuales = originales.copy()
+    for p in cambios:
+        geo = p["geometria"]
+        validar_geometria(geo)
+        forma = shape(geo)
+        if not forma.is_valid or forma.is_empty or any(
+            a == b for aro in anillos(geo) for a, b in zip(aro, aro[1:])
+        ):
+            raise ValidationError(f"El contorno de {p['codigo']} se cruza o tiene puntos repetidos.")
+        actuales[p["id"]] = forma
+    for p in cambios:
+        clave = p["id"]
+        forma = actuales[clave]
+        for k, otra in actuales.items():
+            if k == clave:
+                continue
+            antes, vecina = originales[clave], originales[k]
+            if forma.intersects(otra) and forma.intersection(otra).difference(
+                antes.intersection(vecina)
+            ).area > 1e-16:
+                raise ValidationError("El ajuste superpone dos superficies. Mové el punto hacia el borde.")
+            if antes.touches(vecina) and not forma.intersects(otra):
+                raise ValidationError("Ese cambio separaría dos límites que estaban unidos.")
+    return cambios
+
+
+@transaction.atomic
+def guardar(revision, pasos, usuario):
+    bloquear_edicion(Manzana)
+    base = documento(bloquear=True)
+    if revision != base["revision"]:
+        raise OrigenModificado
+    cambios = preparar(base, pasos)
+    if not cambios:
+        raise ValidationError("No hay cambios que guardar.")
+    recalcular = set()
+    for pieza in cambios:
+        clave = pieza["id"]
+        if clave.startswith("m"):
+            ContornoManzana.objects.filter(pk=int(clave[1:])).update(limite_vial=pieza["geometria"])
+            recalcular.add(pieza["territorio"])
+        else:
+            Territorio.objects.filter(pk=pieza["territorio"]).update(geometria=pieza["geometria"])
+    recalcular_limites(recalcular)
+    ids = {p["territorio"] for p in cambios}
+    afectados = Territorio.objects.filter(pk__in=ids)
+    for t in afectados:
+        if not t.geometria or not shape(t.geometria).is_valid:
+            raise ValidationError("El límite resultante no es válido. Revisá los vértices.")
+    LogEntry.objects.log_actions(
+        user_id=usuario.pk, queryset=afectados, action_flag=CHANGE,
+        change_message=f"Ajuste de límites en el mapa. {len(pasos)} operaciones sobre {len(cambios)} contornos.",
+    )
+    return documento()

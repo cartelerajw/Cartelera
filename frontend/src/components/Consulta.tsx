@@ -238,6 +238,7 @@ export function Consulta({
           <MapaTerritorios
             registros={datos.resultados}
             permisos={permisos}
+            onLimitesGuardados={() => setRevision(r => r + 1)}
             onEditar={puedeEditar ? (r) => editar(r) : undefined}
             acciones={
               <div className="acciones">

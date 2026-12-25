@@ -1,5 +1,17 @@
 # Mapa de territorios y vistas operativas
 
+## Ajustar límites desde la cartelera
+
+1. Seleccioná un territorio y pulsá **Editar límites** en su ficha. También podés entrar por **Opciones del mapa** o por la edición de Territorios en Administración. Hace falta permiso de consulta y edición de territorios y manzanas.
+2. Elegí **Perímetro** para trabajar con el borde del territorio o una letra para trabajar con una manzana vinculada. Acercá el mapa si hay puntos muy juntos. Un contorno puede tener varias letras. Los puntos de referencia que no tienen polígono propio no son manzanas editables.
+3. Arrastrá un punto azul para moverlo. Tocá el **+** para insertar un vértice o arrastralo directamente. Seleccioná un punto y pulsá **Quitar punto** para eliminarlo. Los cruces con varias ramas solo se pueden mover.
+4. **Ajustar a bordes** atrae el punto a vértices y segmentos existentes. Si hay espacio entre vecinos, tocá el **+** de un tramo. Cuando aparece una línea verde, **Unir con…** propone ajustar sus extremos al borde indicado. Revisá el resultado o pulsá **Deshacer**. Repetí por tramo cuando sea necesario. Conservá libres los parques.
+5. Revisá los códigos afectados antes de pulsar **Guardar límites** y confirmar. Podés deshacer cada ajuste o cerrar y descartar el conjunto. Recargar pierde el trabajo sin confirmar.
+
+La sugerencia se calcula con las geometrías disponibles, incluidos los ejes viales ya vinculados. Busca bordes enfrentados a un máximo de 20 metros. No interpreta imágenes ni identifica parques. El fondo de calles sirve de referencia visual. No se rellenan todos los huecos al abrir el mapa.
+
+El editor usa `/api/editores/limites/`. Django valida cada vista previa sin guardar y vuelve a validar la revisión y hasta 60 operaciones al confirmar. Los cambios se guardan en una transacción y quedan registrados por territorio en la auditoría. Los polígonos directos conservan su geometría editable. En los territorios derivados se ajusta `limite_vial` y se recalcula el territorio, conservando el catastro original, las letras y las pertenencias. Los que dependen de manzanas sin límites viales completos quedan en consulta hasta preparar sus contornos.
+
 Carga técnica posterior: [56 territorios públicos y navegación regional](implementacion/territorios-publicos-region.md). Los límites del repositorio original ya están disponibles en el entorno `.4`; UAT y base operativa no se modificaron.
 
 Actualización del 02/11/2026: [mapa a pantalla completa y dirección de encuentro pública](implementacion/mapa-direccion-publica.md). La ficha y herramientas ahora se superponen al mapa; las descripciones de lista/pantalla de la entrega histórica siguiente quedan actualizadas por ese informe.

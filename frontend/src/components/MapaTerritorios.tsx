@@ -7,6 +7,7 @@ import type { Permisos, Registro } from "../lib/cartelera";
 import { colorTerritorio, leyendas } from "../lib/mapa";
 import type { ActividadTerritorio, VistaMapa } from "../lib/mapa";
 import { InformacionPrivada } from "./InformacionPrivada";
+import { EditorLimites } from "./EditorLimites";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import type { ReactNode } from "react";
 
@@ -28,11 +29,13 @@ export function MapaTerritorios({
   registros,
   permisos,
   onEditar,
+  onLimitesGuardados,
   acciones,
 }: {
   registros: Registro[];
   permisos: Permisos | null;
   onEditar?: (registro: Registro) => void;
+  onLimitesGuardados?: () => void;
   acciones?: ReactNode;
 }) {
   const [seleccion, setSeleccion] = useState(
@@ -221,6 +224,8 @@ export function MapaTerritorios({
             </>
           )}
           {acciones}
+          {onEditar && permisos?.edicion?.manzanas &&
+            <EditorLimites territorio={selected?.id} onGuardado={onLimitesGuardados} />}
           {seleccion && !selected && (
             <p role="status">
               El territorio solicitado no está disponible en este mapa.
@@ -260,6 +265,8 @@ export function MapaTerritorios({
             const dato = datos.get(r.id);
             return (
               <article className="programa" key={r.id}>
+                {onEditar && permisos?.edicion?.manzanas &&
+                  <EditorLimites territorio={r.id} onGuardado={onLimitesGuardados} />}
                 {onEditar && (
                   <button
                     className="enlace-boton no-imprimir"

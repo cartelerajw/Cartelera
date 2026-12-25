@@ -14,6 +14,7 @@ import type { Permisos } from "../lib/cartelera";
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
 import { TrasladoManzanas } from "./TrasladoManzanas";
+import { EditorLimites } from "./EditorLimites";
 
 type Valor = string | number | boolean | string[] | number[] | null;
 type Valores = Record<string, Valor>;
@@ -927,7 +928,10 @@ export function Panel({
         <p className="ayuda">Elegí la reunión, escribí el nombre del puesto tal como aparece en el programa y seleccioná quién puede ocuparlo. Para quitar una restricción de nombramiento, elegí «Cualquier persona activa».</p>
       )}
       {tarea?.id === "territorios" && permisos?.edicion?.territorios && permisos.edicion.manzanas &&
-        <TrasladoManzanas onGuardado={onGuardado} />}
+        <>
+          <EditorLimites territorio={contexto?.registro} onGuardado={onGuardado} />
+          <TrasladoManzanas onGuardado={onGuardado} />
+        </>}
       {tarea && !lista && !error && <p role="status">Cargando registros…</p>}
       {tarea && lista && edicion !== "nuevo" && (
         <>
