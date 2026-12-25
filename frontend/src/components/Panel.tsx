@@ -535,7 +535,9 @@ export function Panel({
           else void guardar();
         }}
       >
-        <h3>{edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
+        <h3>{tarea.id === "grupos"
+          ? edicion === "nuevo" ? "Crear grupo" : "Editar grupo"
+          : edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
         {tarea?.id === "limpieza" && (
           <div role="status">
             <p>Una semana de lunes a domingo cubre ambas reuniones. Si hay rotación,
@@ -655,7 +657,16 @@ export function Panel({
           )}
           {lista.campos
             .filter((c) => !c.privado && (tarea.id !== "anuncios" || c.nombre !== "estado"))
-            .map((campo) => (
+            .map((campo) => campo.nombre === "miembros" ? (
+              <IntegrantesGrupo
+                key={campo.nombre}
+                campo={campo}
+                valores={valores}
+                anteriores={edicion === "nuevo" ? [] : edicion.datos.miembros}
+                errores={errores.miembros}
+                cambiar={cambiar}
+              />
+            ) : (
               <CampoEditor
                 key={campo.nombre}
                 campo={campo}
@@ -700,7 +711,8 @@ export function Panel({
           </p>
           <div className="acciones">
             <button className="boton" type="submit">
-              {abriendoSemana ? "Abriendo…" : guardando ? "Guardando…" : "Guardar cambios"}
+              {abriendoSemana ? "Abriendo…" : guardando ? "Guardando…" :
+                tarea.id === "grupos" ? "Guardar grupo" : "Guardar cambios"}
             </button>
             {lista.campos.some((c) => c.nombre === "estado") && (
               <>
@@ -958,7 +970,7 @@ export function Panel({
             )}
           </div>
           <p>
-            {lista.total} registros · Página {lista.pagina}
+            {lista.total} {lista.total === 1 ? "registro" : "registros"} · Página {lista.pagina}
           </p>
           {!lista.registros.length && (
             <p>No hay registros. Puedes crear el primero.</p>
@@ -1055,6 +1067,46 @@ export function Panel({
   );
 }
 
+function IntegrantesGrupo({ campo, valores, anteriores, errores, cambiar }: {
+  campo: Campo;
+  valores: Valores;
+  anteriores: Valor;
+  errores?: string[];
+  cambiar: (nombre: string, valor: Valor) => void;
+}) {
+  const opciones = campo.opciones ?? [];
+  const ids = Array.isArray(valores.miembros) ? valores.miembros.map(String) : [];
+  const previos = Array.isArray(anteriores) ? anteriores.map(String) : [];
+  const responsables = [valores.superintendente, valores.auxiliar].map(String);
+  const faltan = opciones.filter(o => responsables.includes(o.valor) && !ids.includes(o.valor));
+  const bajas = opciones.filter(o => previos.includes(o.valor) && !ids.includes(o.valor));
+  return (
+    <div className="grupo-integrantes">
+      <div className="acciones">
+        <strong role="status">Integrantes seleccionados · {ids.length}</strong>
+        {!!faltan.length && (
+          <button type="button" className="boton secundario"
+            onClick={() => cambiar("miembros", [...ids, ...faltan.map(o => o.valor)])}>
+            Incluir a los responsables
+          </button>
+        )}
+      </div>
+      {!!faltan.length && (
+        <p className="ayuda">Responsables fuera de la lista de integrantes: {faltan.map(o => o.etiqueta).join(", ")}.</p>
+      )}
+      {opciones.length ? (
+        <CampoEditor campo={campo} valor={ids} errores={errores} cambiar={cambiar} />
+      ) : (
+        <p>Todavía no hay personas activas. Puedes guardar el grupo y agregar fichas desde Administración → Personas.</p>
+      )}
+      {!!bajas.length && (
+        <p className="aviso" role="status">Bajas al guardar el grupo: {bajas.map(o => o.etiqueta).join(", ")}.</p>
+      )}
+      {valores.activo && <p className="ayuda">Al guardar, el grupo, los responsables y los integrantes serán visibles en la cartelera pública.</p>}
+    </div>
+  );
+}
+
 function CampoEditor({
   campo,
   valor,
@@ -1077,10 +1129,12 @@ function CampoEditor({
   };
   return (
     <div className="panel-campo">
-      <label htmlFor={id}>
-        {campo.etiqueta}
-        {campo.obligatorio ? " *" : ""}
-      </label>
+      {campo.nombre !== "miembros" && (
+        <label htmlFor={id}>
+          {campo.etiqueta}
+          {campo.obligatorio ? " *" : ""}
+        </label>
+      )}
       {campo.tipo === "checkbox" ? (
         <input
           id={id}
@@ -1102,6 +1156,7 @@ function CampoEditor({
               : String(valor ?? "")
           }
           multiple={campo.tipo === "multiple"}
+          soloCoincidencias={campo.nombre === "miembros"}
           obligatorio={campo.obligatorio}
           invalido={!!errores?.length}
           descripcion={descripcion || undefined}

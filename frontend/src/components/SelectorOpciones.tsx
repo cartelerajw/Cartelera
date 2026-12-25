@@ -15,6 +15,7 @@ export function SelectorOpciones({
   valor,
   cambiar,
   multiple = false,
+  soloCoincidencias = false,
   obligatorio = false,
   invalido = false,
   descripcion,
@@ -25,6 +26,7 @@ export function SelectorOpciones({
   valor: string | string[];
   cambiar: (v: string | string[]) => void;
   multiple?: boolean;
+  soloCoincidencias?: boolean;
   obligatorio?: boolean;
   invalido?: boolean;
   descripcion?: string;
@@ -42,7 +44,7 @@ export function SelectorOpciones({
   const descripcionCompleta =
     [descripcion, idResultado].filter(Boolean).join(" ") || undefined;
   const visibles = opciones.filter(
-    (o) => valores.includes(o.valor) || coincide(o),
+    (o) => coincide(o) || (!soloCoincidencias && valores.includes(o.valor)),
   );
   return (
     <div className="admin-selector">
@@ -54,6 +56,9 @@ export function SelectorOpciones({
             type="search"
             value={buscar}
             aria-describedby={idResultado}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+            }}
             onChange={(e) => setBuscar(e.target.value)}
           />
         </label>

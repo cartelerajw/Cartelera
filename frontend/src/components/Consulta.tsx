@@ -85,6 +85,8 @@ export function Consulta({
     territorios: "territorios",
   };
   const tareaPagina = tareas[seccion];
+  const integraMiembros = seccion === "grupos" && permisos?.edicion?.grupos &&
+    permisos.edicion.integrantes && permisos.creacion?.integrantes;
   const puedeEditar = Boolean(tareaPagina && permisos?.edicion?.[tareaPagina]);
   const puedeCrear = Boolean(tareaPagina && permisos?.creacion?.[tareaPagina]);
   const tipoPagina = seccion === "reunion-publica" ? "publica" : "entre_semana";
@@ -580,7 +582,7 @@ export function Consulta({
                             >
                               {tareaPagina === "salidas"
                                 ? "Editar esta semana"
-                                : "Editar"}
+                                : integraMiembros ? "Editar grupo e integrantes" : "Editar"}
                             </button>
                           </div>
                         )}
@@ -609,7 +611,7 @@ export function Consulta({
                                 })
                               }
                             >
-                              Editar integrantes de este grupo
+                              {integraMiembros ? "Ver pertenencias activas e inactivas" : "Editar integrantes de este grupo"}
                             </button>
                           )}
                       </div>

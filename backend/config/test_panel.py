@@ -6,7 +6,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.admin.models import LogEntry
 from django.test import Client, TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
-from congregacion.models import ListaHabilitados, Persona
+from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona
 from predicacion.models import Lugar, Salida, Territorio, Manzana, TrabajoTerritorial
 from reuniones.models import Reunion
 from .panel import MODULOS, formulario
@@ -535,6 +535,96 @@ class PanelTests(TestCase):
         self.user.user_permissions.add(
             *Permission.objects.filter(content_type__app_label=app, codename__in=codes)
         )
+
+    def permisos_grupo(self):
+        self.permisos("congregacion", "view_persona", "view_grupo", "add_grupo", "change_grupo",
+                      "view_integrante", "add_integrante", "change_integrante")
+
+    def test_grupo_integrado_conserva_historial_y_detecta_conflictos(self):
+        self.permisos_grupo()
+        url = "/api/panel/grupos/"
+        otra = Persona.objects.create(nombre="Otra ficha")
+        datos = {"nombre": "Grupo de prueba", "activo": True, "superintendente": self.persona.pk,
+                 "miembros": [str(self.persona.pk), otra.pk]}
+        self.assertEqual(self.client.post(url, datos, content_type="application/json").status_code, 403)
+        respuesta = self.client.post(url, datos, content_type="application/json", **self.headers)
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        grupo = Grupo.objects.get()
+        pertenencia = Integrante.objects.get(grupo=grupo, persona=otra)
+        self.assertEqual(Integrante.objects.count(), 2)
+        registro = self.client.get(url).json()["registros"][0]
+        self.assertEqual(registro, respuesta.json()["registro"])
+        self.assertCountEqual(registro["datos"]["miembros"], [self.persona.pk, otra.pk])
+
+        def editar(version, **cambios):
+            return self.client.put(
+                f"{url}{grupo.pk}/", {**datos, **cambios}, content_type="application/json",
+                HTTP_IF_MATCH=version, **self.headers,
+            )
+
+        baja = editar(registro["version"], miembros=[self.persona.pk])
+        self.assertEqual(baja.status_code, 200, baja.content)
+        self.assertFalse(Integrante.objects.get(pk=pertenencia.pk).activo)
+        self.assertEqual(editar(registro["version"]).status_code, 409)
+        alta = editar(baja.json()["registro"]["version"])
+        self.assertEqual(alta.status_code, 200, alta.content)
+        self.assertTrue(Integrante.objects.get(pk=pertenencia.pk).activo)
+        self.assertEqual(LogEntry.objects.filter(content_type__model="integrante").count(), 4)
+        Integrante.objects.filter(pk=pertenencia.pk).update(activo=False)
+        self.assertEqual(editar(alta.json()["registro"]["version"], nombre="Obsoleto").status_code, 409)
+        self.assertEqual(Grupo.objects.get().nombre, datos["nombre"])
+
+    def test_grupo_sin_permisos_de_integrantes_y_cliente_anterior(self):
+        self.permisos("congregacion", "view_grupo", "add_grupo", "change_grupo", "view_persona")
+        url = "/api/panel/grupos/"
+        datos = {"nombre": "Grupo de prueba", "activo": True}
+        self.assertNotIn("miembros", self.client.get(url).json()["iniciales"])
+        respuesta = self.client.post(url, {**datos, "miembros": [self.persona.pk]},
+                                     content_type="application/json", **self.headers)
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertFalse(Grupo.objects.exists())
+        grupo = Grupo.objects.create(**datos)
+        Integrante.objects.create(grupo=grupo, persona=self.persona)
+        for integrado in [False, True]:
+            if integrado:
+                self.permisos_grupo()
+            registro = self.client.get(url).json()["registros"][0]
+            self.assertEqual("miembros" in registro["datos"], integrado)
+            respuesta = self.client.put(f"{url}{grupo.pk}/", datos, content_type="application/json",
+                                        HTTP_IF_MATCH=registro["version"], **self.headers)
+            self.assertEqual(respuesta.status_code, 200, respuesta.content)
+            self.assertTrue(Integrante.objects.get().activo)
+
+    def test_fallo_al_auditar_revierte_grupo_y_pertenencias(self):
+        from unittest.mock import patch
+
+        self.permisos_grupo()
+        datos = {"nombre": "Ejemplo", "activo": True, "miembros": [self.persona.pk]}
+        with patch.object(LogEntry.objects, "log_actions", side_effect=RuntimeError("Fallo simulado")):
+            with self.assertRaisesMessage(RuntimeError, "Fallo simulado"):
+                self.client.post("/api/panel/grupos/", datos, content_type="application/json", **self.headers)
+        self.assertFalse(Grupo.objects.exists())
+        self.assertFalse(Integrante.objects.exists())
+
+    def test_grupo_rechaza_seleccion_invalida_y_preserva_fichas_inactivas(self):
+        self.permisos_grupo()
+        url = "/api/panel/grupos/"
+        inactiva = Persona.objects.create(nombre="Inactiva", activo=False)
+        datos = {"nombre": "Ejemplo", "activo": True}
+        for miembros in [None, False, "1", [inactiva.pk], [self.persona.pk, 999999]]:
+            respuesta = self.client.post(url, {**datos, "miembros": miembros},
+                                         content_type="application/json", **self.headers)
+            self.assertEqual(respuesta.status_code, 400)
+            self.assertFalse(Grupo.objects.exists())
+        grupo = Grupo.objects.create(**datos)
+        Integrante.objects.create(grupo=grupo, persona=inactiva)
+        Integrante.objects.create(grupo=grupo, persona=self.persona)
+        registro = self.client.get(url).json()["registros"][0]
+        self.assertEqual(registro["datos"]["miembros"], [self.persona.pk])
+        respuesta = self.client.put(f"{url}{grupo.pk}/", {**datos, "miembros": []},
+                                    content_type="application/json", HTTP_IF_MATCH=registro["version"], **self.headers)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(Integrante.objects.get(activo=True).persona, inactiva)
 
     def test_listas_habilitados_panel_con_permisos_y_control_de_version(self):
         url = "/api/panel/habilitados/"

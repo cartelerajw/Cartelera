@@ -228,7 +228,8 @@ export function MapaTerritorios({
           )}
           <p className="ayuda">
             Selecciona un territorio en el mapa o en la lista desplegable para
-            consultar sus manzanas.
+            consultar sus manzanas. Acerca el mapa para ver las etiquetas que
+            no caben en la vista general.
             {!esDemostracionPages && " Las calles proceden de un servicio externo."}
           </p>
         </div>
@@ -329,18 +330,26 @@ function Cartografia({
     if (!container.current || !conLimites) return;
     const mapa = L.map(container.current, {
       scrollWheelZoom: true,
+      zoomSnap: 0.25,
       maxZoom: 19,
       maxBoundsViscosity: 1,
     });
     mapRef.current = mapa;
     L.control.scale({ imperial: false }).addTo(mapa);
-    const resize = new ResizeObserver(() => {
+    const visor = container.current.closest<HTMLElement>(".territorios-visor");
+    const barra = visor?.querySelector<HTMLElement>(".mapa-barra");
+    const resize = new ResizeObserver((entradas) => {
+      // Con letra grande la barra puede ocupar dos filas en el celular.
+      if (barra && visor) visor.style.setProperty("--alto-barra-mapa", barra.offsetHeight + "px");
+      if (!entradas.some((entrada) => entrada.target === container.current)) return;
       mapa.invalidateSize();
       if (region.current) ajustarRegion(mapa, region.current);
     });
     resize.observe(container.current);
+    if (barra) resize.observe(barra);
     return () => {
       resize.disconnect();
+      visor?.style.removeProperty("--alto-barra-mapa");
       mapa.remove();
       mapRef.current = null;
       region.current = null;
@@ -373,6 +382,9 @@ function Cartografia({
     const mapa = mapRef.current;
     if (!mapa) return;
     const group = L.featureGroup().addTo(mapa);
+    const manzanas = L.layerGroup().addTo(mapa);
+    const numeros: L.Tooltip[] = [];
+    const letras: L.Tooltip[] = [];
     layers.current = group;
     for (const r of registros) {
       if (!r.geometria?.type) continue;
@@ -389,28 +401,46 @@ function Cartografia({
       poligono.bindTooltip(label, {
         permanent: true,
         direction: "center",
-        className: "etiqueta-territorio",
+        opacity: 1,
+        className: "etiqueta-territorio" + (r.codigo === seleccion ? " seleccionado" : ""),
       });
+      const numero = poligono.getTooltip();
+      if (numero) {
+        if (r.codigo === seleccion) numeros.unshift(numero);
+        else numeros.push(numero);
+      }
       poligono.on("click", () => elegir(r.codigo || ""));
       poligono.addTo(group);
-      if (mostrarManzanas && (!seleccion || r.codigo === seleccion))
+      if (mostrarManzanas && (!seleccion || r.codigo === seleccion)) {
+        const limites = poligono.getBounds();
         for (const m of r.manzanas || []) {
-          if (m.latitud === null || m.longitud === null) continue;
+          if (m.latitud == null || m.longitud == null || !m.etiqueta.trim()) continue;
+          const punto = L.latLng(m.latitud, m.longitud);
           const texto = document.createElement("span");
-          texto.textContent = `Manzana ${m.etiqueta}`;
-          L.circleMarker([m.latitud, m.longitud], {
-              radius: seleccion ? 5 : 2.5,
-              color: "#163f5c",
-              fillColor: "#ffffff",
-              weight: 1,
-              className: "punto-manzana",
-            fillOpacity: 1,
-          })
-            .bindTooltip(texto)
-            .addTo(group);
+          // Un punto alejado no debe parecer una manzana del territorio vecino.
+          texto.textContent = limites.contains(punto) ? m.etiqueta : `${r.codigo} · ${m.etiqueta}`;
+          texto.setAttribute("aria-label", `Territorio ${r.codigo}, manzana ${m.etiqueta}`);
+          letras.push(L.tooltip({
+            permanent: true,
+            direction: "center",
+            opacity: 1,
+            className: "etiqueta-manzana",
+          }).setContent(texto).setLatLng(punto).addTo(manzanas));
         }
+      }
     }
+    // Esperar a que Leaflet termine de posicionar las etiquetas de esta escala.
+    let frame = 0;
+    const actualizar = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => distribuirEtiquetas(numeros, letras, mapa.getZoom()));
+    };
+    mapa.on("zoomend resize", actualizar);
+    actualizar();
     return () => {
+      mapa.off("zoomend resize", actualizar);
+      cancelAnimationFrame(frame);
+      manzanas.remove();
       group.remove();
       layers.current = null;
     };
@@ -424,11 +454,7 @@ function Cartografia({
     if (mapa && bounds.isValid()) {
       region.current = bounds.pad(0.12);
       ajustarRegion(mapa, region.current);
-      mapa.fitBounds(bounds, {
-        padding: [24, 24],
-        maxZoom: 16,
-        animate: false,
-      });
+      encuadrar(mapa, bounds, false);
     }
   }, [registros, conLimites]);
   function centrar() {
@@ -437,44 +463,54 @@ function Cartografia({
     const bounds = r?.geometria?.type
       ? L.geoJSON(r.geometria as Geometry).getBounds()
       : layers.current?.getBounds();
-    if (mapa && bounds?.isValid())
-      mapa.fitBounds(bounds, { padding: [24, 24], maxZoom: 17 });
+    if (mapa && bounds?.isValid()) encuadrar(mapa, bounds, Boolean(r));
   }
   return conLimites ? (
     <div className="mapa-panel">
-      <div className="acciones no-imprimir">
-        {!esDemostracionPages && (
+      <div className="mapa-barra no-imprimir" role="group" aria-label="Controles del mapa">
+        {calles && falloCalles && (
+          <div role="status">
+            El fondo de calles no está disponible. Los territorios siguen visibles.{" "}
+            <button type="button" className="enlace-boton" onClick={() => setRevisionCalles((r) => r + 1)}>
+              Reintentar calles
+            </button>
+          </div>
+        )}
+        <div className="mapa-capas">
+          {!esDemostracionPages && (
+            <label>
+              <input
+                type="checkbox"
+                aria-label="Mostrar calles"
+                checked={calles}
+                onChange={(e) => setCalles(e.target.checked)}
+              />
+              Calles
+            </label>
+          )}
           <label>
             <input
               type="checkbox"
-              checked={calles}
-              onChange={(e) => setCalles(e.target.checked)}
-            />{" "}
-            Mostrar calles
+              aria-label="Mostrar manzanas"
+              checked={mostrarManzanas}
+              onChange={(e) => setMostrarManzanas(e.target.checked)}
+            />
+            Manzanas
           </label>
-        )}
-        <label>
-          <input type="checkbox" checked={mostrarManzanas} onChange={(e) => setMostrarManzanas(e.target.checked)} />
-          Mostrar manzanas
-        </label>
-        <button className="boton secundario" onClick={centrar}>
-          {seleccion ? "Centrar territorio" : "Ver todos"}
-        </button>
+          <button type="button" onClick={centrar} aria-label={seleccion ? "Centrar territorio" : "Ver todos"}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            {seleccion ? "Centrar" : "Ver todos"}
+          </button>
+        </div>
       </div>
       <div
         ref={container}
         className="mapa-calles"
         aria-label="Mapa de territorios. Usa también el selector de Opciones del mapa para consultar un territorio."
       />
-      {calles && falloCalles && (
-        <p role="status">
-          El fondo de calles no está disponible. Los territorios siguen
-          visibles.{" "}
-          <button type="button" onClick={() => setRevisionCalles((r) => r + 1)}>
-            Reintentar calles
-          </button>
-        </p>
-      )}
     </div>
   ) : (
     <p className="vacio">
@@ -482,6 +518,55 @@ function Cartografia({
       territorios desde Opciones del mapa.
     </p>
   );
+}
+
+/** En pantallas estrechas, reservar el espacio real que ocupan los controles. */
+function encuadrar(mapa: L.Map, limites: L.LatLngBounds, detalle: boolean) {
+  const contenedor = mapa.getContainer();
+  const visor = contenedor.closest(".territorios-visor");
+  const { width, top, bottom, height } = contenedor.getBoundingClientRect();
+  let arriba = 24, abajo = 24;
+  if (visor && width <= 512) {
+    const opciones = visor.querySelector(".mapa-controles > summary");
+    const inferior = visor.querySelector(detalle ? ".mapa-ficha" : ".mapa-capas");
+    if (opciones) arriba = Math.min(height / 4, opciones.getBoundingClientRect().bottom - top + 8);
+    if (inferior) abajo = Math.min(height / 2, bottom - inferior.getBoundingClientRect().top + 8);
+  }
+  mapa.fitBounds(limites, {
+    paddingTopLeft: [20, arriba],
+    paddingBottomRight: [20, abajo],
+    maxZoom: detalle ? 19 : 16,
+    animate: detalle,
+  });
+}
+
+/** Los números tienen prioridad. Al acercarse hay más espacio entre las manzanas. */
+function distribuirEtiquetas(numeros: L.Tooltip[], letras: L.Tooltip[], zoom: number) {
+  const ocupados: L.Bounds[] = [];
+  const medidas = [...numeros, ...letras].map((etiqueta) => {
+    const elemento = etiqueta.getElement();
+    if (!elemento) return;
+    return { elemento, rect: elemento.getBoundingClientRect() };
+  });
+  medidas.forEach((medida, i) => {
+    if (!medida) return;
+    const { elemento, rect } = medida;
+    // Si una letra coincide con el centro del territorio, dejarla junto al número.
+    const paso = Math.ceil(rect.height + 6);
+    const alternativas = i >= numeros.length && zoom >= 17 ? [0, -paso, paso] : [0];
+    for (const dy of alternativas) {
+      const caja = L.bounds(
+        [rect.left - 1, rect.top + dy - 1],
+        [rect.right + 1, rect.bottom + dy + 1],
+      );
+      if (ocupados.some((otra) => otra.overlaps(caja))) continue;
+      ocupados.push(caja);
+      elemento.style.visibility = "";
+      elemento.style.setProperty("--desplazamiento", dy + "px");
+      return;
+    }
+    elemento.style.visibility = "hidden";
+  });
 }
 
 /** Límite derivado de los territorios; reajusta el zoom mínimo al tamaño de pantalla. */

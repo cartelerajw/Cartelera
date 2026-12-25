@@ -54,12 +54,52 @@ async (page) => {
       `${width}: los códigos se muestran sobre el mapa`,
       (await page.locator(".etiqueta-territorio").count()) === 56,
     );
+    ok(
+      `${width}: los números miden al menos 18 px`,
+      await page.locator(".etiqueta-territorio").first().evaluate(
+        el => parseFloat(getComputedStyle(el).fontSize) >= 18,
+      ),
+    );
+    const manzanas = page.getByLabel("Mostrar manzanas", { exact: true });
+    await manzanas.uncheck();
+    await page.locator(".etiqueta-manzana").first().waitFor({ state: "detached" });
+    ok(`${width}: se pueden ocultar solo las manzanas`,
+      (await page.locator(".etiqueta-territorio").count()) === 56);
+    await manzanas.check();
     await page.locator(".mapa-controles > summary").click();
     const select = page.getByLabel("Seleccionar territorio", { exact: true });
     ok(
       `${width}: lista completa tras paginación`,
       (await select.locator("option").count()) === 57,
     );
+    await select.selectOption("10");
+    await page.locator(".mapa-controles > summary").click();
+    await page.getByRole("button", { name: "Centrar territorio" }).click();
+    await page.waitForFunction(() => {
+      const letras = [...document.querySelectorAll(".etiqueta-manzana span")];
+      return letras.length === 4 && letras.every(el => getComputedStyle(el).visibility === "visible");
+    });
+    ok(`${width}: se leen las manzanas del 10 sin pasar el cursor`,
+      (await page.locator(".etiqueta-manzana span").allTextContents()).sort().join("") === "ABCD");
+    if (width === 390) {
+      await page.setViewportSize({ width: 320, height: 710 });
+      await page.locator(".mapa-accesibilidad summary").click();
+      const grande = page.getByRole("button", { name: "Letra grande" });
+      const activar = (await grande.getAttribute("aria-pressed")) !== "true";
+      if (activar) await grande.click();
+      await page.waitForFunction(() =>
+        document.querySelector(".mapa-ficha").getBoundingClientRect().bottom <
+        document.querySelector(".mapa-capas").getBoundingClientRect().top,
+      );
+      ok("320: con letra grande la ficha deja libres los controles",
+        await page.locator(".mapa-capas").evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+      if (activar) await grande.click();
+      await page.locator(".mapa-accesibilidad summary").click();
+      await page.setViewportSize({ width, height: 844 });
+    }
+    await page.getByRole("button", { name: "Cerrar ficha" }).click();
+    await page.getByRole("button", { name: "Ver todos" }).click();
+    await page.locator(".mapa-controles > summary").click();
     await select.selectOption("Aislado");
     await page
       .getByRole("complementary", { name: "Territorio Aislado", exact: true })

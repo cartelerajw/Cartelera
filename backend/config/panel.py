@@ -6,7 +6,7 @@ import hashlib
 import json
 from django.core.paginator import Paginator
 from django.db import transaction, connection
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.forms import modelform_factory
 from django.http import HttpResponse, QueryDict
 from http.client import HTTPSConnection, HTTPException
@@ -232,6 +232,49 @@ def permitido(user, model, action):
     )
 
 
+def puede_editar_integrantes(user):
+    return user is not None and all(
+        permitido(user, Integrante, accion) for accion in ("view", "add", "change")
+    )
+
+
+def pertenencias_editables():
+    # Una ficha inactiva no se ofrece ni se da de baja al editar el grupo.
+    return Integrante.objects.filter(persona__activo=True).order_by("persona_id")
+
+
+def guardar_integrantes(grupo, seleccion, user):
+    elegidos = {persona.pk for persona in seleccion}
+    existentes = {
+        fila.persona_id: fila
+        for fila in pertenencias_editables().filter(grupo=grupo).select_for_update()
+    }
+    altas = [
+        Integrante(grupo=grupo, persona_id=pk) for pk in elegidos - existentes.keys()
+    ]
+    cambios = []
+    for pk, fila in existentes.items():
+        activo = pk in elegidos
+        if fila.activo != activo:
+            fila.activo = activo
+            cambios.append(fila)
+    if altas:
+        Integrante.objects.bulk_create(altas)
+    if cambios:
+        Integrante.objects.bulk_update(cambios, ["activo"])
+    for filas, accion, mensaje in (
+        (altas, ADDITION, "Alta"),
+        ([f for f in cambios if f.activo], CHANGE, "Reactivación"),
+        ([f for f in cambios if not f.activo], CHANGE, "Baja"),
+    ):
+        if filas:
+            LogEntry.objects.log_actions(
+                user_id=user.pk, action_flag=accion,
+                queryset=Integrante.objects.filter(pk__in=[f.pk for f in filas]).select_related("persona"),
+                change_message=f"{mensaje} de integrante desde el grupo {grupo.pk}.",
+            )
+
+
 def modulo(request, nombre, action="view"):
     if nombre not in MODULOS:
         raise ValidationError("Tarea desconocida.")
@@ -277,6 +320,17 @@ def formulario(config, instance=None, data=None, user=None):
     )
     form_class = modelform_factory(model, form=base, fields=fields)
     form = form_class(data=data, instance=instance)
+    if model is Grupo and puede_editar_integrantes(user):
+        # Campo virtual: el ManyToMany directo también incluiría bajas históricas.
+        form.fields["miembros"] = forms.ModelMultipleChoiceField(
+            label="Integrantes", required=False,
+            queryset=Persona.objects.filter(activo=True).order_by("nombre", "pk"),
+            help_text="Marca las personas activas que integran el grupo. Desmarcar conserva la ficha y el historial.",
+        )
+        filas = getattr(instance, "pertenencias_panel", None)
+        if filas is None and instance is not None:
+            filas = pertenencias_editables().filter(grupo=instance)
+        form.initial["miembros"] = [fila.persona_id for fila in filas or [] if fila.activo]
     if model is Reunion and "acceso_virtual" in form.fields:
         form.fields["acceso_virtual"].label = "Acceso virtual (Zoom de Pública es público)"
         form.fields["acceso_virtual"].help_text = "En Reunión Pública se publican el enlace, ID y contraseña de Zoom. El texto completo y los accesos de otras reuniones siguen restringidos."
@@ -505,7 +559,7 @@ def lista(request, nombre):
                     config[0].objects.select_for_update(), pk=base_id
                 )
                 return guardar(request, config, base=base)
-        if config[0] in (RequisitoPuesto, ListaHabilitados):
+        if config[0] in (RequisitoPuesto, ListaHabilitados, Grupo, Integrante):
             with transaction.atomic():
                 bloquear_edicion(config[0])
                 return guardar(request, config)
@@ -514,6 +568,10 @@ def lista(request, nombre):
     form = formulario(config, user=request.user)
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
+    if config[0] is Grupo and "miembros" in form.fields:
+        qs = qs.prefetch_related(Prefetch(
+            "integrante_set", queryset=pertenencias_editables(), to_attr="pertenencias_panel"
+        ))
     if nombre in PUBLICACION_LOTE and request.query_params.get("estado") == "borrador":
         modulo(request, nombre, "change")
         qs = qs.filter(estado="borrador")
@@ -583,7 +641,7 @@ def editar(request, nombre, pk):
     with transaction.atomic():
         bloquear_edicion(config[0])
         instance = get_object_or_404(config[0].objects.select_for_update(), pk=pk)
-        if request.headers.get("If-Match") != registro(instance, config)["version"]:
+        if request.headers.get("If-Match") != registro(instance, config, request.user)["version"]:
             return Response(
                 {
                     "errores": {
@@ -730,6 +788,17 @@ def guardar(request, config, instance=None, base=None):
     if not isinstance(request.data, dict):
         raise ValidationError("Envía los campos de un formulario.")
     permitted_fields = config[3].split()
+    if config[0] is Grupo and "miembros" in request.data:
+        if not puede_editar_integrantes(request.user):
+            raise PermissionDenied("Faltan permisos para editar integrantes del grupo.")
+        miembros = request.data["miembros"]
+        if not isinstance(miembros, list) or any(
+            type(pk) not in (int, str) or not str(pk).isdecimal()
+            or len(str(pk)) > 19 or not 0 < int(pk) < 2**63
+            for pk in miembros
+        ):
+            raise ValidationError("La selección de integrantes no es válida.")
+        permitted_fields.append("miembros")
     if config[0] is Anuncio:
         permitted_fields += ["archivo_pdf", "quitar_pdf"]
     if set(request.data) - set(permitted_fields):
@@ -863,6 +932,8 @@ def guardar(request, config, instance=None, base=None):
                 "La reunión ya no está en borrador. Vuelve a abrir el editor integrado."
             )
         obj = form.save()
+        if isinstance(obj, Grupo) and "miembros" in request.data:
+            guardar_integrantes(obj, form.cleaned_data["miembros"], request.user)
         if isinstance(obj, Asignacion):
             auditar_clasificacion(request.user, obj, requerido_anterior)
         if isinstance(base, Reunion):

@@ -15,7 +15,8 @@ No crear otra copia de Territorio para asignaciones o vistas. El historial se al
 ## Funcionalidad implementada
 
 - Leaflet 1.9.4, con tipos TypeScript de desarrollo. Dependencia justificada por desplazamiento/zoom táctil, callejero y capas GeoJSON, sin incorporar otro framework React para mapas.
-- Fondo OpenStreetMap; polígonos Polygon/MultiPolygon, color por territorio, selección por mapa/lista, centrar, escala métrica y puntos de manzanas del seleccionado.
+- Fondo OpenStreetMap, polígonos Polygon/MultiPolygon, color por territorio, selección por mapa o lista, centrado y escala métrica.
+- La barra inferior permite activar las calles y las letras de manzana. Cuando falta espacio se priorizan los números de territorio. Acercá el mapa o seleccioná un territorio y pulsá «Centrar» para ver más letras.
 - Selector/lista como alternativa accesible a pulsar un polígono. La ficha mantiene acceso a información privada según permisos.
 - Mostrar calles se puede desactivar. Si falla el proveedor se avisa y los límites siguen operativos; no implica mapas offline completos ni callejero disponible sin Internet.
 - Se mantienen colores configurados como vista pública predeterminada. No se importaron límites antiguos: sin geometrías registradas no aparecerá cartografía territorial real.

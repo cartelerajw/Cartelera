@@ -156,6 +156,24 @@
 .admin-figma .panel-campo {
   min-width: 0;
 }
+.grupo-integrantes {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-top: 1px solid var(--admin-borde);
+  padding-top: 1rem;
+}
+.grupo-integrantes .admin-opciones-multiples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  column-gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.grupo-integrantes .admin-opciones-multiples label {
+  cursor: pointer;
+}
+.grupo-integrantes .admin-opciones-multiples input {
+  flex-shrink: 0;
+}
 .admin-selector {
   min-width: 0;
 }

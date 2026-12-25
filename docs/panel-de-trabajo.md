@@ -16,6 +16,18 @@ Los campos privados se agrupan en **Información privada (opcional)** y no pasan
 
 **Volver a la lista** no guarda: avisa si hay cambios pendientes. Volver a editar recarga los datos actuales. Si otro editor modificó el registro abierto, se rechaza el guardado y se pide abrirlo nuevamente para evitar sobrescribir su trabajo. También hay aviso al recargar o cerrar con cambios pendientes; no sustituye guardar antes de salir.
 
+## Crear un grupo con sus integrantes
+
+1. Si falta alguna ficha, créala en **Administración → Personas**. Puede quedar sin cuenta.
+2. Abre **Administración → Grupos → Crear nuevo**. Para cambiar un grupo existente también puedes entrar por **Grupos de Publicadores → Editar grupo e integrantes**.
+3. Escribe el nombre y selecciona al superintendente y al auxiliar si ya están definidos. Pulsa **Incluir a los responsables** si también deben figurar como integrantes.
+4. Marca a los demás integrantes. Si hay más de veinte fichas activas puedes buscar por nombre. Cambiar la búsqueda conserva las casillas marcadas. Revisa el total y las bajas pendientes.
+5. Pulsa **Guardar grupo** una sola vez. Los grupos activos, sus responsables e integrantes se muestran de inmediato en la cartelera pública. **Cancelar** permite descartar los cambios.
+
+Desmarcar a alguien desactiva su pertenencia a este grupo. Volver a marcarlo reactiva el mismo registro. Se conservan su ficha y sus demás grupos. Las fichas inactivas quedan fuera de la selección y sus pertenencias se conservan.
+
+La lista integrada requiere permisos de consulta, alta y modificación de integrantes, además de los permisos del grupo y la consulta de personas. **Administración → Integrantes de grupos** sigue disponible para gestionar pertenencias individuales según los permisos de cada cuenta.
+
 ## Tareas incluidas
 
 | Área | Tareas |
