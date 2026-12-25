@@ -169,4 +169,5 @@ def leer_sedes(texto, hosts, principal):
 
 
 def identidad(request):
-    return {"congregacion": actual().perfil["nombre"]}
+    perfil = actual().perfil
+    return {"congregacion": perfil["nombre"], "siglas_congregacion": perfil["siglas"]}

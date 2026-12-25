@@ -5,6 +5,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 from django.utils.functional import lazy
 from .instancia import actual
+from .forms import FormularioIngreso
 from congregacion.traslados import gestionar
 
 from . import views
@@ -45,7 +46,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path(
         "cuenta/ingresar/",
-        LoginView.as_view(template_name="registration/login.html"),
+        LoginView.as_view(template_name="registration/login.html", authentication_form=FormularioIngreso),
         name="login",
     ),
     path("cuenta/salir/", LogoutView.as_view(), name="logout"),

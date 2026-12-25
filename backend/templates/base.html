@@ -6,11 +6,14 @@
     <link rel="icon" type="image/svg+xml" href="{% static 'favicon.svg' %}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block titulo %}Cartelera Digital{% endblock %} · {{ congregacion }}</title>
+    {% block preferencias %}{% endblock %}
     <link rel="stylesheet" href="{% static 'cuentas.css' %}">
   </head>
-  <body>
+  <body class="{% block pagina %}{% endblock %}">
     <main class="contenedor">
+      {% block identidad %}
       <p class="identidad">CONGREGACIÓN {{ congregacion|upper }}</p>
+      {% endblock %}
       {% block contenido %}{% endblock %}
     </main>
   </body>

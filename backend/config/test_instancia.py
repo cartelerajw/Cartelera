@@ -35,7 +35,27 @@ class PerfilTests(SimpleTestCase):
             })
             self.assertIn("csrftoken", respuesta.cookies)
             self.assertIn("no-store", respuesta.headers["Cache-Control"])
-            self.assertContains(self.client.get("/cuenta/ingresar/"), "CONGREGACIÓN EJEMPLO NORTE")
+            ingreso = self.client.get("/cuenta/ingresar/")
+            self.assertContains(ingreso, "CONGREGACIÓN EJEMPLO NORTE")
+            self.assertContains(ingreso, '<span class="siglas" aria-hidden="true">EN</span>', html=True)
+
+    def test_ingreso_conserva_autocompletado_y_destino_sin_enfocar_al_abrir(self):
+        respuesta = self.client.get("/cuenta/ingresar/", {"next": "/#territorios"})
+        self.assertNotContains(respuesta, "autofocus")
+        self.assertContains(respuesta, 'autocomplete="username"')
+        self.assertContains(respuesta, 'autocomplete="current-password"')
+        self.assertContains(respuesta, 'type="password"')
+        self.assertContains(respuesta, 'aria-controls="id_password"')
+        self.assertContains(respuesta, 'aria-label="Mostrar contraseña"')
+        self.assertContains(respuesta, 'type="button"')
+        self.assertContains(respuesta, 'name="csrfmiddlewaretoken"')
+        self.assertContains(respuesta, '<input type="hidden" name="next" value="/#territorios">', html=True)
+
+    def test_errores_de_ingreso_vinculados_a_cada_campo(self):
+        respuesta = self.client.post("/cuenta/ingresar/", {})
+        for campo in ("username", "password"):
+            self.assertContains(respuesta, f'aria-describedby="id_{campo}_error"')
+            self.assertContains(respuesta, f'id="id_{campo}_error"', count=1)
 
     def test_destino_independiente(self):
         base = {"HOST": "localhost", "PORT": "5432", "NAME": "norte"}

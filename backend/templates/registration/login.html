@@ -1,13 +1,25 @@
 {% extends "base.html" %}
+{% load static %}
 {% block titulo %}Iniciar sesión{% endblock %}
+{% block preferencias %}
+<script src="{% static 'preferencias.js' %}"></script>
+<script defer src="{% static 'visibilidad-clave.js' %}"></script>
+{% endblock %}
+{% block pagina %}ingreso{% endblock %}
+{% block identidad %}
+<header class="marca">
+  <span class="siglas" aria-hidden="true">{{ siglas_congregacion }}</span>
+  <div>
+    <strong>Cartelera Digital</strong>
+    <div class="sede">CONGREGACIÓN {{ congregacion|upper }}</div>
+  </div>
+</header>
+{% endblock %}
 {% block contenido %}
 <h1>Iniciar sesión</h1>
-<p>Accede con tu usuario de la Cartelera Digital.</p>
-{% if form.errors %}
+{% if form.non_field_errors %}
   <div role="alert" class="errores">
     {{ form.non_field_errors }}
-    {{ form.username.errors }}
-    {{ form.password.errors }}
   </div>
 {% endif %}
 <form method="post">
@@ -15,14 +27,27 @@
   <div class="campo">
     <label for="{{ form.username.id_for_label }}">Usuario</label>
     {{ form.username }}
+    {{ form.username.errors }}
   </div>
   <div class="campo">
     <label for="{{ form.password.id_for_label }}">Contraseña</label>
-    {{ form.password }}
+    <div class="clave">
+      {{ form.password }}
+      <button type="button" class="visibilidad" hidden
+              aria-controls="{{ form.password.id_for_label }}" aria-label="Mostrar contraseña">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+          <circle cx="12" cy="12" r="3"/>
+          <path class="tachado" d="M3 3l18 18"/>
+        </svg>
+      </button>
+    </div>
+    {{ form.password.errors }}
   </div>
   <input type="hidden" name="next" value="{{ next }}">
   <button type="submit">Iniciar sesión</button>
 </form>
-<p><a href="/">Volver al inicio</a></p>
+<a class="volver" href="/"><span aria-hidden="true">←</span> Volver a la cartelera</a>
 {% endblock %}
 
