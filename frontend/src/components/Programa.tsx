@@ -3,6 +3,7 @@ import type { Permisos, Registro, Seccion } from "../lib/cartelera";
 import { InformacionPrivada } from "./InformacionPrivada";
 import { PartesReunion } from "./PartesReunion";
 import { ProgramaApoyo, ProgramaPublica } from "./ProgramaPublica";
+import { TrabajoSalida } from "./TrabajoTerritorial";
 
 const mesCorto = new Intl.DateTimeFormat("es-UY", { month: "short", timeZone: "UTC" });
 
@@ -140,6 +141,7 @@ export function Programa({
                     ? "Predicación virtual"
                     : r.lugar}
               </h3>
+              {!!r.campanias?.length && <p className="insignia no-imprimir">{r.campanias.join(" · ")}</p>}
               {r.modalidad === "presencial" && r.direccion && (
                 <p className="direccion-encuentro">Dirección: {r.direccion}</p>
               )}
@@ -169,6 +171,7 @@ export function Programa({
                   </p>
                 )}
               </div>
+              {r.puede_informar && <TrabajoSalida key={r.id} salida={r.id} registrado={r.trabajo_registrado} />}
               {permisos?.predicacion_privada && (
                 <InformacionPrivada conjunto="salidas" id={r.id} />
               )}

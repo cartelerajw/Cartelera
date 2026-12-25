@@ -53,7 +53,7 @@ MODULOS = {
         Campania,
         "Predicación",
         "Campañas",
-        "nombre inicio fin territorios activo",
+        "inicio fin nombre activo",
         "nombre",
     ),
     "salidas": (
@@ -187,7 +187,7 @@ MODULOS = {
         TrabajoTerritorial,
         "Territorios y lugares",
         "Trabajo territorial",
-        "territorio fecha terminado manzanas notas campania",
+        "territorio fecha terminado manzanas notas",
         "territorio__codigo",
     ),
     "restricciones": (
@@ -351,24 +351,6 @@ def descripcion(form, user):
         tipo = "text"
         opciones = None
         if isinstance(field, (forms.ModelChoiceField, forms.ModelMultipleChoiceField)):
-            if field.queryset.model is Campania and not permitido(
-                user, Campania, "view"
-            ):
-                field.queryset = Campania.objects.none()
-                opciones = []
-                tipo = "select"
-                campos.append(
-                    {
-                        "nombre": name,
-                        "etiqueta": str(field.label).capitalize(),
-                        "tipo": tipo,
-                        "obligatorio": False,
-                        "ayuda": "Campaña opcional; requiere permiso de consulta para seleccionarla.",
-                        "privado": False,
-                        "opciones": opciones,
-                    }
-                )
-                continue
             if not permitido(user, field.queryset.model, "view"):
                 raise PermissionDenied(
                     "Falta permiso de lectura del catálogo necesario para este formulario."
@@ -804,19 +786,14 @@ def guardar(request, config, instance=None, base=None):
     if set(request.data) - set(permitted_fields):
         raise ValidationError("El formulario contiene campos no permitidos.")
     values = QueryDict(mutable=True)
+    if config[0] is Campania and "activo" not in request.data:
+        values["activo"] = instance.activo if instance else True
     if isinstance(instance, Asignacion) and instance.orador_externo and "orador_externo" not in request.data:
         values["orador_externo"] = instance.orador_externo
     if isinstance(instance, Anuncio) and "visible_hasta" not in request.data:
         values["visible_hasta"] = instance.visible_hasta or ""
     if config[0] is Reunion and instance and "acceso_virtual" not in request.data:
         values["acceso_virtual"] = instance.acceso_virtual
-    if (
-        config[0] is TrabajoTerritorial
-        and "campania" not in request.data
-        and instance
-        and instance.campania_id
-    ):
-        values["campania"] = instance.campania_id
     if config[0] is Parte and "tipo_actividad" not in request.data:
         values["tipo_actividad"] = (
             instance.tipo_actividad if instance else "sin_clasificar"

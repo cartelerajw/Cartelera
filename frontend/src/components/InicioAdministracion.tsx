@@ -39,7 +39,7 @@ const claves: Record<string, string> = {
   lugares: "esquinas calles cruces domicilios salidas",
   mapa: "manzanas limites vertices",
   territorios: "manzanas limites trasladar editar mapa",
-  trabajos: "historial",
+  trabajos: "historial exportar descargar csv excel manzanas",
   restricciones: "visitas",
   avanzada: "cuentas permisos usuarios geometria",
 };

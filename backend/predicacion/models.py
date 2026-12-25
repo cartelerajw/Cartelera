@@ -306,6 +306,11 @@ class TurnoExhibidor(models.Model):
 
 
 class TrabajoTerritorial(models.Model):
+    salida = models.ForeignKey(
+        Salida, null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name="trabajos",
+    )
+    # Asociación histórica. Las campañas actuales se determinan por fecha.
     campania = models.ForeignKey(
         "Campania",
         null=True,
@@ -331,6 +336,9 @@ class TrabajoTerritorial(models.Model):
         ordering = ["-fecha", "-pk"]
         verbose_name = "registro de trabajo territorial"
         verbose_name_plural = "trabajo territorial"
+        constraints = [
+            models.UniqueConstraint(fields=["salida", "territorio"], name="trabajo_unico_por_salida_territorio")
+        ]
 
     def __str__(self):
         return f"{self.territorio} — {self.fecha}"
@@ -373,9 +381,10 @@ class TelefonoManzana(models.Model):
 
 
 class Campania(models.Model):
-    nombre = models.CharField(max_length=150)
+    nombre = models.CharField(max_length=150, blank=True)
     inicio = models.DateField()
     fin = models.DateField()
+    # Se conserva la selección antigua, sin usarla para calcular la cobertura.
     territorios = models.ManyToManyField(
         Territorio, blank=True, related_name="campanias"
     )
@@ -399,4 +408,4 @@ class Campania(models.Model):
             )
 
     def __str__(self):
-        return self.nombre
+        return self.nombre or f"Campaña del {self.inicio:%d/%m/%Y} al {self.fin:%d/%m/%Y}"

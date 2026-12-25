@@ -5,12 +5,13 @@ export interface ActividadTerritorio {
   salidas_publicadas: number;
   ultimo_trabajo: string | null;
   dias_sin_registro: number | null;
-  en_campania?: boolean;
+  avance?: "parcial" | "completo";
 }
 export const leyendas = {
   campania: [
-    ["#64748b", "No incluido"],
-    ["#7c3aed", "Incluido en campaña"],
+    ["#64748b", "Sin registro"],
+    ["#b45309", "Trabajo parcial"],
+    ["#0f766e", "Territorio terminado"],
   ],
   asignaciones: [
     ["#64748b", "Ninguna salida publicada"],
@@ -31,7 +32,7 @@ export function colorTerritorio(
 ): string {
   if (vista === "territorios") return color || "#163f5c";
   if (!dato) return "#64748b";
-  if (vista === "campania") return dato.en_campania ? "#7c3aed" : "#64748b";
+  if (vista === "campania") return dato.avance === "completo" ? "#0f766e" : dato.avance === "parcial" ? "#b45309" : "#64748b";
   if (vista === "asignaciones")
     return dato.salidas_publicadas === 0
       ? "#64748b"

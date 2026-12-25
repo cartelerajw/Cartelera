@@ -1,0 +1,42 @@
+.trabajo-salida { margin-top: 1rem; }
+.trabajo-salida h4, .exportar-trabajo h2 { font-size: 1.15rem; margin: 0; }
+.trabajo-territorios {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.trabajo-territorios fieldset, .exportar-trabajo {
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border-radius: .75rem;
+  border: 1px solid var(--admin-borde, var(--borde-oscuro, #bccbd8));
+}
+.trabajo-territorios legend { padding-inline: .4rem; font-weight: bold; }
+.trabajo-manzanas { display: flex; gap: .5rem; flex-wrap: wrap; margin: .6rem 0; }
+.trabajo-salida .marca-trabajo, .exportar-trabajo .marca-trabajo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.8rem;
+  gap: .55rem;
+  cursor: pointer;
+}
+.marca-trabajo input[type="checkbox"] { width: 1.1rem; height: 1.1rem; margin: 0; }
+.trabajo-manzanas .marca-trabajo { padding-inline: .8rem; border: 1px solid currentColor; border-radius: .55rem; }
+.trabajo-manzanas .marca-trabajo:has(:checked) { background: #235573; color: white; }
+.trabajo-territorios textarea {
+  display: block;
+  width: 100%;
+  padding: .5rem .65rem;
+  margin-top: .25rem;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: var(--superficie-elevada-oscura, white);
+  border: 1px solid var(--borde-oscuro, #9caec0);
+  border-radius: .45rem;
+  resize: vertical;
+}
+.notas-trabajo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.exportar-trabajo form { align-items: end; }
+.exportar-trabajo label { max-width: 100%; }

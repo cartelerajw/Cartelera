@@ -19,6 +19,7 @@ from . import editor_limites
 from . import importar_guia
 from . import historial_asignaciones
 from predicacion.telefonos import consultar as telefonos_salida
+from predicacion import trabajo
 from .permisos import permisos
 from .pdf_programa import programa_predicacion
 
@@ -55,6 +56,8 @@ urlpatterns = [
     path("api/comprobacion/", views.comprobacion, name="comprobacion"),
     path("api/salidas/", cartelera.salidas, name="salidas"),
     path("api/salidas/<int:pk>/telefonos/", telefonos_salida, name="telefonos_salida"),
+    path("api/salidas/<int:pk>/trabajo/", trabajo.registrar, name="trabajo_salida"),
+    path("api/trabajos/exportar/", trabajo.exportar, name="exportar_trabajos"),
     path("api/salidas/pdf/", programa_predicacion, name="programa_pdf"),
     path("api/borradores/", cartelera.borradores, name="borradores"),
     path("api/exhibidores/", cartelera.exhibidores, name="exhibidores"),

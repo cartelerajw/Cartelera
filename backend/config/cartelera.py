@@ -1,7 +1,7 @@
 """Consultas de programas. Las escrituras funcionales se realizan en Admin."""
 
 from datetime import date, timedelta
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.http import FileResponse
 from io import BytesIO
@@ -14,7 +14,8 @@ from rest_framework.response import Response
 from congregacion.models import Grupo, Integrante, Persona, Precursor
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from organizacion.rotacion import completar_rotacion
-from predicacion.models import Salida, Territorio, TurnoExhibidor
+from predicacion.models import Salida, Territorio, TrabajoTerritorial, TurnoExhibidor
+from predicacion.trabajo import campanias_del_periodo, nombres_campanias
 from reuniones.models import Reunion
 from .serializers import (
     AgasajoSerializer,
@@ -44,7 +45,7 @@ def periodo(request):
     return start, end
 
 
-def paginar(request, queryset, serializer):
+def paginar(request, queryset, serializer, *, contexto=None):
     try:
         page = int(request.query_params.get("pagina", "1"))
         if page < 1 or page > 100000:
@@ -58,15 +59,20 @@ def paginar(request, queryset, serializer):
             "total": count,
             "pagina": page,
             "hay_mas": page * 50 < count,
-            "resultados": serializer(items, many=True).data,
+            "resultados": serializer(items, many=True, context=contexto or {}).data,
         }
     )
 
 
-def salidas_queryset():
-    return Salida.objects.select_related(
+def salidas_queryset(*, indicar_trabajo=False):
+    qs = Salida.objects.select_related(
         "lugar", "conductor", "auxiliar"
     ).prefetch_related("territorios")
+    if indicar_trabajo:
+        qs = qs.annotate(trabajo_registrado=Exists(
+            TrabajoTerritorial.objects.filter(salida_id=OuterRef("pk"))
+        ))
+    return qs
 
 
 def reuniones_queryset():
@@ -75,17 +81,21 @@ def reuniones_queryset():
     )
 
 
+@never_cache
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def salidas(request):
     start, end = periodo(request)
-    salidas_publicas = salidas_queryset().exclude(estado="borrador").filter(fecha__range=(start, end))
+    salidas_publicas = salidas_queryset(indicar_trabajo=request.user.is_authenticated).exclude(
+        estado="borrador"
+    ).filter(fecha__range=(start, end))
     if request.query_params.get("orden") == "reciente":
         salidas_publicas = salidas_publicas.filter(estado="publicado").order_by("-fecha", "-hora", "-pk")
     return paginar(
         request,
         salidas_publicas,
         SalidaSerializer,
+        contexto={"usuario": request.user, "campanias": campanias_del_periodo(request.user, start, end)},
     )
 
 
@@ -296,6 +306,9 @@ def privado(request, conjunto, pk):
         obj = get_object_or_404(qs, pk=pk)
         return Response({"acceso_virtual": obj.acceso_virtual})
     obj = get_object_or_404(Territorio, pk=pk)
+    trabajos = list(obj.trabajos.prefetch_related("manzanas"))
+    fechas = [t.fecha for t in trabajos]
+    campanias = campanias_del_periodo(request.user, min(fechas), max(fechas)) if fechas else []
     return Response(
         {
             "enlace_casa": obj.enlace_casa,
@@ -308,11 +321,9 @@ def privado(request, conjunto, pk):
                     "terminado": t.terminado,
                     "manzanas": list(t.manzanas.values_list("etiqueta", flat=True)),
                     "notas": t.notas,
-                    "campania": str(t.campania) if t.campania_id else None,
+                    "campania": " · ".join(nombres_campanias(campanias, t.fecha)) or None,
                 }
-                for t in obj.trabajos.select_related("campania").prefetch_related(
-                    "manzanas"
-                )
+                for t in trabajos
             ],
         }
     )
@@ -374,11 +385,12 @@ def datos_ficha(request, obj, *, personal):
                 many=True,
             ).data,
             "salidas": SalidaSerializer(
-                salidas_queryset()
+                salidas_queryset(indicar_trabajo=personal)
                 .exclude(estado="borrador")
                 .filter(Q(conductor=obj) | Q(auxiliar=obj), fecha__range=(start, end)),
                 many=True,
-                context={"request": request} if personal else {},
+                context={"request": request, "usuario": request.user,
+                         "campanias": campanias_del_periodo(request.user, start, end)} if personal else {},
             ).data,
             "exhibidores": ExhibidorSerializer(
                 obj.turnos_exhibidor.exclude(estado="borrador")

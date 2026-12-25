@@ -119,19 +119,14 @@ async (page) => {
 
   await tarea("Campañas");
   await page.locator(".admin-lapiz").first().click();
-  const territorios = page.locator("#panel-territorios input:checked");
-  const territorio = territorios.first();
-  if ((await territorios.count()) < 2)
-    throw Error("Falta campaña ficticia con varios territorios");
-  const etiqueta = await territorio.locator("..").innerText();
-  const opcion = page
-    .locator("#panel-territorios")
-    .getByRole("checkbox", { name: etiqueta.trim(), exact: true });
-  await opcion.uncheck();
+  if (await page.locator("#panel-territorios").count()) throw Error("La campaña no debe pedir territorios");
+  const inicio = page.locator("#panel-inicio");
+  const fechaOriginal = await inicio.inputValue();
+  await inicio.fill("");
   await panelPendiente(true);
-  await opcion.check();
+  await inicio.fill(fechaOriginal);
   await panelPendiente(false);
-  ok("Panel: volver a elegir un territorio no genera cambios por su orden");
+  ok("Panel: la campaña usa fechas y recupera su estado inicial");
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
 
   await tarea("Salidas y conductores");

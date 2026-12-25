@@ -154,7 +154,8 @@ class TurnoExhibidorAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
 @admin.register(TrabajoTerritorial)
 class TrabajoTerritorialAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     form = TrabajoForm
-    list_display = ["territorio", "fecha", "terminado"]
+    list_display = ["territorio", "fecha", "terminado", "salida_id"]
+    exclude = ["campania"]
     list_filter = ["territorio", "terminado"]
     search_fields = ["territorio__codigo"]
     autocomplete_fields = ["territorio", "manzanas"]
@@ -165,7 +166,7 @@ class TrabajoTerritorialAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin
 class CampaniaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["nombre", "inicio", "fin", "activo"]
     search_fields = ["nombre"]
-    filter_horizontal = ["territorios"]
+    exclude = ["territorios"]
 
 
 @admin.register(RestriccionVisita)

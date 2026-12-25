@@ -56,11 +56,15 @@ class SalidaForm(forms.ModelForm):
 class TrabajoForm(forms.ModelForm):
     class Meta:
         model = TrabajoTerritorial
-        fields = "__all__"
+        exclude = ["campania"]
 
     def clean(self):
         data = super().clean()
         territory = data.get("territorio")
+        if self.instance.salida_id and (
+            territory != self.instance.territorio or data.get("fecha") != self.instance.fecha
+        ):
+            raise forms.ValidationError("La fecha y el territorio corresponden a la salida registrada.")
         blocks = data.get("manzanas")
         historicas = (
             self.instance.manzanas.values_list("pk", flat=True)

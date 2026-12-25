@@ -128,5 +128,5 @@ class MapaTests(TestCase):
             )
         )
         respuesta = self.client.get("/api/territorios/actividad/").json()
-        self.assertEqual(respuesta["campanias"][0]["territorios"], [self.territorio.pk])
+        self.assertCountEqual(respuesta["campanias"][0]["territorios"], [self.territorio.pk, self.sin_datos.pk])
         self.assertEqual(respuesta["campanias"][0]["nombre"], "Campaña ficticia")

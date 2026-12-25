@@ -17,7 +17,8 @@ interface Resumen {
     nombre: string;
     inicio: string;
     fin: string;
-    territorios: number[];
+    trabajados: number[];
+    terminados: number[];
   }[];
   referencia: string;
   desde: string;
@@ -70,6 +71,7 @@ export function MapaTerritorios({
       });
     return () => controller.abort();
   }, [operativa, periodo, revision]);
+  const elegida = resumen?.campanias?.find(c => String(c.id) === campania);
   const datos = useMemo(
     () =>
       new Map(
@@ -77,14 +79,12 @@ export function MapaTerritorios({
           d.id,
           {
             ...d,
-            en_campania:
-              resumen?.campanias
-                ?.find((c) => String(c.id) === campania)
-                ?.territorios.includes(d.id) || false,
+            avance: elegida?.terminados.includes(d.id) ? "completo" as const
+              : elegida?.trabajados.includes(d.id) ? "parcial" as const : undefined,
           },
         ]),
       ),
-    [operativa, resumen, campania],
+    [operativa, resumen, elegida],
   );
   const selected = registros.find((r) => r.codigo === seleccion);
   const elegir = useCallback((code: string) => {
@@ -205,7 +205,7 @@ export function MapaTerritorios({
                 {vista === "asignaciones"
                   ? `Salidas publicadas del ${fechaLegible(resumen.desde)} al ${fechaLegible(resumen.hasta)}. No indica exclusividad ni disponibilidad.`
                   : vista === "campania"
-                    ? "Territorios incluidos en la campaña seleccionada. No implica que ya se hayan trabajado."
+                    ? "La campaña abarca todos los territorios. El color indica el trabajo registrado durante sus fechas."
                     : `Días desde el último trabajo registrado, al ${fechaLegible(resumen.referencia)}. Un registro no implica que se haya terminado el territorio.`}
               </p>
               <ul className="mapa-leyenda" aria-label="Leyenda de colores">
@@ -293,9 +293,8 @@ export function MapaTerritorios({
                     {vista === "asignaciones"
                       ? `Salidas publicadas en el periodo: ${dato.salidas_publicadas}`
                       : vista === "campania"
-                        ? dato.en_campania
-                          ? "Incluido en campaña"
-                          : "No incluido en la campaña seleccionada"
+                        ? !elegida ? "Seleccioná una campaña" : dato.avance === "completo"
+                          ? "Territorio terminado" : dato.avance === "parcial" ? "Trabajo parcial" : "Sin registro en esta campaña"
                         : `Último trabajo registrado: ${dato.ultimo_trabajo ? fechaLegible(dato.ultimo_trabajo) : "Sin registro conocido"}`}
                   </p>
                 )}

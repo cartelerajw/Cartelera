@@ -16,6 +16,7 @@ import { SelectorOpciones } from "./SelectorOpciones";
 import { TrasladoManzanas } from "./TrasladoManzanas";
 import { EditorLimites } from "./EditorLimites";
 import { InicioAdministracion } from "./InicioAdministracion";
+import { ExportarTrabajo } from "./TrabajoTerritorial";
 
 type Valor = string | number | boolean | string[] | number[] | null;
 type Valores = Record<string, Valor>;
@@ -869,6 +870,12 @@ export function Panel({
       {tarea && (contexto ? <h2>{tarea.titulo}</h2> : (
         <h1 id="titulo-tarea-administracion" tabIndex={-1}>{tarea.titulo}</h1>
       ))}
+      {tarea?.id === "campanias" && (
+        <p className="ayuda">Elegí las dos fechas. La campaña abarca todos los territorios y todas las salidas del período, incluidos el primer y el último día. El nombre es opcional.</p>
+      )}
+      {tarea?.id === "trabajos" && !edicion && (
+        <ExportarTrabajo privado={!!permisos?.predicacion_privada} />
+      )}
       {tarea?.id === "habilitados" && (
         <p className="ayuda">Creá una lista para cada función que quieras limitar. Sin lista, se puede elegir entre las personas activas. Los cambios se aplican a nuevas asignaciones.</p>
       )}

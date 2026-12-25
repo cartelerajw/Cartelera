@@ -68,9 +68,24 @@ Admin de teléfonos también limita filas/manzanas a las asignaciones telefónic
 
 ## Historial, campañas y mapa
 
-TrabajoTerritorial conserva fecha, manzanas, terminado y notas privadas; se consulta desde cada territorio. Campaña es una relación opcional a un registro, sin copiar historial ni derivar ejecución de una salida programada. No registra todavía modalidad del trabajo realizado ni llamadas individuales.
+**Campañas.** En Administración → Campañas → Crear nuevo, indicá el inicio y el fin. El nombre es opcional. Todas las salidas publicadas de esas fechas, incluidas ambas, pertenecen a la campaña activa en todo el territorio. Si coinciden dos campañas, se muestran ambas a quien tenga `view_campania`. Editar el período o desactivar la campaña actualiza las vistas y exportaciones sin cambiar el trabajo registrado.
 
-Campañas tienen nombre, inicio/fin, territorios y activo. Se gestionan desde el panel o Admin. La vista Campañas especiales del mapa resalta pertenencia a la campaña seleccionada; no implica cobertura terminada. Datos de campaña solo se entregan con permiso view_campania, además de los permisos operativos del mapa. No hay reglas especiales de reparto o porcentajes inventados. Manzanas siguen siendo puntos/etiquetas, no polígonos dibujados automáticamente.
+**Después de la salida.** En Predicación o Mi ficha, el conductor o auxiliar con una cuenta vinculada a su ficha activa puede elegir **Registrar trabajo** desde la hora de inicio local de la salida publicada. Para una salida anterior, ajustá el período de consulta.
+
+1. Marcá cada territorio completo o las manzanas efectivamente realizadas. El resto queda sin informar.
+2. Podés agregar una nota por territorio. Se añade a las anteriores. Solo la leen quienes tienen el permiso de información privada.
+3. Elegí **Guardar trabajo**. Para corregirlo, usá **Revisar trabajo**. Si otra persona ya lo cambió, cerrá y volvé a abrir el registro para ver la última versión.
+
+La asignación por sí sola no crea historial. Cada salida admite un registro por territorio. El guardado es conjunto y queda auditado. Este formulario no borra registros anteriores. Si cambió la distribución de las manzanas registradas o la fecha, consultá al encargado antes de volver a editar. El acceso a teléfonos sigue limitado al conductor el día de la salida telefónica.
+
+**Seguimiento.** En el mapa operativo, Campañas especiales diferencia territorios sin registro, con trabajo parcial y con un registro de territorio terminado dentro del período. Varias salidas parciales no se suman automáticamente como un territorio terminado.
+
+**Exportación.** En Administración → Trabajo territorial, elegí Desde y Hasta y pulsá **Descargar CSV para Excel**. El intervalo inicial cubre los últimos 30 días. Se aplica el límite habitual de 366 días entre fechas. Las notas se excluyen de forma predeterminada. Si tenés permiso y las incluís, tratá el archivo como privado. Los registros históricos sin salida vinculada tienen vacías las columnas Salida y Hora.
+
+La migración `predicacion.0010_trabajo_por_salida` agrega el vínculo opcional y la restricción de unicidad. Conserva las relaciones de campaña antiguas como datos históricos. La cobertura actual se calcula por fechas.
+
+- GET/PUT `/api/salidas/<id>/trabajo/` con sesión. Para guardar se requiere CSRF y la versión recibida en `If-Match`.
+- GET `/api/trabajos/exportar/?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` con permisos del catálogo de trabajo. El parámetro opcional `notas=1` exige el permiso privado.
 
 ## Endpoints
 

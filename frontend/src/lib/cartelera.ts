@@ -158,6 +158,9 @@ export interface Registro {
   zoom_publico?: { enlace: string; id_reunion: string; contrasena: string } | null;
   fin_previsto?: string | null;
   telefonos_disponibles?: boolean;
+  puede_informar?: boolean;
+  trabajo_registrado?: boolean;
+  campanias?: string[];
   id: number;
   fecha?: string;
   hora?: string;

@@ -5,12 +5,23 @@ from django.utils import timezone
 from congregacion.models import Grupo, Precursor
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from predicacion.models import Manzana, Salida, Territorio, TurnoExhibidor
+from predicacion.trabajo import puede_informar, nombres_campanias
 from reuniones.models import Apoyo, Asignacion, Parte, Reunion
 from reuniones.horarios import calcular
 
 
 class SalidaSerializer(serializers.ModelSerializer):
     direccion = serializers.SerializerMethodField()
+
+    def to_representation(self, obj):
+        datos = super().to_representation(obj)
+        if puede_informar(self.context.get("usuario"), obj) and datos["territorios"]:
+            datos["puede_informar"] = True
+            datos["trabajo_registrado"] = obj.trabajo_registrado
+        campanias = self.context.get("campanias")
+        if campanias and obj.estado == "publicado":
+            datos["campanias"] = nombres_campanias(campanias, obj.fecha)
+        return datos
 
     def get_direccion(self, obj):
         return (

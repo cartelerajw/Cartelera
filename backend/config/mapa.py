@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from predicacion.models import Territorio
-from predicacion.models import Campania
+from predicacion.models import Campania, TrabajoTerritorial
 from .cartelera import periodo
 
 
@@ -18,6 +18,25 @@ PERMISOS_MAPA = (
     "predicacion.view_salida",
     "predicacion.view_trabajoterritorial",
 )
+
+
+def resumen_campanias(hoy, territorios):
+    campanias = list(Campania.objects.filter(activo=True))
+    if not campanias:
+        return []
+    trabajos = list(TrabajoTerritorial.objects.filter(
+        territorio__activo=True, fecha__gte=min(c.inicio for c in campanias), fecha__lte=hoy,
+    ).values_list("territorio_id", "fecha", "terminado"))
+    resumen = []
+    for c in campanias:
+        realizados = [(pk, completo) for pk, fecha, completo in trabajos if c.inicio <= fecha <= c.fin]
+        resumen.append({
+            "id": c.pk, "nombre": c.nombre or "Campaña", "inicio": c.inicio, "fin": c.fin,
+            "territorios": [t.pk for t in territorios],
+            "trabajados": sorted({pk for pk, _ in realizados}),
+            "terminados": sorted({pk for pk, completo in realizados if completo}),
+        })
+    return resumen
 
 
 def puede_consultar_mapa(user):
@@ -45,18 +64,7 @@ def actividad(request):
             "desde": desde,
             "hasta": hasta,
             "referencia": hoy,
-            "campanias": [
-                {
-                    "id": c.pk,
-                    "nombre": c.nombre,
-                    "inicio": c.inicio,
-                    "fin": c.fin,
-                    "territorios": list(c.territorios.values_list("pk", flat=True)),
-                }
-                for c in Campania.objects.filter(activo=True).prefetch_related(
-                    "territorios"
-                )
-            ]
+            "campanias": resumen_campanias(hoy, territorios)
             if request.user.has_perm("predicacion.view_campania")
             else [],
             "resultados": [
