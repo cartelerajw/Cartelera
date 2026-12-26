@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import type { Position } from "geojson";
 import { obtener } from "../lib/cartelera";
 import { comprobarRespuestaEdicion, leerTokenCsrf, mensajeErrorEdicion } from "../lib/api";
-import { ajustar, igual, lados, medio, perimetro, sugerirUnion } from "../lib/limites";
+import { ajustar, aplicarPaso, igual, impedimento, lados, medio, perimetro, redEdicion, sugerirUnion } from "../lib/limites";
 import type { Lado, Paso, Pieza } from "../lib/limites";
 import "../styles/editor-limites.css";
 
 const ruta = "/api/editores/limites/";
 type Plano = { revision: string; piezas: Pieza[] };
-type Borrador = { pasos: Paso[]; cambios: Pieza[] };
+type Borrador = { pasos: Paso[]; piezas: Pieza[] };
 type Eleccion = { punto: Position; lado?: Lado };
 const latlng = (p: Position) => L.latLng(p[1], p[0]);
 const nombre = (p: Pieza) => p.codigo + (p.letras.length ? " · " + p.letras.join(", ") : "");
@@ -29,6 +29,10 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   const dialogo = useRef<HTMLDialogElement>(null);
   const [base, setBase] = useState<Plano>();
   const [historial, setHistorial] = useState<Borrador[]>([]);
+  const [indice, setIndice] = useState(0);
+  const [revision, setRevision] = useState<Pieza[]>();
+  const [borrando, borrar] = useState(false);
+  const [quitado, indicarBorrado] = useState(false);
   const [id, elegir] = useState("");
   const [punto, seleccionar] = useState<Eleccion>();
   const [accion, confirmar] = useState<"guardar" | "salir">();
@@ -36,18 +40,20 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   const [error, setError] = useState("");
   const [iman, activar] = useState(true);
   const [calles, mostrar] = useState(true);
-  const actual = historial.at(-1);
-  const piezas = useMemo(() => {
-    const cambios = new Map(actual?.cambios.map(p => [p.id,p]));
-    return (base?.piezas ?? []).map(p => cambios.get(p.id) ?? p)
-      .sort((a,b) => nombre(a).localeCompare(nombre(b), "es", {numeric:true}));
-  }, [base, actual]);
+  const actual = historial[indice-1];
+  const piezas = useMemo(() => revision ?? actual?.piezas ?? base?.piezas ?? [], [revision, actual, base]);
   const territorios = useMemo(() => [...new Map(piezas.map(p => [p.territorio,p])).values()], [piezas]);
   const completo = id.startsWith("p");
   const pieza = piezas.find(p => completo ? "p" + p.territorio === id : p.id === id);
-  const red = useMemo(() => piezas.flatMap(lados), [piezas]);
+  const malla = useMemo(() => redEdicion(piezas), [piezas]);
+  const {red} = malla;
   const sugerencia = useMemo(() => punto?.lado && sugerirUnion(punto.lado, red), [punto, red]);
-  const modificados = [...new Set(actual?.cambios.map(p => p.codigo))];
+  const motivo = punto && !punto.lado && impedimento(punto.punto, malla);
+  const modificados = useMemo(() => {
+    if (!base || !actual) return [];
+    return [...new Set(piezas.filter((p,i) => p !== base.piezas[i] &&
+      JSON.stringify(p.geometria.coordinates) !== JSON.stringify(base.piezas[i].geometria.coordinates)).map(p => p.codigo))];
+  }, [base, actual, piezas]);
 
   useEffect(() => {
     const ventana = dialogo.current!;
@@ -55,60 +61,116 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
     const controlador = new AbortController();
     obtener<Plano>(ruta, controlador.signal).then(plano => {
       if (controlador.signal.aborted) return;
-      setBase(plano);
+      setBase({...plano, piezas: plano.piezas.slice().sort((a,b) => nombre(a).localeCompare(nombre(b), "es", {numeric:true}))});
       elegir(plano.piezas.some(p => p.territorio === territorio) ? "p" + territorio : "");
     }).catch(e => { if (!controlador.signal.aborted) setError(mensajeErrorEdicion(e)); });
     return () => { controlador.abort(); ventana.close(); };
   }, [territorio]);
 
   useEffect(() => {
-    if (!actual) return;
+    if (!modificados.length) return;
     const avisar = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
     window.addEventListener("beforeunload", avisar);
     return () => window.removeEventListener("beforeunload", avisar);
-  }, [actual]);
+  }, [modificados]);
+
+  const cambiar = useCallback((destino: string) => {
+    elegir(destino);
+    seleccionar(undefined);
+    borrar(false);
+    indicarBorrado(false);
+    setError("");
+  }, []);
+
+  const proponer = useCallback((...nuevos: Paso[]) => {
+    const pasos = [...(modificados.length ? actual.pasos : []), ...nuevos];
+    if (pasos.length > 60) {
+      setError("Llegaste al máximo de 60 ajustes. Guardá los cambios para continuar.");
+      return false;
+    }
+    try {
+      const editadas = nuevos.reduce((prev, paso, i) => aplicarPaso(prev, paso, i ? undefined : malla), piezas);
+      setHistorial(prev => [...prev.slice(0, indice), {pasos, piezas:editadas}]);
+      setIndice(indice+1);
+      indicarBorrado(nuevos.at(-1)?.accion === "quitar");
+      seleccionar(undefined);
+      setError("");
+      return true;
+    } catch (e) {
+      setError(mensajeErrorEdicion(e));
+      return false;
+    }
+  }, [actual, indice, malla, modificados, piezas]);
+
+  function recorrer(n: number) {
+    if (n < 0 || n > historial.length || esperando || accion) return;
+    setIndice(n);
+    indicarBorrado(false);
+    seleccionar(undefined);
+    setError("");
+  }
+  function continuar() {
+    setRevision(undefined);
+    confirmar(undefined);
+  }
 
   function salir() {
     if (esperando) return;
-    if (accion) confirmar(undefined);
+    if (accion) continuar();
     else if (modificados.length) confirmar("salir");
     else cerrar(false);
   }
-  async function enviar(nuevos: Paso[], guardar = false) {
-    if (!base || esperando) return;
-    const pasos = [...(actual?.pasos ?? []), ...nuevos];
-    if (pasos.length > 60) {
-      setError("Guardá esta tanda de cambios antes de hacer más ajustes.");
-      return;
-    }
+  async function enviar(guardar = false) {
+    if (!base || !actual || esperando) return;
     esperar(true);
     setError("");
-    confirmar(undefined);
     seleccionar(undefined);
     try {
       const r = await fetch(ruta, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
-        body: JSON.stringify({ revision: base.revision, pasos, confirmar: guardar }),
+        body: JSON.stringify({ revision: base.revision, pasos:actual.pasos, confirmar: guardar }),
       });
       comprobarRespuestaEdicion(r);
       const respuesta = await r.json();
       if (!r.ok) throw Error(respuesta.detail || "No se pudo validar el ajuste. Revisá el borde.");
       if (guardar) cerrar(true);
-      else setHistorial(prev => [...prev, {pasos, cambios: respuesta.cambios}]);
+      else {
+        const cambios = new Map<string, Pieza>(respuesta.cambios.map((p: Pieza) => [p.id, p]));
+        if (!cambios.size) throw Error("No hay cambios que guardar.");
+        setRevision(base.piezas.map(p => cambios.get(p.id) ?? p));
+        confirmar("guardar");
+      }
     } catch (e) {
+      continuar();
       setError(mensajeErrorEdicion(e));
     } finally {
       esperar(false);
     }
   }
+  // Leaflet retira del DOM el marcador que tenía el foco al reconstruir la capa.
+  useEffect(() => {
+    function atajo(e: KeyboardEvent) {
+      if (!dialogo.current?.open || esperando || accion || e.defaultPrevented ||
+          e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        recorrer(indice + (e.shiftKey ? 1 : -1));
+      } else if (e.key === "Delete" && !e.repeat && punto && !punto.lado) {
+        e.preventDefault();
+        proponer({accion:"quitar", punto:punto.punto});
+      }
+    }
+    window.addEventListener("keydown", atajo);
+    return () => window.removeEventListener("keydown", atajo);
+  });
   return <dialog className="editor-limites" ref={dialogo} aria-label="Editar límites"
     onCancel={e => {e.preventDefault(); salir();}}>
     <div className="limites-interior">
       <header>
         <strong>Editar límites</strong>
         <select aria-label="Territorio o manzana" value={id} disabled={esperando || !!accion}
-          onChange={e => {elegir(e.target.value); seleccionar(undefined); setError("");}}>
+          onChange={e => cambiar(e.target.value)}>
           <option value="">Ver todo el mapa</option>
           {territorios.map(t => <optgroup key={t.territorio} label={"Territorio " + t.codigo}>
             <option value={"p" + t.territorio}>{t.codigo} · Perímetro</option>
@@ -118,19 +180,22 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
         </select>
         <label><input type="checkbox" checked={calles} onChange={e => mostrar(e.target.checked)} /> Calles</label>
         <label><input type="checkbox" checked={iman} onChange={e => activar(e.target.checked)} /> Ajustar a bordes</label>
+        <button type="button" className="modo-borrar" aria-pressed={borrando} disabled={!pieza?.editable || esperando || !!accion}
+          onClick={() => {borrar(!borrando); seleccionar(undefined); indicarBorrado(false); setError("");}}>
+          {borrando ? "Terminar de borrar" : "Borrar puntos"}
+        </button>
         <button type="button" onClick={salir} disabled={esperando}>Cerrar</button>
       </header>
-      <Lienzo {...{piezas, pieza, completo, red, punto, calles, iman, seleccionar, sugerencia}} bloqueado={esperando || !!accion}
-        cambiar={p => {elegir(p); seleccionar(undefined); setError("");}}
-        proponer={paso => void enviar([paso])} />
+      <Lienzo {...{piezas, pieza, completo, malla, punto, calles, iman, seleccionar, sugerencia, borrando, cambiar, proponer}}
+        bloqueado={esperando || !!accion} />
       <footer>
         {error && <div role="alert">{error}</div>}
         {accion ? <>
           <strong>{accion === "salir" ? "¿Descartar los cambios sin guardar?" :
             "¿Actualizar el mapa público de estos territorios? " + modificados.join(", ")}</strong>
-          <button type="button" onClick={() => confirmar(undefined)}>Seguir editando</button>
-          <button type="button" className="principal" onClick={() => accion === "salir" ? cerrar(false) : void enviar([], true)}>
-            {accion === "salir" ? "Descartar" : "Confirmar cambios"}
+          <button type="button" disabled={esperando} onClick={continuar}>Seguir editando</button>
+          <button type="button" className="principal" disabled={esperando} onClick={() => accion === "salir" ? cerrar(false) : void enviar(true)}>
+            {esperando ? "Guardando…" : accion === "salir" ? "Descartar" : "Confirmar cambios"}
           </button>
         </> : <>
           <div role="status">
@@ -138,37 +203,40 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
              !piezas.length ? "Todavía no hay límites dibujados." :
              !pieza ? "Elegí un territorio o una manzana en el mapa." :
              !pieza.editable ? "Límite calculado sin bordes viales completos. Solo consulta." :
+             quitado && !punto && !error ? "Punto quitado. Si ves un número, acercá para separar los puntos." :
+             borrando ? (error ? "" : "Tocá los puntos rojos para quitarlos. Los cuadrados se conservan.") :
+             motivo ? motivo :
              sugerencia ? "La línea verde muestra el borde al que podés unir este tramo." :
              punto?.lado ? "Arrastrá el + o insertá el punto aquí." :
-             punto ? "Vértice seleccionado. Los bordes compartidos se mueven juntos." :
+             punto ? "Arrastrá para mover o pulsá Supr para quitar. Los bordes compartidos se mueven juntos." :
              "Arrastrá un punto, tocá un vértice para quitarlo o usá + para agregar otro. Acercá para ver más."}
-            {modificados.length > 0 && <strong> Sin guardar · {modificados.join(", ")}</strong>}
+            {modificados.length > 0 && <strong> Sin guardar · {actual.pasos.length}/60 · {modificados.join(", ")}</strong>}
           </div>
           {punto && !esperando && (punto.lado ? <>
-            <button type="button" onClick={() => void enviar([{accion:"insertar", punto:punto.punto, destino:punto.punto}])}>Insertar punto</button>
-            {sugerencia && <button type="button" onClick={() => void enviar(sugerencia.pasos)}>
+            <button type="button" onClick={() => proponer({accion:"insertar", punto:punto.punto, destino:punto.punto})}>Insertar punto</button>
+            {sugerencia && <button type="button" onClick={() => proponer(...sugerencia.pasos)}>
               Unir con {nombre(sugerencia.vecino)} (hasta {Math.ceil(sugerencia.distancia)} m)
             </button>}
-          </> : <button type="button" onClick={() => void enviar([{accion:"quitar", punto:punto.punto}])}>Quitar punto</button>)}
-          <button type="button" disabled={!actual || esperando} onClick={() => {
-            setHistorial(historial.slice(0,-1)); seleccionar(undefined); setError("");
-          }}>Deshacer</button>
+          </> : <button type="button" disabled={!!motivo} onClick={() => proponer({accion:"quitar", punto:punto.punto})}>Quitar punto</button>)}
+          <button type="button" disabled={!actual || esperando} onClick={() => recorrer(indice-1)}>Deshacer</button>
+          <button type="button" disabled={indice === historial.length || esperando} onClick={() => recorrer(indice+1)}>Rehacer</button>
           <button className="principal" type="button" disabled={!modificados.length || esperando}
-            onClick={() => confirmar("guardar")}>Guardar límites</button>
+            onClick={() => void enviar()}>Guardar límites</button>
         </>}
       </footer>
     </div>
   </dialog>;
 }
 
-function Lienzo({ piezas, pieza, completo, red, punto, calles, iman, bloqueado, cambiar, proponer, seleccionar, sugerencia }: {
+function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado, borrando, cambiar, proponer, seleccionar, sugerencia }: {
   sugerencia?: ReturnType<typeof sugerirUnion>;
   completo: boolean;
-  piezas: Pieza[]; pieza?: Pieza; red: Lado[]; punto?: Eleccion; calles: boolean; iman: boolean;
-  bloqueado: boolean; cambiar: (id: string) => void; proponer: (p: Paso) => void;
+  piezas: Pieza[]; pieza?: Pieza; malla: ReturnType<typeof redEdicion>; punto?: Eleccion; calles: boolean; iman: boolean;
+  bloqueado: boolean; borrando: boolean; cambiar: (id: string) => void; proponer: (p: Paso) => boolean;
   seleccionar: (p?: Eleccion) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const {red} = malla;
   const mapa = useRef<L.Map | null>(null);
   const anterior = useRef<string | undefined>(undefined);
   const [escala, redibujar] = useState(0);
@@ -205,7 +273,7 @@ function Lienzo({ piezas, pieza, completo, red, punto, calles, iman, bloqueado, 
       const estilo = {fillColor:p.color, fillOpacity:activo ? .42 : .2, weight:activo && !interno ? 3 : 1.5,
         color:activo ? "#9a3702" : "#174562", smoothFactor:0, dashArray:interno ? "4 6" : undefined};
       const pol = L.geoJSON(p.geometria, {
-        interactive:!bloqueado, bubblingMouseEvents:false,
+        interactive:!bloqueado && !borrando, bubblingMouseEvents:false,
         style:estilo,
       }).addTo(capa);
       const texto = document.createElement("span");
@@ -225,13 +293,13 @@ function Lienzo({ piezas, pieza, completo, red, punto, calles, iman, bloqueado, 
       m.fitBounds(seleccion.isValid() ? seleccion : capa.getBounds(), {padding:[36,36], maxZoom:19, animate:false});
     }
     return () => {capa.remove();};
-  }, [piezas, pieza, completo, tramos, bloqueado, cambiar]);
+  }, [piezas, pieza, completo, tramos, bloqueado, borrando, cambiar]);
 
   useEffect(() => {
     const m = mapa.current;
     if (!m || !pieza?.editable || bloqueado) return;
     const grupo = L.layerGroup().addTo(m);
-    const ocupados: L.Point[] = [];
+    const ocupados: {pixel: L.Point; pin: L.Marker; cantidad: number}[] = [];
     const guias = L.polyline([], {color:"#9a3702",weight:4, dashArray:"7 5",interactive:false}).addTo(grupo);
     const otros = red.filter(l => completo ? l.pieza.territorio !== pieza.territorio : l.pieza !== pieza);
     if (sugerencia && punto?.lado) {
@@ -244,18 +312,41 @@ function Lienzo({ piezas, pieza, completo, red, punto, calles, iman, bloqueado, 
       const centro = latlng(pos);
       const pixel = m.latLngToLayerPoint(centro);
       const activo = punto && igual(punto.punto,pos);
-      if (!activo && ocupados.some(otro => otro.distanceTo(pixel) < 23)) return;
-      ocupados.push(pixel);
-      const titulo = lado ? "Agregar vértice" : "Mover o quitar vértice";
-      const icon = L.divIcon({ className:"limite-punto" + (lado ? " intermedio" : "") + (activo ? " elegido" : ""),
-        iconSize:[28,28], html:lado ? "<span>+</span>" : "<span></span>" });
-      const pin = L.marker(centro,{icon,title:titulo,draggable:true,autoPan:true,riseOnHover:true}).addTo(grupo);
-      const elegir = () => seleccionar({punto:pos, lado});
+      const cercano = ocupados.find(otro => otro.pixel.distanceTo(pixel) < 23);
+      if (!activo && cercano) {
+        // Eliminar un vértice puede dejar visible otro que antes quedaba detrás.
+        const el = cercano.pin.getElement();
+        if (!lado && el) {
+          cercano.cantidad++;
+          el.dataset.cantidad = String(cercano.cantidad);
+          el.title = cercano.pin.options.title + " · " + cercano.cantidad + " puntos cercanos. Acercá para separarlos.";
+          el.setAttribute("aria-label", el.title);
+        }
+        return;
+      }
+      const protegido = borrando && impedimento(pos, malla);
+      const titulo = lado ? "Agregar vértice" : protegido || (borrando ? "Quitar vértice" : "Mover o quitar vértice");
+      const clase = lado ? " intermedio" : protegido ? " protegido" : borrando ? " borrar" : "";
+      const icon = L.divIcon({ className:"limite-punto" + clase + (activo ? " elegido" : ""),
+        iconSize:[28,28], html:lado ? "<span>+</span>" : borrando && !protegido ? "<span>−</span>" : "<span></span>" });
+      const pin = L.marker(centro,{icon,title:titulo,draggable:!borrando,autoPan:true,riseOnHover:true}).addTo(grupo);
+      ocupados.push({pixel, pin, cantidad:1});
+      if (activo) pin.getElement()?.focus({preventScroll:true});
+      const elegir = () => {
+        if (borrando) proponer({accion:"quitar", punto:pos});
+        else seleccionar({punto:pos, lado});
+      };
       pin.getElement()?.setAttribute("aria-label", titulo);
       pin.on("click", elegir);
       pin.on("keydown", e => {
-        const key = (e as L.LeafletKeyboardEvent).originalEvent.key;
-        if (key === "Enter" || key === " ") elegir();
+        const evento = (e as L.LeafletKeyboardEvent).originalEvent;
+        if (evento.key === "Delete" && !lado) {
+          L.DomEvent.stop(evento);
+          if (!evento.repeat) proponer({accion:"quitar", punto:pos});
+        } else if (evento.key === "Enter" || evento.key === " ") {
+          L.DomEvent.stop(evento);
+          elegir();
+        }
       });
       function destino() {
         const ll = pin.getLatLng();
@@ -271,7 +362,10 @@ function Lienzo({ piezas, pieza, completo, red, punto, calles, iman, bloqueado, 
       pin.on("dragend", () => {
         const d = destino();
         guias.setLatLngs([]);
-        if (!igual(pos,d)) proponer({accion:lado ? "insertar" : "mover", punto:pos, destino:d});
+        if (igual(pos,d) || !proponer({accion:lado ? "insertar" : "mover", punto:pos, destino:d})) {
+          pin.setLatLng(centro);
+          pin.getElement()?.classList.remove("imantado");
+        }
       });
     }
     const vertices = new Map<string,Position[]>();
@@ -283,9 +377,9 @@ function Lienzo({ piezas, pieza, completo, red, punto, calles, iman, bloqueado, 
       }
     }
     for (const [p,a,b] of vertices.values()) marcador(p,a,b ?? p);
-    for (const lado of tramos) marcador(medio(lado.a,lado.b), lado.a,lado.b,lado);
+    if (!borrando) for (const lado of tramos) marcador(medio(lado.a,lado.b), lado.a,lado.b,lado);
     return () => {grupo.remove();};
-  }, [pieza, completo, tramos, red, escala, punto, iman, bloqueado, proponer, seleccionar, sugerencia]);
+  }, [pieza, completo, tramos, red, malla, escala, punto, iman, bloqueado, borrando, proponer, seleccionar, sugerencia]);
   return <div className="limites-mapa">
     <div ref={ref} aria-label="Mapa de edición de límites" />
     {fallo && calles && <small>Fondo de calles no disponible</small>}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ajustar, lados, perimetro, sugerirUnion } from "../src/lib/limites.ts";
+import { ajustar, aplicarPaso, impedimento, lados, perimetro, redEdicion, sugerirUnion } from "../src/lib/limites.ts";
 
 function cuadro(id, x, territorio = 1) {
   const y = -34.9;
@@ -32,4 +32,47 @@ test("el imán elige una esquina o proyecta el punto sobre un eje cercano", () =
   assert.deepEqual(ajustar([-56.099001,-34.900001],[0,0],lados(b),1),esquina);
   assert.deepEqual(ajustar([-56.099001,-34.8995],[0,0],lados(b),1),[-56.099,-34.8995]);
   assert.deepEqual(ajustar([-56.1,-34.9],[0,0],lados(b),1),[-56.1,-34.9]);
+});
+
+const pieza = (id, aro) => ({id, editable:true, geometria:{type:"Polygon", coordinates:[aro]}});
+const aro = p => p.geometria.coordinates[0];
+const oeste = pieza("oeste",[[0,0],[1,0],[1,1],[0,1],[0,0]]);
+const este = pieza("este",[[1,0],[2,0],[2,1],[1,1],[1,.75],[1,0]]);
+
+test("edición continua mantiene las divisiones y el historial de los dos lados", () => {
+  const base = [oeste,este,a];
+  const uno = aplicarPaso(base,{accion:"insertar", punto:[1,.5], destino:[1.1,.5]});
+  const dos = aplicarPaso(uno,{accion:"mover", punto:[1.1,.5], destino:[.9,.5]});
+  const tres = aplicarPaso(dos,{accion:"quitar", punto:[.9,.5]});
+  const cuatro = aplicarPaso(tres,{accion:"quitar", punto:[1,.75]});
+  assert.equal(aro(base[0]).length,5);
+  assert.deepEqual(aro(uno[0]).slice(2,4),[[1.1,.5],[1,.75]]);
+  assert.deepEqual(aro(dos[1]).slice(-3),[[1,.75],[.9,.5],[1,0]]);
+  assert.deepEqual(aro(tres[1]),aro(este));
+  assert.deepEqual(aro(cuatro[0]),aro(oeste));
+  assert.equal(aro(cuatro[1]).length,5);
+  assert.equal(cuatro[2],a);
+});
+
+test("al quitar el vértice de cierre desaparecen las dos referencias y se cierra el anillo", () => {
+  const [triangulo] = aplicarPaso([oeste],{accion:"quitar", punto:[0,0]});
+  assert.deepEqual(aro(triangulo),[[1,0],[1,1],[0,1],[1,0]]);
+  assert.throws(() => aplicarPaso([triangulo],{accion:"quitar", punto:[1,0]}),/tres vértices/);
+  assert.throws(() => aplicarPaso([oeste,este],{accion:"quitar", punto:[1,0]}),/cruce/);
+  assert.match(impedimento([1,.75],redEdicion([{...oeste,editable:false},este])),/solo lectura/);
+});
+
+test("las ramas colineales subdivididas no se confunden con un cruce", () => {
+  const lado = pieza("lado",[[0,0],[1,0],[1,.5],[1,1],[0,1],[0,0]]);
+  const [izq,der] = aplicarPaso([lado,este],{accion:"quitar",punto:[1,.5]});
+  assert.deepEqual(aro(izq),[[0,0],[1,0],[1,.75],[1,1],[0,1],[0,0]]);
+  assert.deepEqual(aro(der),aro(este));
+});
+
+test("al mover sobre un tramo se incorpora el punto al vecino, incluso en un multipolígono", () => {
+  const lejano = { ...este, geometria:{type:"MultiPolygon", coordinates:[este.geometria.coordinates]} };
+  const isla = pieza("isla",[[.1,0],[.8,.5],[.1,1],[.1,0]]);
+  const [,actual] = aplicarPaso([isla,lejano],{accion:"mover",punto:[.8,.5],destino:[1,.5]});
+  assert.deepEqual(actual.geometria.coordinates[0][0].at(-2),[1,.5]);
+  assert.throws(() => aplicarPaso([oeste],{accion:"mover",punto:[1,0],destino:[1,1]}),/Ya hay un punto/);
 });

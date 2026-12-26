@@ -56,6 +56,28 @@ class EditorLimitesTests(TestCase):
                                           "destino": punto}).status_code, 400)
         self.assertFalse(LogEntry.objects.exists())
 
+    def test_varios_borrados_incluido_cierre_y_frontera_compartida(self):
+        self.a.geometria["coordinates"][0] = [[0, 0], [.3, 0], [.6, 0], [1, 0],
+                                               [1, .5], [1, 1], [0, 1], [0, 0]]
+        self.a.save()
+        self.b.geometria["coordinates"][0].insert(-1, [1, .5])
+        self.b.save()
+        self.revision = self.client.get(self.url).json()["revision"]
+        pasos = [{"accion": "quitar", "punto": p} for p in ([0, 0], [.6, 0], [1, .5])]
+        preview = self.enviar(*pasos, confirmar=False)
+        self.assertEqual(preview.status_code, 200, preview.content)
+        self.assertEqual(self.client.get(self.url).json()["revision"], self.revision)
+        self.assertEqual(self.enviar(*pasos, {"accion": "quitar", "punto": [1, 1]}).status_code, 400)
+        self.assertFalse(LogEntry.objects.exists())
+        self.assertEqual(self.client.get(self.url).json()["revision"], self.revision)
+        self.assertEqual(self.enviar(*pasos).status_code, 200)
+        resultado = self.client.get(self.url).json()["piezas"]
+        self.assertEqual(resultado, preview.json()["cambios"])
+        self.assertEqual(resultado[0]["geometria"]["coordinates"][0],
+                         [[.3, 0], [1, 0], [1, 1], [0, 1], [.3, 0]])
+        self.assertEqual(resultado[1]["geometria"], cuadro(1, 2))
+        self.assertEqual(LogEntry.objects.count(), 2)
+
     def test_manzanas_comparten_vertice_y_se_conserva_catastro(self):
         for i, t in enumerate([self.a, self.b]):
             t.definido_por_manzanas = t.delimitado_por_ejes = True

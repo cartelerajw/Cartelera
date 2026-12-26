@@ -29,6 +29,117 @@ export function lados(p: Pieza) {
 }
 export type Lado = ReturnType<typeof lados>[number];
 
+// Misma tolerancia que edicion_limites.interior para una proyección redondeada.
+function interior(p: Position, a: Position, b: Position) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
+  return t > 0 && t < 1 && Math.abs(a[0] + dx*t - p[0]) < 1e-11 && Math.abs(a[1] + dy*t - p[1]) < 1e-11;
+}
+
+// Una frontera puede estar dividida de forma distinta a cada lado. Tomamos
+// el vecino más próximo en cada tramo antes de contar las ramas del cruce.
+function cortes(a: Position, b: Position, vertices: Position[]) {
+  return vertices.filter(p => interior(p, a, b))
+    .sort((p,q) => ((p[0]-q[0])*(b[0]-a[0]) + (p[1]-q[1])*(b[1]-a[1])));
+}
+
+export function redEdicion(piezas: Pieza[]) {
+  const red = piezas.flatMap(lados);
+  const vertices = [...new Map(red.map(l => [l.a.join(","), l.a])).values()];
+  return {red, vertices};
+}
+type RedEdicion = ReturnType<typeof redEdicion>;
+
+export function impedimento(punto: Position, {red, vertices}: RedEdicion) {
+  const ramas = new Set<string>();
+  for (const {a,b,pieza} of red) {
+    if (!igual(punto,a) && !igual(punto,b) && !interior(punto,a,b)) continue;
+    if (!pieza.editable) return "El punto pertenece a un límite de solo lectura.";
+    for (const p of [a,b]) {
+      if (igual(p,punto)) continue;
+      ramas.add((cortes(punto,p,vertices)[0] ?? p).join(","));
+    }
+    if (igual(punto,a) && anillos(pieza).some(aro => aro.length <= 4 && aro.includes(a))) {
+      return "Este contorno necesita sus tres vértices. Podés mover el punto o agregar otro antes de quitarlo.";
+    }
+  }
+  if (ramas.size !== 2) return "En este cruce se unen varios bordes. Podés moverlo, pero no quitarlo.";
+}
+
+// Borrador local: conservar las piezas intactas por referencia para deshacer.
+// Django sigue validando la topología completa al revisar y al confirmar.
+export function aplicarPaso(piezas: Pieza[], paso: Paso, malla = redEdicion(piezas)): Pieza[] {
+  const {punto, accion, destino} = paso;
+  if (accion === "quitar") {
+    const motivo = impedimento(punto, malla);
+    if (motivo) throw Error(motivo);
+  }
+  const existe = malla.vertices.some(v => igual(v, punto));
+  if (accion === "insertar" && existe) throw Error("Ya existe un vértice allí. Mové ese punto.");
+  if (accion !== "insertar" && !existe) throw Error("Elegí un vértice del mapa.");
+  const afectados = new Set<Pieza>();
+  for (const {a,b,pieza} of malla.red) {
+    if (igual(a,punto) || interior(punto,a,b)) {
+      if (!pieza.editable) throw Error("El punto pertenece a un límite de solo lectura.");
+      afectados.add(pieza);
+    }
+  }
+  if (!afectados.size) throw Error("Volvé a elegir el tramo.");
+
+  function modificar(aro: Position[]) {
+    const nuevo: Position[] = [];
+    for (let i = 0; i < aro.length - 1; i++) {
+      const a = aro[i], b = aro[i+1];
+      if (!igual(a,punto) && !igual(b,punto) && !interior(punto,a,b)) {
+        nuevo.push(a);
+        continue;
+      }
+      const tramo = [a, ...cortes(a,b,malla.vertices), b];
+      for (let j = 0; j < tramo.length - 1; j++) {
+        const v = tramo[j];
+        if (igual(v,punto)) {
+          if (destino) nuevo.push(destino);
+        } else {
+          nuevo.push(v);
+          if (destino && interior(punto,v,tramo[j+1])) nuevo.push(destino);
+        }
+      }
+    }
+    nuevo.push(nuevo[0]);
+    if (nuevo.length < 4) throw Error("El contorno necesita al menos tres vértices.");
+    if (nuevo.some((v,i) => i && igual(v,nuevo[i-1]))) throw Error("Ya hay un punto ahí. Usá Quitar punto para unir los tramos.");
+    return nuevo;
+  }
+
+  function actualizar(aro: Position[], pieza: Pieza) {
+    const resultado = afectados.has(pieza) ? modificar(aro) : aro;
+    if (!destino) return resultado;
+    // Si se ajusta a otro borde, insertar también el vértice en el vecino.
+    let dividido: Position[] | undefined;
+    for (let i = resultado.length - 2; i >= 0; i--) {
+      if (interior(destino, resultado[i], resultado[i+1])) {
+        dividido ??= resultado.slice();
+        dividido.splice(i+1, 0, destino);
+      }
+    }
+    return dividido ?? resultado;
+  }
+  return piezas.map(p => {
+    if (!p.editable) return p;
+    let cambio = false;
+    const transformar = (aro: Position[]) => {
+      const siguiente = actualizar(aro, p);
+      if (siguiente !== aro) cambio = true;
+      return siguiente;
+    };
+    const g = p.geometria;
+    const geometria = g.type === "Polygon"
+      ? {...g, coordinates:g.coordinates.map(transformar)}
+      : {...g, coordinates:g.coordinates.map(pol => pol.map(transformar))};
+    return cambio ? {...p, geometria} : p;
+  });
+}
+
 // Un tramo de dos manzanas del mismo territorio es interior, aun si los
 // anillos se recorren en sentidos opuestos.
 export function perimetro(red: Lado[], territorio: number) {
