@@ -9,6 +9,7 @@ from django.test import TestCase
 from shapely.geometry import shape
 
 from predicacion.models import ContornoManzana, Manzana, TelefonoManzana, Territorio, TrabajoTerritorial
+from predicacion.organizar_mapa import etiqueta_automatica
 from .test_editor_limites import cuadro
 
 
@@ -55,6 +56,88 @@ class OrganizarMapaTests(TestCase):
         self.assertEqual(d.color, "#234567")
         self.assertTrue(LogEntry.objects.exists())
         self.enviar(*pasos, estado=409)
+
+    def test_renombrar_sin_mover_ni_recrear(self):
+        x = self.a.manzanas.get(etiqueta="X")
+        op = {"accion": "renombrar_manzana", "territorio": self.a.pk, "puntos": [x.pk], "letra": " A1 "}
+        preview = self.enviar(op, confirmar=False)
+        self.assertEqual(preview["avisos"], ["Territorio A · X → A1"])
+        self.assertTrue(self.a.manzanas.filter(pk=x.pk, etiqueta="X").exists())
+        self.assertFalse(LogEntry.objects.exists())
+        self.enviar(op)
+        self.assertTrue(self.a.manzanas.filter(pk=x.pk, etiqueta="A1", contorno=x.contorno).exists())
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.geometria, cuadro(0, 2))
+        self.assertIn("renombrar_manzana", LogEntry.objects.get().change_message)
+        self.enviar(op, estado=409)
+
+    def test_intercambio_atomico_conserva_historial_y_telefonos(self):
+        x, y = self.a.manzanas.order_by("etiqueta")
+        tel = TelefonoManzana.objects.create(manzana=x, numero="FICTICIO")
+        trabajo = TrabajoTerritorial.objects.create(territorio=self.a, fecha=date(2026, 1, 1))
+        trabajo.manzanas.add(y)
+        op = {"accion": "intercambiar_etiquetas", "territorio": self.a.pk, "puntos": [x.pk, y.pk]}
+        with patch("predicacion.edicion_limites.recalcular_limites", side_effect=ValidationError("Prueba")):
+            self.enviar(op, estado=400)
+        self.assertEqual(self.a.manzanas.get(pk=x.pk).etiqueta, "X")
+        self.assertEqual(self.a.manzanas.get(pk=y.pk).etiqueta, "Y")
+        self.enviar(op)
+        tel.refresh_from_db()
+        self.assertEqual((tel.manzana_id, tel.manzana.etiqueta, tel.manzana.contorno_id), (x.pk, "Y", x.contorno_id))
+        marcado = trabajo.manzanas.get()
+        self.assertEqual((marcado.pk, marcado.etiqueta, marcado.contorno_id), (y.pk, "X", y.contorno_id))
+
+    def test_renumerar_orden_geografico_y_reservas(self):
+        x, y = self.a.manzanas.order_by("etiqueta")
+        Manzana.objects.create(territorio=self.a, etiqueta="a", activa=False)
+        self.revision = self.client.get(self.url).json()["revision"]
+        op = {"accion": "renumerar_manzanas", "territorio": self.a.pk, "formato": "letras"}
+        trazo = {"accion": "dibujar", "territorio": self.a.pk, "letra": "Norte",
+                 "trazo": [[1, 1], [2, 1], [2, 2], [1, 2]]}
+        self.enviar(trazo, op)
+        self.assertEqual(self.a.manzanas.get(pk=x.pk).etiqueta, "C")
+        self.assertEqual(self.a.manzanas.get(pk=y.pk).etiqueta, "D")
+        self.assertTrue(self.a.manzanas.filter(etiqueta="B", latitud__gt=1).exists())
+        self.assertEqual(etiqueta_automatica(26, "letras"), "Z")
+        self.assertEqual(etiqueta_automatica(27, "letras"), "AA")
+        self.revision = self.client.get(self.url).json()["revision"]
+        self.enviar({**op, "formato": "numeros"})
+        self.assertEqual(self.a.manzanas.get(pk=x.pk).etiqueta, "2")
+        self.assertEqual(self.a.manzanas.get(pk=y.pk).etiqueta, "3")
+        self.assertTrue(self.a.manzanas.filter(etiqueta="a", activa=False).exists())
+
+    def test_etiqueta_individual_en_fusion_y_reutilizacion(self):
+        x, y = self.a.manzanas.order_by("etiqueta")
+        renombrar = {"accion": "renombrar_manzana", "territorio": self.a.pk}
+        self.enviar({"accion": "fusionar_manzanas", "ids": [self.clave("AX"), self.clave("AY")]},
+                    {**renombrar, "puntos": [y.pk], "letra": "Patio"},
+                    {**renombrar, "puntos": [x.pk], "letra": "Y"})
+        x.refresh_from_db()
+        y.refresh_from_db()
+        self.assertEqual((x.etiqueta, y.etiqueta), ("Y", "Patio"))
+        self.assertEqual(x.contorno_id, y.contorno_id)
+
+    def test_traslado_y_renumeracion_en_el_mismo_lote(self):
+        primero, segundo = self.a.manzanas.order_by("etiqueta")
+        self.enviar({"accion": "renombrar_manzana", "territorio": self.a.pk,
+                     "puntos": [primero.pk], "letra": "1"})
+        self.revision = self.client.get(self.url).json()["revision"]
+        self.enviar({"accion": "trasladar", "ids": [self.clave("AX")], "territorio": self.b.pk},
+                    {"accion": "renumerar_manzanas", "territorio": self.a.pk, "formato": "numeros"})
+        self.assertEqual(self.a.manzanas.get(pk=segundo.pk).etiqueta, "1")
+        self.assertEqual(self.b.manzanas.get(pk=primero.pk).etiqueta, "1")
+
+    def test_etiquetas_invalidas_y_ajenas(self):
+        x = self.a.manzanas.get(etiqueta="X")
+        ajena = self.b.manzanas.first()
+        op = {"accion": "renombrar_manzana", "territorio": self.a.pk, "puntos": [x.pk], "letra": "Z"}
+        for letra in ("y", "X", " ", "L"*51):
+            self.enviar({**op, "letra": letra}, estado=400)
+        self.enviar({**op, "puntos": [ajena.pk]}, estado=400)
+        for puntos in ([x.pk], [x.pk, x.pk], [x.pk, ajena.pk]):
+            self.enviar({"accion": "intercambiar_etiquetas", "territorio": self.a.pk, "puntos": puntos}, estado=400)
+        self.assertEqual(self.client.get(self.url).json()["revision"], self.revision)
+        self.assertFalse(LogEntry.objects.exists())
 
     def test_fusionar_conserva_identidad_y_telefonos(self):
         punto = self.a.manzanas.get(etiqueta="Y")

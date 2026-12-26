@@ -2,6 +2,9 @@ import type { Position } from "geojson";
 import type { Pieza } from "../lib/limites";
 
 export const herramientas = {
+  renombrar_manzana: "Renombrar manzana",
+  intercambiar_etiquetas: "Intercambiar etiquetas",
+  renumerar_manzanas: "Renumerar manzanas",
   dibujar: "Dibujar manzana",
   dividir: "Dividir manzana",
   fusionar_manzanas: "Fusionar manzanas",
@@ -16,11 +19,16 @@ type Accion = keyof typeof herramientas;
 export type TareaMapa = {
   accion: Accion; ids: string[]; trazo: Position[];
   territorio?: number; codigo: string; color: string; letra: string;
+  puntos?: number[]; formato?: "letras" | "numeros";
 };
 export type OperacionMapa = Partial<TareaMapa> & { accion: Accion };
 
+export function esEtiquetado(a: Accion) {
+  return a === "renombrar_manzana" || a === "intercambiar_etiquetas" || a === "renumerar_manzanas";
+}
+
 export function porTerritorio(a: Accion) {
-  return a === "fusionar_territorios" || a === "editar_territorio" || a === "baja_territorio";
+  return a === "fusionar_territorios" || a === "editar_territorio" || a === "baja_territorio" || a === "renumerar_manzanas";
 }
 
 export function iniciar(accion: Accion, pieza?: Pieza): TareaMapa {
@@ -30,6 +38,14 @@ export function iniciar(accion: Accion, pieza?: Pieza): TareaMapa {
 }
 
 export function marcar(t: TareaMapa, p: Pieza): TareaMapa {
+  if (esEtiquetado(t.accion)) {
+    if (!p.editable || !p.puntos?.length) return t;
+    const primero = t.territorio === p.territorio ? t.puntos?.[0] : undefined;
+    const otro = p.puntos.find(pk => pk !== primero);
+    const puntos = t.accion === "intercambiar_etiquetas" && primero && otro
+      ? [primero, otro] : [p.puntos[0]];
+    return {...t, territorio:p.territorio, puntos, letra:p.letras[0]};
+  }
   if (t.accion === "editar_territorio" || t.accion === "baja_territorio") {
     return {...t, territorio:p.territorio, codigo:p.codigo, color:p.color};
   }
@@ -43,6 +59,9 @@ export function trazando(t: TareaMapa) {
 }
 
 const indicaciones: Record<Accion,string> = {
+  renombrar_manzana:"Tocá una manzana y escribí su nueva etiqueta.",
+  intercambiar_etiquetas:"Elegí dos etiquetas del mismo territorio. Cada manzana conserva su historial y sus teléfonos.",
+  renumerar_manzanas:"Tocá un territorio. Se ordena de norte a sur y, a igual altura, de oeste a este. Se omiten las etiquetas de baja.",
   dibujar:"Marcá las esquinas en orden. El último punto se une al primero.",
   dividir:"Elegí una manzana y marcá dos puntos de la recta de corte. La letra nueva va en la segunda parte.",
   fusionar_manzanas:"Tocá manzanas vecinas del mismo territorio. Compartirán contorno y conservarán sus letras e historial.",
@@ -59,6 +78,59 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
   cambiar:(t:TareaMapa)=>void; cancelar:()=>void; aplicar:(op:OperacionMapa)=>void;
 }) {
   const {accion, ids, territorio, codigo, color, letra, trazo} = t;
+  if (esEtiquetado(accion)) {
+    const opciones = piezas.filter(p => p.territorio === territorio)
+      .flatMap(p => p.puntos?.map((pk,i) => ({pk, nombre:p.letras[i]})) ?? []);
+    const [primero, segundo] = t.puntos ?? [];
+    const actual = opciones.find(o => o.pk === primero)?.nombre;
+    const intercambio = accion === "intercambiar_etiquetas";
+    const automatico = accion === "renumerar_manzanas";
+    const formato = t.formato ?? "letras";
+    const valido = automatico || (intercambio ? segundo && primero !== segundo : letra.trim() && letra.trim() !== actual);
+    const op = automatico ? {accion, territorio, formato} : intercambio
+      ? {accion, territorio, puntos:[primero, segundo]} : {accion, territorio, puntos:[primero], letra};
+    return <div className="mapa-operacion">
+      <div role="status">{indicaciones[accion]}</div>
+      <label>Territorio
+        <select value={territorio ?? ""} onChange={e => {
+          const p = territorios.find(p => p.territorio === Number(e.target.value));
+          if (p) cambiar(marcar({...t,puntos:[]},p));
+        }}>
+          <option value="" disabled>Elegí un territorio</option>
+          {territorios.filter(p => p.editable && p.puntos?.length).map(p =>
+            <option key={p.territorio} value={p.territorio}>{p.codigo}</option>)}
+        </select>
+      </label>
+      {automatico ? <label>Numeración
+        <select value={formato} onChange={e => cambiar({...t, formato:e.target.value === "numeros" ? "numeros" : "letras"})}>
+          <option value="letras">A, B, C…</option>
+          <option value="numeros">1, 2, 3…</option>
+        </select>
+      </label> : <>
+        <label>{intercambio ? "Primera etiqueta" : "Etiqueta actual"}
+          <select disabled={!territorio} value={primero ?? ""} onChange={e => {
+            const pk = Number(e.target.value);
+            cambiar({...t,puntos:segundo && segundo !== pk ? [pk,segundo] : [pk],
+              letra:opciones.find(o => o.pk === pk)?.nombre ?? ""});
+          }}>
+            {opciones.map(o => <option key={o.pk} value={o.pk}>{o.nombre}</option>)}
+          </select>
+        </label>
+        {intercambio ? <label>Segunda etiqueta
+          <select disabled={!primero} value={segundo ?? ""} onChange={e => cambiar({...t,puntos:[primero,Number(e.target.value)]})}>
+            <option value="" disabled>Elegí otra</option>
+            {opciones.filter(o => o.pk !== primero).map(o => <option key={o.pk} value={o.pk}>{o.nombre}</option>)}
+          </select>
+        </label> : <label>Etiqueta nueva
+          <input maxLength={50} disabled={!primero} value={letra} onFocus={e => e.target.select()}
+            onChange={e => cambiar({...t,letra:e.target.value})}/>
+        </label>}
+      </>}
+      <button type="button" onClick={cancelar}>Cancelar</button>
+      <button type="button" className="principal" disabled={!territorio || !valido}
+        onClick={() => aplicar(op)}>Aplicar al borrador</button>
+    </div>;
+  }
   const dibujo = accion === "dibujar";
   const corte = accion === "dividir";
   const mover = accion === "trasladar" || accion === "fusionar_territorios";

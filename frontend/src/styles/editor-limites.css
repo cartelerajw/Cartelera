@@ -60,6 +60,8 @@ dialog.editor-limites {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.limites-interior .avisos-mapa { max-height: 12dvh; overflow: auto; }
+.mapa-operacion select { min-width: 0; }
 .mapa-operacion label { display: grid; gap: .25rem; min-width: 0; font-size: .9rem; }
 .mapa-operacion input, .mapa-operacion select {
   width: 10rem;

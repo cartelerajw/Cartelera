@@ -12,7 +12,7 @@ from shapely.geometry import Polygon, shape
 
 from config.panel import bloquear_edicion
 from .models import ContornoManzana, Manzana, Territorio, validar_geometria
-from .organizar_mapa import Organizacion
+from .organizar_mapa import ETIQUETAS, Organizacion
 from .traslado_manzanas import OrigenModificado, recalcular_limites
 
 
@@ -47,7 +47,9 @@ def documento(bloquear=False):
             # Nunca sustituir un límite calculado con una copia que se perdería al trasladar.
             piezas.append({**base, "id": f"t{t.pk}", "letras": [],
                            "geometria": t.geometria, "editable": not t.definido_por_manzanas})
-    estado = [piezas, [t.geometria for t in territorios]]
+    # Una baja reserva la etiqueta y puede alterar la numeración automática.
+    reservas = list(filas(Manzana).filter(activa=False).values_list("territorio_id", "etiqueta"))
+    estado = [piezas, [t.geometria for t in territorios], reservas]
     revision = hashlib.sha256(json.dumps(estado, sort_keys=True).encode()).hexdigest()
     return {"revision": revision, "piezas": piezas}
 
@@ -153,6 +155,17 @@ def preparar(base, pasos):
         else:
             plan.aplicar(paso, numero)
     cambios = [p for p in piezas if p != iniciales.get(p["id"])]
+    # Mostrar el resultado neto, aun cuando se traslada y renumera en el mismo lote.
+    previas = {pk: (p["codigo"], letra) for p in iniciales.values()
+               for pk, letra in zip(p.get("puntos", []), p["letras"])}
+    for p in cambios:
+        for pk, letra in zip(p.get("puntos", []), p["letras"]):
+            if pk in previas and previas[pk][1] != letra:
+                codigo, anterior = previas[pk]
+                origen = anterior if codigo == p["codigo"] else f"{codigo} · {anterior}"
+                plan.avisos.append(f"Territorio {p['codigo']} · {origen} → {letra}")
+    if all(paso["accion"] in ETIQUETAS for paso in pasos):
+        return plan, cambios
     originales = {p["id"]: make_valid(shape(p["geometria"])) for p in base["piezas"]}
     actuales = {p["id"]: originales[p["id"]] for p in piezas if p["id"] in originales}
     for p in cambios:

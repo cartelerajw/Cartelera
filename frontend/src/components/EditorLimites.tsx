@@ -5,7 +5,7 @@ import { obtener } from "../lib/cartelera";
 import { comprobarRespuestaEdicion, leerTokenCsrf, mensajeErrorEdicion } from "../lib/api";
 import { ajustar, aplicarPaso, igual, impedimento, lados, medio, perimetro, redEdicion, sugerirUnion } from "../lib/limites";
 import type { Lado, Paso, Pieza } from "../lib/limites";
-import { HerramientasMapa, herramientas, iniciar, marcar, porTerritorio, trazando } from "./HerramientasMapa";
+import { HerramientasMapa, herramientas, iniciar, marcar, porTerritorio, trazando, esEtiquetado } from "./HerramientasMapa";
 import type { OperacionMapa, TareaMapa } from "./HerramientasMapa";
 import "../styles/editor-limites.css";
 
@@ -156,7 +156,8 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
         setIndice(indice+1);
         tareaActual(undefined);
         avisar(respuesta.avisos ?? []);
-        if (!respuesta.piezas.some((p:Pieza) => p.id === id || "p"+p.territorio === id)) cambiar("");
+        if (esEtiquetado(operacion.accion)) cambiar("p" + operacion.territorio);
+        else if (!respuesta.piezas.some((p:Pieza) => p.id === id || "p"+p.territorio === id)) cambiar("");
       }
       else {
         setRevision(respuesta.piezas);
@@ -206,7 +207,8 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
           value={tarea?.accion ?? ""} onChange={e => {
             cambiar(id);
             const tipo = e.target.value as TareaMapa["accion"];
-            tareaActual(iniciar(tipo, pieza?.editable && (!completo || porTerritorio(tipo) || tipo === "dibujar") ? pieza : undefined));
+            const inicial = iniciar(tipo, pieza?.editable && (!completo || porTerritorio(tipo) || tipo === "dibujar") ? pieza : undefined);
+            tareaActual(inicial);
           }}>
           <option disabled value="">Manzanas y territorios…</option>
           {Object.entries(herramientas).map(([k,v]) =>
@@ -235,7 +237,7 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
           </button>
         </> : tarea ? (esperando ? <div role="status">Comprobando el cambio…</div> :
           <HerramientasMapa t={tarea} piezas={piezas} territorios={territorios} alta={!!base?.alta_territorio}
-            cambiar={tareaActual} cancelar={() => {tareaActual(undefined);setError("");}}
+            cambiar={t => {tareaActual(t);setError("");}} cancelar={() => {tareaActual(undefined);setError("");}}
             aplicar={op => void enviar(false, op)} />) : <>
           <div role="status">
             {esperando ? "Comprobando límites…" : !base ? (error ? "" : "Cargando mapa…") :
@@ -313,7 +315,9 @@ function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado
     const seleccion = L.latLngBounds([]);
     for (const p of piezas) {
       const representante = tarea?.accion === "fusionar_territorios" ? piezas.find(q => q.territorio === p.territorio)! : p;
+      const etiquetando = tarea && esEtiquetado(tarea.accion);
       const activo = tarea ? tarea.ids.includes(representante.id) ||
+        (etiquetando && p.puntos?.some(pk => tarea.puntos?.includes(pk))) ||
         (porTerritorio(tarea.accion) && tarea.territorio === p.territorio)
         : completo ? p.territorio === pieza?.territorio : p === pieza;
       const interno = !tarea && activo && completo && p.letras.length > 0;
@@ -325,7 +329,7 @@ function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado
       }).addTo(capa);
       const texto = document.createElement("span");
       texto.textContent = interno ? p.letras.join(", ") : nombre(p);
-      pol.bindTooltip(texto, activo && p.letras.length
+      pol.bindTooltip(texto, (activo || (etiquetando && p.territorio === tarea.territorio)) && p.letras.length
         ? {permanent:true, direction:"center", className:"limite-letra"}
         : {sticky:true});
       pol.on("click", () => {

@@ -27,6 +27,9 @@ class Vertice(serializers.Serializer):
 
 
 OPERACIONES = {
+    "renombrar_manzana": {"territorio", "puntos", "letra"},
+    "intercambiar_etiquetas": {"territorio", "puntos"},
+    "renumerar_manzanas": {"territorio", "formato"},
     "dibujar": {"trazo", "letra"},
     "dividir": {"ids", "trazo", "letra"},
     "fusionar_manzanas": {"ids"},
@@ -42,6 +45,8 @@ OPERACIONES = {
 class Operacion(serializers.Serializer):
     accion = serializers.ChoiceField(choices=list(OPERACIONES))
     territorio = serializers.IntegerField(required=False)
+    puntos = serializers.ListField(child=serializers.IntegerField(), min_length=1, max_length=2, required=False)
+    formato = serializers.ChoiceField(choices=["letras", "numeros"], required=False)
     ids = serializers.ListField(child=serializers.RegexField(r"^[mn][1-9][0-9]{0,18}$"),
                                 min_length=1, max_length=500, required=False)
     codigo = serializers.CharField(max_length=30, required=False)
@@ -58,6 +63,10 @@ class Operacion(serializers.Serializer):
             campos = campos | ({"territorio"} if datos.get("territorio") else {"codigo", "color"})
         if set(datos) != campos | {"accion"} or datos.get("territorio") == 0:
             raise ValidationError("Completá los datos de la operación.")
+        if "puntos" in campos:
+            cantidad = 1 if accion == "renombrar_manzana" else 2
+            if len(datos["puntos"]) != cantidad or len(set(datos["puntos"])) != cantidad:
+                raise ValidationError("Revisá las etiquetas seleccionadas.")
         if accion in ("dividir", "baja_manzana") and len(datos["ids"]) != 1:
             raise ValidationError("Elegí una manzana.")
         if accion == "fusionar_manzanas" and len(datos["ids"]) < 2:

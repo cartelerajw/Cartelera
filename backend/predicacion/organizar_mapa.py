@@ -1,5 +1,5 @@
 """Operaciones sobre una copia del mapa. Los ids negativos solo viven en el borrador."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 from uuid import uuid4
 
@@ -9,6 +9,19 @@ from shapely.geometry import LineString, Point, Polygon, shape
 from shapely.ops import split
 
 from .models import ContornoManzana, Manzana, Territorio
+
+
+ETIQUETAS = {"renombrar_manzana", "intercambiar_etiquetas", "renumerar_manzanas"}
+
+
+def etiqueta_automatica(numero, formato):
+    if formato == "numeros":
+        return str(numero)
+    letras = ""
+    while numero:
+        numero, resto = divmod(numero - 1, 26)
+        letras = chr(65 + resto) + letras
+    return letras
 
 
 def geometria(forma):
@@ -46,9 +59,9 @@ class Organizacion:
         self.bajas = set()
         self.absorbidos = set()
         self.originales = {p["id"]: p["territorio"] for p in piezas}
-        self.reservadas = defaultdict(set)
+        self.reservadas = defaultdict(Counter)
         for tid, letra in Manzana.objects.values_list("territorio_id", "etiqueta"):
-            self.reservadas[tid].add(letra.casefold())
+            self.reservadas[tid][letra.casefold()] += 1
         self.codigos = {c.casefold() for c in Territorio.objects.values_list("codigo", flat=True)}
 
     def grupo(self, tid):
@@ -69,21 +82,63 @@ class Organizacion:
         for p in seleccion:
             ocupadas = self.reservadas[destino["territorio"]]
             for i, letra in enumerate(p["letras"]):
+                self.reservadas[p["territorio"]][letra.casefold()] -= 1
                 nueva, n = letra, 1
-                while nueva.casefold() in ocupadas:
+                while ocupadas[nueva.casefold()]:
                     sufijo = f" ({p['codigo']}{', '+str(n) if n > 1 else ''})"
                     nueva = letra[:50-len(sufijo)] + sufijo
                     n += 1
-                if nueva != letra:
-                    self.avisos.append(f"{p['codigo']} · {letra} pasa a {destino['codigo']} · {nueva}.")
-                ocupadas.add(nueva.casefold())
+                ocupadas[nueva.casefold()] += 1
                 p["letras"][i] = nueva
             p.update(destino)
+
+    def etiquetar(self, paso, grupo):
+        exigir(all(p.get("puntos") for p in grupo), "Elegí un territorio con manzanas editables.")
+        indices = {pk: (p, i) for p in grupo for i, pk in enumerate(p["puntos"])}
+        seleccion = paso.get("puntos", list(indices))
+        exigir(all(pk in indices for pk in seleccion), "Las etiquetas deben ser del mismo territorio.")
+        ocupadas = self.reservadas[paso["territorio"]]
+        anteriores = {}
+        for pk in seleccion:
+            pieza, i = indices[pk]
+            anteriores[pk] = pieza["letras"][i]
+            ocupadas[anteriores[pk].casefold()] -= 1
+        if paso["accion"] == "renombrar_manzana":
+            nuevas = {seleccion[0]: paso["letra"]}
+        elif paso["accion"] == "intercambiar_etiquetas":
+            a, b = seleccion
+            nuevas = {a: anteriores[b], b: anteriores[a]}
+        else:
+            # Un punto interior por contorno. Los puntos de un contorno fusionado
+            # se numeran juntos, independientemente de sus etiquetas anteriores.
+            orden = []
+            for p in grupo:
+                centro = shape(p["geometria"]).representative_point()
+                orden.extend((-centro.y, centro.x, pk) for pk in p["puntos"])
+            nuevas = {}
+            n = 0
+            for _, _, pk in sorted(orden):
+                while True:
+                    n += 1
+                    candidata = etiqueta_automatica(n, paso["formato"])
+                    if not ocupadas[candidata.casefold()]:
+                        break
+                nuevas[pk] = candidata
+        exigir(anteriores != nuevas, "Las etiquetas ya coinciden. No hay cambios para aplicar.")
+        for pk, letra in nuevas.items():
+            exigir(not ocupadas[letra.casefold()],
+                   "Esa etiqueta ya existe o está reservada por una baja. Elegí otra o usá Intercambiar etiquetas.")
+            pieza, i = indices[pk]
+            pieza["letras"][i] = letra
+            ocupadas[letra.casefold()] += 1
 
     def aplicar(self, paso, numero):
         accion = paso["accion"]
         tid = paso.get("territorio")
         grupo = self.grupo(tid) if tid else []
+        if accion in ETIQUETAS:
+            self.etiquetar(paso, grupo)
+            return
         if accion == "editar_territorio":
             datos = self.nombre(paso, grupo[0]["codigo"])
             for p in grupo:
@@ -151,8 +206,8 @@ class Organizacion:
             origen = grupo[0] if grupo else {"territorio": -numero, **self.nombre(paso)}
         letra = paso["letra"]
         reservadas = self.reservadas[origen["territorio"]]
-        exigir(letra.casefold() not in reservadas, "Esa letra ya está en uso o reservada. Elegí otra.")
-        reservadas.add(letra.casefold())
+        exigir(not reservadas[letra.casefold()], "Esa letra ya está en uso o reservada. Elegí otra.")
+        reservadas[letra.casefold()] += 1
         self.piezas.append({**{k: origen[k] for k in ("territorio", "codigo", "color")},
                             "editable": True, "id": f"n{numero}", "letras": [letra],
                             "puntos": [-numero], "geometria": geometria(nueva)})
@@ -171,6 +226,13 @@ class Organizacion:
         ids = set()
         nuevos = {}
         existentes = Manzana.objects.in_bulk({pk for p in cambios for pk in p.get("puntos", []) if pk > 0})
+        # PostgreSQL comprueba la unicidad por fila. Liberar las etiquetas en
+        # la misma transacción permite permutaciones sin borrar ni recrear puntos.
+        liberar = [existentes[pk] for p in cambios for pk, letra in zip(p.get("puntos", []), p["letras"])
+                   if pk > 0 and (existentes[pk].etiqueta != letra or existentes[pk].territorio_id != p["territorio"])]
+        for punto in liberar:
+            punto.etiqueta = uuid4().hex
+        Manzana.objects.bulk_update(liberar, ["etiqueta"])
         modificar = []
         for p in cambios:
             tid = p["territorio"]

@@ -6,6 +6,7 @@ export interface Pieza {
   codigo: string;
   color: string;
   letras: string[];
+  puntos?: number[];
   editable: boolean;
   geometria: Polygon | MultiPolygon;
 }
