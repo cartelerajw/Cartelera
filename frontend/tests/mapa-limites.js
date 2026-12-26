@@ -64,9 +64,13 @@ async page => {
     await boton("Cerrar").click();
     await boton("Descartar").click();
     comprobar("Editar y descartar no envía solicitudes de escritura ni validación", solicitudes === 0);
+    const revisiones = [];
     await tab.route("**/api/editores/limites/", route => {
-      if (route.request().method() === "GET") return route.fulfill({json:{revision:"prueba", piezas}});
+      if (route.request().method() === "GET") return route.fulfill({json:{
+        revision:"prueba", piezas, pasos_normales:1, max_pasos:3, tolerancia_metros:.1,
+      }});
       if (route.request().postDataJSON().confirmar) return route.abort();
+      revisiones.push(route.request().postDataJSON());
       return route.fulfill({status:400, json:{
         detail:"Se superponen los territorios A y B.",
         conflicto:{piezas:["t1","t2"], zona:{type:"MultiPolygon", coordinates:[piezas[0].geometria.coordinates]}},
@@ -83,17 +87,38 @@ async page => {
     comprobar("La confirmación de salida oculta el error", await mapa.getByRole("alert").count() === 0);
     await boton("Seguir editando").click();
     comprobar("Se conserva el error al retomar", await boton("Ver cruce").isVisible());
+    comprobar("Queda espacio para corregir al alcanzar el límite ordinario",
+      (await mapa.locator("footer").innerText()).includes("2 ajustes disponibles") && revisiones[0].ajustar_bordes);
+    await puntos.nth(1).click();
+    await tab.keyboard.press("Delete");
+    await mapa.getByLabel("Ajustar a bordes").uncheck();
+    await boton("Guardar límites").click();
+    await boton("Ver cruce").waitFor();
+    comprobar("La revisión conserva el lote y permite desactivar el imán",
+      revisiones[1].pasos.length === 2 && revisiones[1].ajustar_bordes === false);
     await boton("Deshacer").click();
     comprobar("Al deshacer se limpia la marca", await mapa.locator(".limites-cruce").count() === 0);
+    await boton("Deshacer").click();
     await boton("Cerrar").click();
 
     const manzanas = piezas.map((p, i) => ({...p,id:"m"+(i+1),letras:["X"],puntos:[i+1]}));
+    const lotes = [];
     let simulaciones = 0;
     await tab.route("**/api/editores/limites/", route => {
       if (route.request().method() === "GET") return route.fulfill({json:{
         revision:"prueba", piezas:manzanas, alta_manzana:true, alta_territorio:true,
       }});
       const {confirmar,pasos} = route.request().postDataJSON();
+      if (!confirmar && pasos.length === 1 && pasos[0].accion === "renombrar_manzana") {
+        return route.fulfill({json:{piezas:[{...manzanas[0],letras:[pasos[0].letra]},manzanas[1]]}});
+      }
+      if (pasos[0].accion === "simplificar_varias") lotes.push(route.request().postDataJSON());
+      if (pasos[0].accion === "simplificar_varias" ||
+          (!confirmar && pasos.length === 1 && pasos[0].accion === "simplificar" && pasos[0].objetivo === "m1")) {
+        const [primera, segunda] = manzanas;
+        const aro = primera.geometria.coordinates[0].filter((_,i) => ![1,2,3].includes(i));
+        return route.fulfill({json:{revision:"guardado", piezas:[{...primera,geometria:{type:"Polygon",coordinates:[aro]}}, segunda]}});
+      }
       if (confirmar || pasos[0].accion !== "dibujar") return route.abort();
       simulaciones++;
       const [a,b,c] = pasos[0].trazo;
@@ -104,6 +129,40 @@ async page => {
           recorte:[a,b,mitad(b),mitad(a)]},
       }});
     });
+    await boton("← Volver a Administración").click();
+    await tab.getByRole("searchbox",{name:"Buscar una tarea"}).fill("");
+    await boton("Editar mapa").click();
+    const zonas = mapa.locator("path.leaflet-interactive");
+    await zonas.first().waitFor();
+    comprobar("Administración abre directamente el mapa a tamaño real", (await zonas.first().boundingBox()).width > 100);
+    await boton("Simplificar varias").click();
+    await zonas.first().click();
+    await zonas.last().click();
+    await zonas.last().click();
+    comprobar("Se puede desmarcar una zona", (await mapa.getByRole("status").innerText()).includes("selección · 1"));
+    await zonas.last().click();
+    await boton("Simplificar selección").click();
+    await boton("Deshacer").waitFor();
+    comprobar("Dos manzanas en un solo ajuste sin publicar", lotes.length === 1 && !lotes[0].confirmar &&
+      lotes[0].pasos.length === 1 && lotes[0].pasos[0].objetivos.join() === "m1,m2");
+    await boton("Deshacer").click();
+    comprobar("Deshacer revierte el conjunto", await boton("Guardar límites").isDisabled());
+    await boton("Rehacer").click();
+    await boton("Guardar límites").click();
+    await boton("Guardar y continuar").click();
+    await mapa.getByText("Cambios guardados.").waitFor();
+    comprobar("Guardar y continuar inicia un borrador limpio", lotes[2].confirmar && await boton("Deshacer").isDisabled());
+    await boton("Simplificar varias").click();
+    await mapa.getByLabel("Tipo de selección").selectOption("p");
+    await zonas.first().click();
+    await zonas.last().click();
+    await boton("Simplificar selección").click();
+    await boton("Cerrar").waitFor();
+    comprobar("El siguiente lote usa la nueva revisión y los dos perímetros", lotes[3].revision === "guardado" &&
+      lotes[3].pasos.length === 1 && lotes[3].pasos[0].objetivos.join() === "p1,p2");
+    await boton("Cerrar").click();
+    await tab.getByRole("searchbox",{name:"Buscar una tarea"}).fill("territorios");
+    await boton("Territorios").click();
     await tab.setViewportSize({width:390,height:844});
     await boton("Editar límites").click();
     await mapa.locator("path.leaflet-interactive").first().click();
@@ -111,11 +170,36 @@ async page => {
     comprobar("Un toque elige la manzana", await selector.inputValue() === "m1");
     comprobar("Los controles caben en móvil", await mapa.locator("header,footer").evaluateAll(els =>
       els.every(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)));
+    await boton("Borrar puntos").click();
+    await boton("Manzana siguiente").click();
+    comprobar("Se pasa a la siguiente manzana en modo borrado", await selector.inputValue() === "m2" &&
+      await boton("Terminar de borrar").isVisible());
+    await boton("Manzana anterior").click();
+    await boton("Terminar de borrar").click();
+    await boton("Simplificar puntos · 10").click();
+    await mapa.getByText(/De 10 a 7 puntos/).waitFor();
+    comprobar("La simplificación queda en un solo ajuste pendiente", (await mapa.locator("footer").innerText()).includes("Sin guardar · 1 ajuste"));
+    await boton("Deshacer").click();
+    comprobar("Deshacer recupera todos los puntos", await boton("Simplificar puntos · 10").isVisible() && await boton("Guardar límites").isDisabled());
+    await boton("Rehacer").click();
+    comprobar("Rehacer recupera la simplificación", (await mapa.locator("footer").innerText()).includes("De 10 a 7 puntos"));
+    await boton("Deshacer").click();
     await boton("Renombrar").click();
     comprobar("La etiqueta queda lista para editar", await mapa.getByLabel("Etiqueta nueva").evaluate(el =>
       el.value === "X" && el === document.activeElement && el.selectionStart === 0 && el.selectionEnd === 1));
     await tab.keyboard.press("Escape");
     comprobar("Escape vuelve al mapa sin pedir descartar una herramienta intacta", await boton("Trasladar").isVisible());
+    await boton("Renombrar").click();
+    const etiqueta = mapa.getByLabel("Etiqueta nueva");
+    await etiqueta.fill("Z");
+    await etiqueta.press("Control+Enter");
+    await mapa.locator("footer select:first-of-type option:checked").filter({hasText:"B"}).waitFor({state:"attached"});
+    comprobar("Ctrl+Enter pasa al próximo territorio con la etiqueta seleccionada", await etiqueta.evaluate(el =>
+      el.value === "X" && el === document.activeElement && el.selectionEnd === 1));
+    await tab.keyboard.press("Escape");
+    comprobar("Salir de la siguiente etiqueta conserva el ajuste anterior", (await mapa.locator("footer").innerText()).includes("1 ajuste"));
+    await boton("Deshacer").click();
+    await boton("Manzana anterior").click();
     await boton("Trasladar").click();
     comprobar("El traslado parte de la selección", (await mapa.getByRole("status").innerText()).includes("A · X"));
     await boton("Cancelar").click();

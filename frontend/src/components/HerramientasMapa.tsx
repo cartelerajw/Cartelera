@@ -83,9 +83,10 @@ const indicaciones: Record<Accion,string> = {
   baja_territorio:"Tocá un territorio para ocultarlo completo. Se conserva el historial.",
 };
 
-export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancelar, aplicar}: {
+export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancelar, aplicar, avanzar}: {
   t:TareaMapa; piezas:Pieza[]; territorios:Pieza[]; alta:boolean;
   cambiar:(t:TareaMapa)=>void; cancelar:()=>void; aplicar:(op:OperacionMapa)=>void;
+  avanzar?:(op:OperacionMapa)=>void;
 }) {
   const {accion, ids, territorio, codigo, color, letra, trazo} = t;
   if (esEtiquetado(accion)) {
@@ -137,13 +138,15 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
             onKeyDown={e => {
               if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing && territorio && valido) {
                 e.preventDefault();
-                aplicar(op);
+                (avanzar && (e.ctrlKey || e.metaKey) ? avanzar : aplicar)(op);
               }
             }}
             onChange={e => cambiar({...t,letra:e.target.value})}/>
         </label>}
       </>}
       <button type="button" onClick={cancelar}>Cancelar</button>
+      {avanzar && <button type="button" disabled={!territorio || !valido} title="Ctrl + Enter"
+        onClick={() => avanzar(op)}>Aplicar y siguiente</button>}
       <button type="button" className="principal" disabled={!territorio || !valido}
         onClick={() => aplicar(op)}>Aplicar al borrador</button>
     </div>;
@@ -159,13 +162,13 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
     && (!unico || !!territorio) && (!mover || destinos.some(p => p.territorio === territorio))
     && (!dibujo || (trazo.length >= 3 && (!!territorio || alta))) && (!corte || trazo.length === 2)
     && (!datos || codigo.trim()) && (!(dibujo || corte) || letra.trim());
-  function preparar() {
+  function preparar(destino:(op:OperacionMapa)=>void) {
     const op:OperacionMapa = {accion};
     if (!dibujo && !unico) op.ids = ids;
     if (territorio) op.territorio = territorio;
     if (datos) Object.assign(op, {codigo, color});
     if (dibujo || corte) Object.assign(op, {letra, trazo});
-    aplicar(op);
+    destino(op);
   }
   return <div className="mapa-operacion">
     <div role="status">{t.recortado ? "Recorte listo. Revisá el borde antes de aplicar el cambio." :
@@ -184,7 +187,14 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
       </select>
     </label>}
     {datos && (!dibujo || alta) && <>
-      <label>Número o código<input maxLength={30} value={codigo} onChange={e => cambiar({...t,codigo:e.target.value})}/></label>
+      <label>Número o código<input maxLength={30} value={codigo} onChange={e => cambiar({...t,codigo:e.target.value})}
+        autoFocus={accion === "editar_territorio" && !!territorio} onFocus={e => e.target.select()}
+        onKeyDown={e => {
+          if (accion === "editar_territorio" && e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing && habilitado) {
+            e.preventDefault();
+            preparar(avanzar && (e.ctrlKey || e.metaKey) ? avanzar : aplicar);
+          }
+        }}/></label>
       <label>Color<input type="color" value={color} onChange={e => cambiar({...t,color:e.target.value})}/></label>
     </>}
     {(dibujo || corte) && <>
@@ -194,6 +204,8 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
       </button>}
     </>}
     <button type="button" onClick={cancelar}>Cancelar</button>
-    <button type="button" className="principal" disabled={!habilitado} onClick={preparar}>Aplicar al borrador</button>
+    {avanzar && <button type="button" disabled={!habilitado} title="Ctrl + Enter"
+      onClick={() => preparar(avanzar)}>Aplicar y siguiente</button>}
+    <button type="button" className="principal" disabled={!habilitado} onClick={() => preparar(aplicar)}>Aplicar al borrador</button>
   </div>;
 }

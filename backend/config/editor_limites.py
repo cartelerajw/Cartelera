@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from shapely.errors import GEOSException
 
-from predicacion.edicion_limites import Superposicion, documento, guardar, preparar
+from predicacion.edicion_limites import TOLERANCIA_METROS, Superposicion, documento, guardar, preparar
 from predicacion.traslado_manzanas import OrigenModificado
 
 
@@ -27,6 +27,8 @@ class Vertice(serializers.Serializer):
 
 
 OPERACIONES = {
+    "simplificar": {"objetivo"},
+    "simplificar_varias": {"objetivos"},
     "renombrar_manzana": {"territorio", "puntos", "letra"},
     "intercambiar_etiquetas": {"territorio", "puntos"},
     "renumerar_manzanas": {"territorio", "formato"},
@@ -42,8 +44,14 @@ OPERACIONES = {
 }
 
 
+OBJETIVO = r"^(?:p-?|[mn])[1-9][0-9]{0,18}$"
+
+
 class Operacion(serializers.Serializer):
     accion = serializers.ChoiceField(choices=list(OPERACIONES))
+    objetivo = serializers.RegexField(OBJETIVO, required=False)
+    objetivos = serializers.ListField(child=serializers.RegexField(OBJETIVO), min_length=1,
+                                       max_length=500, required=False)
     territorio = serializers.IntegerField(required=False)
     puntos = serializers.ListField(child=serializers.IntegerField(), min_length=1, max_length=2, required=False)
     formato = serializers.ChoiceField(choices=["letras", "numeros"], required=False)
@@ -63,6 +71,10 @@ class Operacion(serializers.Serializer):
             campos = campos | ({"territorio"} if datos.get("territorio") else {"codigo", "color"})
         if set(datos) != campos | {"accion"} or datos.get("territorio") == 0:
             raise ValidationError("Completá los datos de la operación.")
+        if "objetivos" in campos:
+            objetivos = datos["objetivos"]
+            if len(set(objetivos)) != len(objetivos) or len({k.startswith("p") for k in objetivos}) > 1:
+                raise ValidationError("Elegí manzanas o perímetros, sin mezclarlos ni repetirlos.")
         if "puntos" in campos:
             cantidad = 1 if accion == "renombrar_manzana" else 2
             if len(datos["puntos"]) != cantidad or len(set(datos["puntos"])) != cantidad:
@@ -85,10 +97,20 @@ class Paso(serializers.Field):
         return clase().run_validation(data)
 
 
+PASOS_NORMALES = 60
+MAX_PASOS = PASOS_NORMALES + 20
+
+
 class Edicion(serializers.Serializer):
     revision = serializers.CharField(max_length=64)
-    pasos = serializers.ListField(child=Paso(), min_length=1, max_length=60)
+    pasos = serializers.ListField(child=Paso(), min_length=1, max_length=MAX_PASOS)
+    ajustar_bordes = serializers.BooleanField(default=False)
     confirmar = serializers.BooleanField(default=False)
+
+    def validate_pasos(self, pasos):
+        if any(p["accion"] in OPERACIONES for p in pasos[PASOS_NORMALES:]):
+            raise ValidationError("Los ajustes de reserva solo permiten corregir puntos del mapa.")
+        return pasos
 
 
 @never_cache
@@ -103,7 +125,9 @@ def editor(request):
     alta_m = request.user.has_perm("predicacion.add_manzana")
     alta_t = request.user.has_perm("predicacion.add_territorio")
     if request.method == "GET":
-        return Response({**documento(), "alta_manzana": alta_m, "alta_territorio": alta_t})
+        return Response({**documento(), "alta_manzana": alta_m, "alta_territorio": alta_t,
+                         "tolerancia_metros": TOLERANCIA_METROS,
+                         "pasos_normales": PASOS_NORMALES, "max_pasos": MAX_PASOS})
     entrada = Edicion(data=request.data)
     entrada.is_valid(raise_exception=True)
     datos = entrada.validated_data
@@ -116,11 +140,11 @@ def editor(request):
             raise PermissionDenied("No tenés permiso para crear territorios.")
     try:
         if datos["confirmar"]:
-            return Response(guardar(datos["revision"], datos["pasos"], request.user))
+            return Response(guardar(datos["revision"], datos["pasos"], request.user, datos["ajustar_bordes"]))
         base = documento()
         if datos["revision"] != base["revision"]:
             raise OrigenModificado
-        plan, cambios = preparar(base, datos["pasos"])
+        plan, cambios = preparar(base, datos["pasos"], datos["ajustar_bordes"])
         return Response({"cambios": cambios, "piezas": plan.piezas, "avisos": plan.avisos})
     except IntegrityError as exc:
         raise ValidationError({"detail": "El código o la letra ya están en uso. Revisá la selección."}) from exc

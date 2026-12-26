@@ -863,7 +863,7 @@ export function Panel({
       ) : (
         <>
           <div hidden={!!tarea}>
-            <InicioAdministracion tareas={tareas} permisos={permisos} abrirTarea={abrirTarea} />
+            <InicioAdministracion tareas={tareas} permisos={permisos} abrirTarea={abrirTarea} onGuardado={onGuardado} />
           </div>
           {tarea && (
             <button className="enlace-boton" type="button" disabled={guardando} onClick={() => abrirTarea(null)}>

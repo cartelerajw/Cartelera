@@ -166,9 +166,9 @@ function proyectar(p: Position, {a,b}: Lado) {
   return metros(pie,a) < 0.05 ? a : metros(pie,b) < 0.05 ? b : pie;
 }
 
-export function ajustar(p: Position, origen: Position, red: Lado[], radio: number) {
+export function ajustar(p: Position, origen: Position, red: Lado[], radio: number, tolerancia = 0) {
   let vertice, borde;
-  let maxVertice = radio, maxBorde = radio;
+  let maxVertice = Math.max(radio, tolerancia), maxBorde = maxVertice;
   for (const lado of red) {
     if (igual(lado.a, origen) || igual(lado.b, origen)) continue;
     const d = metros(p, lado.a);
@@ -183,6 +183,10 @@ export function ajustar(p: Position, origen: Position, red: Lado[], radio: numbe
       maxBorde = distancia;
     }
   }
+  // A escala de centímetros, priorizar primero la misma esquina y después
+  // el borde exacto antes de atraer el punto hacia una esquina más lejana.
+  if (vertice && maxVertice <= tolerancia) return vertice;
+  if (borde && maxBorde <= tolerancia) return borde;
   return vertice ?? borde ?? p;
 }
 

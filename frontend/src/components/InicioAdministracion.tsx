@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Permisos } from "../lib/cartelera";
 import type { Tarea } from "./Panel";
 import { imagenes } from "./Portada";
+import { EditorLimites } from "./EditorLimites";
 
 const programas = [
   { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio", detalle: "Partes y participantes", claves: "entre semana guia importar" },
@@ -24,7 +25,7 @@ const grupos = [
   {
     titulo: "Predicación y mapa",
     icono: "M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3z M9 3v15 M15 6v15",
-    ids: ["mapa", "lugares", "campanias", "trabajos", "restricciones"],
+    ids: ["editar-mapa", "mapa", "lugares", "campanias", "trabajos", "restricciones"],
   },
 ];
 
@@ -39,6 +40,7 @@ const claves: Record<string, string> = {
   "requisitos-puestos": "roles ancianos siervos nombramientos",
   lugares: "esquinas calles cruces domicilios salidas",
   mapa: "manzanas limites vertices",
+  "editar-mapa": "territorios manzanas limites vertices puntos simplificar cambiar trasladar",
   territorios: "manzanas limites trasladar editar mapa",
   trabajos: "historial exportar descargar csv excel manzanas",
   restricciones: "visitas",
@@ -49,12 +51,13 @@ function normalizar(texto: string) {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
-type Acceso = { id: string; titulo: string } & ({ tarea: Tarea } | { href: string });
+type Acceso = { id: string; titulo: string } & ({ tarea: Tarea } | { href: string } | { editorMapa: true });
 
-export function InicioAdministracion({ tareas, permisos, abrirTarea }: {
+export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado }: {
   tareas: Tarea[];
   permisos?: Permisos | null;
   abrirTarea: (tarea: Tarea) => void;
+  onGuardado?: () => void;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const consulta = normalizar(busqueda);
@@ -73,6 +76,9 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea }: {
     .map(tarea => ({ id: tarea.id, titulo: tarea.titulo, tarea }));
   if (permisos?.traslados) accesos.push({ id: "traslados", titulo: "Traslados de personas", href: "/admin/traslados/" });
   if (permisos?.edicion?.territorios) accesos.push({ id: "mapa", titulo: "Mapa de territorios", href: "/#territorios" });
+  if (permisos?.edicion?.territorios && permisos.edicion.manzanas) {
+    accesos.push({ id: "editar-mapa", titulo: "Editar mapa", editorMapa: true });
+  }
 
   const visibles = accesos.filter(a => {
     const opciones = [a.titulo, claves[a.id], "ver consultar"];
@@ -85,7 +91,7 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea }: {
   const secciones = grupos.map(grupo => ({
     ...grupo,
     opciones: grupo.ids.flatMap(id => visibles.filter(a =>
-      a.id === id && ("href" in a || a.tarea.crear || a.tarea.editar),
+      a.id === id && (!("tarea" in a) || a.tarea.crear || a.tarea.editar),
     )),
   })).filter(grupo => grupo.opciones.length);
   const adicionales = visibles.filter(a => !secciones.some(g => g.opciones.includes(a)));
@@ -100,6 +106,7 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea }: {
         <span aria-hidden="true" className="flecha-tarea">›</span>
       </>
     );
+    if ("editorMapa" in a) return <EditorLimites key={a.id} onGuardado={onGuardado}>{contenido}</EditorLimites>;
     return "href" in a ? (
       <a className="acceso-tarea" key={a.id} href={a.href}>{contenido}</a>
     ) : (

@@ -3,18 +3,95 @@ from collections import defaultdict
 from copy import deepcopy
 import hashlib
 import json
+from math import cos, hypot, radians
 
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from shapely import get_parts, make_valid, union_all
+from shapely.affinity import scale
 from shapely.errors import GEOSException
 from shapely.geometry import MultiPolygon, Polygon, shape
 
 from config.panel import bloquear_edicion
 from .models import ContornoManzana, Manzana, Territorio, validar_geometria
 from .organizar_mapa import ETIQUETAS, Organizacion, geometria
+from .simplificar_limites import simplificar
 from .traslado_manzanas import OrigenModificado, recalcular_limites
+
+
+TOLERANCIA_METROS = 0.10
+
+
+def unificar_vertices(piezas, iniciales, pasos):
+    """Alinear destinos nuevos con esquinas existentes después de reproducir el lote."""
+    destinos = {tuple(p["destino"]) for p in pasos if "destino" in p}
+    if not destinos:
+        return 0
+    presentes = defaultdict(set)
+    for pieza in piezas:
+        for aro in anillos(pieza["geometria"]):
+            for xy in aro[:-1]:
+                presentes[tuple(xy)].add(pieza["id"])
+    fijos = defaultdict(set)
+    for clave, pieza in iniciales.items():
+        for aro in anillos(pieza["geometria"]):
+            for xy in aro[:-1]:
+                if clave in presentes.get(tuple(xy), ()):
+                    fijos[tuple(xy)].add(clave)
+    equivalencias = {}
+    for punto in (destinos & presentes.keys()) - fijos.keys():
+        x, y = punto
+        horizontal = 111320 * cos(radians(y))
+        candidatos = ((hypot((a-x)*horizontal, (b-y)*111320), (a,b))
+                      for (a,b), propietarios in fijos.items()
+                      if abs(b-y)*111320 <= TOLERANCIA_METROS and len(propietarios | presentes[punto]) > 1)
+        distancia, fijo = min(candidatos, default=(float("inf"), None))
+        if distancia <= TOLERANCIA_METROS:
+            equivalencias[punto] = list(fijo)
+    if equivalencias:
+        for p in piezas:
+            if not p["editable"]:
+                continue
+            for aro in anillos(p["geometria"]):
+                if not any(tuple(xy) in equivalencias for xy in aro):
+                    continue
+                nuevo = []
+                for xy in aro:
+                    punto = equivalencias.get(tuple(xy), xy)
+                    if not nuevo or nuevo[-1] != punto:
+                        nuevo.append(punto)
+                if len(nuevo) < 4:
+                    raise ValidationError("Dos esquinas quedarían juntas. Separalas o desactivá Ajustar a bordes.")
+                aro[:] = nuevo
+    return len(equivalencias)
+
+
+def alinear_franja(forma, vecina, zona):
+    """Corregir únicamente una franja estrecha pegada a ambos bordes."""
+    if forma.geom_type != "Polygon" or zona.area >= forma.area * .01:
+        return None
+    # Medir en metros locales. El recorte usa las coordenadas originales para
+    # que ambas piezas compartan exactamente el borde, sin reproyectarlo.
+    centro = zona.centroid
+    horizontal = 111320 * cos(radians(centro.y))
+    if horizontal < 1:
+        return None
+
+    def metros(g):
+        return scale(g, xfact=horizontal, yfact=111320, origin=centro)
+
+    try:
+        franja = metros(zona)
+        if not all(metros(g.boundary).buffer(TOLERANCIA_METROS).covers(franja)
+                   for g in (forma, vecina)):
+            return None
+        resultado = forma.difference(vecina)
+        if (resultado.geom_type == "Polygon" and not resultado.is_empty and resultado.is_valid
+                and len(resultado.interiors) == len(forma.interiors) and resultado.touches(vecina)):
+            return resultado
+    except GEOSException:
+        return None
 
 
 def sugerir_recorte(dibujo, vecina):
@@ -30,17 +107,18 @@ def sugerir_recorte(dibujo, vecina):
         return None
 
 
+def nombre_pieza(pieza):
+    texto = f"territorio {pieza['codigo']}"
+    if pieza["letras"]:
+        texto += " · " + ", ".join(pieza["letras"])
+    return texto
+
+
 class Superposicion(ValidationError):
     """Devolver solo la superficie nueva en conflicto, sin contactos lineales."""
 
     def __init__(self, primera, segunda, zona):
-        def nombre(pieza):
-            texto = f"territorio {pieza['codigo']}"
-            if pieza["letras"]:
-                texto += " · " + ", ".join(pieza["letras"])
-            return texto
-
-        super().__init__(f"Se superponen dos zonas del mapa. Revisá el {nombre(primera)} y el {nombre(segunda)}.")
+        super().__init__(f"Se superponen dos zonas del mapa. Revisá el {nombre_pieza(primera)} y el {nombre_pieza(segunda)}.")
         poligonos = [p for p in get_parts(zona) if p.geom_type == "Polygon" and p.area > 0]
         self.conflicto = {
             "piezas": [primera["id"], segunda["id"]],
@@ -177,15 +255,30 @@ def aplicar(piezas, paso):
                         aro.insert(i+1, destino)
 
 
-def preparar(base, pasos):
+def preparar(base, pasos, ajustar_bordes=False):
     piezas = deepcopy(base["piezas"])
     plan = Organizacion(piezas)
     iniciales = {p["id"]: p for p in base["piezas"]}
     for numero, paso in enumerate(pasos, 1):
         if paso["accion"] in ("mover", "insertar", "quitar"):
             aplicar(piezas, paso)
+        elif paso["accion"] == "simplificar_varias":
+            objetivos = paso["objetivos"]
+            cantidad = simplificar(piezas, objetivos)
+            tipo = "perímetros" if objetivos[0].startswith("p") else "manzanas"
+            plan.avisos.append(f"Selección de {tipo} ({len(objetivos)}). "
+                               + ("Se quitó 1 punto." if cantidad == 1 else f"Se quitaron {cantidad} puntos."))
+        elif paso["accion"] == "simplificar":
+            objetivo = paso["objetivo"]
+            cantidad = simplificar(piezas, [objetivo])
+            pieza = next(p for p in piezas if objetivo in (p["id"], f"p{p['territorio']}"))
+            nombre = f"territorio {pieza['codigo']}" if objetivo.startswith("p") else nombre_pieza(pieza)
+            plan.avisos.append(f"Se simplificó el borde del {nombre}. "
+                               + ("Se quitó 1 punto." if cantidad == 1 else f"Se quitaron {cantidad} puntos."))
         else:
             plan.aplicar(paso, numero)
+    if ajustar_bordes and unificar_vertices(piezas, iniciales, pasos):
+        plan.avisos.append(f"Se unieron puntos a una esquina vecina (hasta {TOLERANCIA_METROS * 100:g} cm).")
     cambios = [p for p in piezas if p != iniciales.get(p["id"])]
     # Mostrar el resultado neto, aun cuando se traslada y renumera en el mismo lote.
     previas = {pk: (p["codigo"], letra) for p in iniciales.values()
@@ -210,6 +303,30 @@ def preparar(base, pasos):
         ):
             raise ValidationError(f"El contorno de {p['codigo']} se cruza o tiene puntos repetidos.")
         actuales[p["id"]] = forma
+    if ajustar_bordes:
+        for p in cambios:
+            clave = p["id"]
+            antes = originales.get(clave)
+            if not p["editable"] or antes is None or actuales[clave].equals(antes):
+                continue
+            for k, otra in actuales.items():
+                forma = actuales[clave]
+                if k == clave or k not in originales or not forma.intersects(otra):
+                    continue
+                zona = forma.intersection(otra)
+                # Los solapes históricos se mantienen para su revisión independiente.
+                if zona.area <= 1e-16 or antes.intersection(originales[k]).area > 0:
+                    continue
+                alineada = alinear_franja(forma, otra, zona)
+                if alineada is not None:
+                    p["geometria"] = geometria(alineada)
+                    validar_geometria(p["geometria"])
+                    actuales[clave] = alineada
+                    plan.avisos.append(
+                        f"Se alineó el borde entre {nombre_pieza(p)} y {nombre_pieza(por_id[k])} "
+                        f"(hasta {TOLERANCIA_METROS * 100:g} cm)."
+                    )
+    # Volver a comprobar el conjunto completo, incluidos los otros vecinos.
     for p in cambios:
         clave = p["id"]
         forma = actuales[clave]
@@ -240,12 +357,12 @@ def preparar(base, pasos):
 
 
 @transaction.atomic
-def guardar(revision, pasos, usuario):
+def guardar(revision, pasos, usuario, ajustar_bordes=False):
     bloquear_edicion(Manzana)
     base = documento(bloquear=True)
     if revision != base["revision"]:
         raise OrigenModificado
-    plan, cambios = preparar(base, pasos)
+    plan, cambios = preparar(base, pasos, ajustar_bordes)
     if not cambios and plan.piezas == base["piezas"]:
         raise ValidationError("No hay cambios que guardar.")
     ids, nuevos, recalcular = plan.persistir(cambios, base["piezas"])

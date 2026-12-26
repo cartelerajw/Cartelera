@@ -34,6 +34,17 @@ test("el imán elige una esquina o proyecta el punto sobre un eje cercano", () =
   assert.deepEqual(ajustar([-56.1,-34.9],[0,0],lados(b),1),[-56.1,-34.9]);
 });
 
+test("la tolerancia física alinea una esquina aunque el radio visual sea menor", () => {
+  const esquina = [-56.099,-34.9];
+  assert.deepEqual(ajustar([-56.0990005,-34.9],[],lados(b),.001,.1),esquina);
+  const lejos = [-56.099002,-34.9];
+  assert.deepEqual(ajustar(lejos,[],lados(b),.001,.1),lejos);
+});
+test("un borde a milímetros tiene prioridad sobre una esquina a varios metros", () => {
+  const cerca = [-56.09900004,-34.89998];
+  assert.deepEqual(ajustar(cerca,[],lados(b),5,.1),[-56.099,-34.89998]);
+});
+
 const pieza = (id, aro) => ({id, editable:true, geometria:{type:"Polygon", coordinates:[aro]}});
 const aro = p => p.geometria.coordinates[0];
 const oeste = pieza("oeste",[[0,0],[1,0],[1,1],[0,1],[0,0]]);

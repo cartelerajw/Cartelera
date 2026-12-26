@@ -29,6 +29,12 @@ dialog.editor-limites {
 }
 .limites-interior :is(header,footer) > :first-child { margin-right: auto; }
 .limites-interior [role=status] { flex: 1 1 18rem; }
+.limites-interior .resumen-puntos[role=status] {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  flex: 0 0 auto;
+}
 .limites-interior .error-limites {
   box-sizing: border-box;
   display: flex;
@@ -57,6 +63,8 @@ dialog.editor-limites {
 .limites-interior .acciones-mapa select { width: 10rem; margin-left: auto; }
 .limites-interior header strong { font-size: 1.1em; }
 .opciones-limites { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.recorrer-mapa { display: flex; gap: .2rem; }
+.limites-interior .recorrer-mapa button { width: 44px; padding: 0; font-size: 1.6rem; line-height: 1; }
 .acciones-mapa .accion-corta { display: none; }
 .limites-interior header label { min-height: 36px; cursor: pointer; }
 .limites-interior header input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin: 0; }
@@ -156,9 +164,10 @@ dialog.editor-limites {
   dialog.editor-limites { width: 100%; height: 100dvh; border-radius: 0; }
   .limites-interior :is(header, footer) { padding: .45rem; gap: .35rem .5rem; font-size: .875rem; }
   .limites-interior :is(button,select) { padding: .35rem .55rem; }
-  .limites-interior header > select { flex: 1 1 40%; max-width: 100%; }
+  .limites-interior header > select { flex: 1 1 5rem; max-width: 100%; }
   .limites-interior header:has(> select) strong { display: none; }
-  .opciones-limites { order: 1; flex-basis: 100%; }
+  .opciones-limites { order: 1; flex-basis: 100%; gap: .45rem; }
+  .opciones-limites button { margin-left: auto; }
   .limites-interior header label { min-height: 30px; }
   .acciones-mapa .accion-corta { display: inline; }
   .acciones-mapa .accion-larga { display: none; }
@@ -170,6 +179,7 @@ dialog.editor-limites {
   .limites-interior header { max-height: 32dvh; }
   .limites-interior footer { max-height: 41dvh; }
   .limites-interior footer button { flex: 1 1 auto; }
+  .limites-interior footer .simplificar-mapa, .limites-interior footer .resumen-puntos[role=status] { flex-basis: 100%; }
   .limites-interior .error-limites { padding: .35rem; }
   .limites-interior .mapa-operacion { gap: .35rem; }
   .mapa-operacion :is(input,select) { width: 100%; min-width: 0; }
