@@ -1,7 +1,7 @@
 """Consultas de programas. Las escrituras funcionales se realizan en Admin."""
 
 from datetime import date, timedelta
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.http import FileResponse
 from io import BytesIO
@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from congregacion.models import Grupo, Integrante, Persona, Precursor
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from organizacion.rotacion import completar_rotacion
-from predicacion.models import Salida, Territorio, TrabajoTerritorial, TurnoExhibidor
+from predicacion.models import Manzana, Salida, Territorio, TrabajoTerritorial, TurnoExhibidor
 from predicacion.trabajo import campanias_del_periodo, nombres_campanias
 from reuniones.models import Reunion
 from .serializers import (
@@ -260,7 +260,9 @@ def responsabilidades(request):
 def territorios(request):
     return paginar(
         request,
-        Territorio.objects.filter(activo=True).prefetch_related("manzanas"),
+        Territorio.objects.filter(activo=True).prefetch_related(
+            Prefetch("manzanas", queryset=Manzana.objects.filter(activa=True))
+        ),
         TerritorioSerializer,
     )
 

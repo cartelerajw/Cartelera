@@ -27,7 +27,7 @@ def recalcular_limites(ids):
     }
     grupos = defaultdict(set)
     for territorio, contorno in Manzana.objects.filter(
-        territorio__in=territorios
+        territorio__in=territorios, activa=True
     ).values_list("territorio_id", "contorno_id"):
         if contorno is None:
             raise ValidationError("Hay territorios con manzanas pendientes de vincular.")
@@ -101,7 +101,7 @@ def trasladar(contorno_id, origen_id, destino_id, usuario):
     if territorios[origen_id].delimitado_por_ejes != territorios[destino_id].delimitado_por_ejes:
         raise ValidationError("Ambos territorios deben usar el mismo tipo de límite para trasladar una manzana.")
     contorno = ContornoManzana.objects.filter(pk=contorno_id).first()
-    puntos = list(Manzana.objects.select_for_update().filter(contorno=contorno)) if contorno else []
+    puntos = list(Manzana.objects.select_for_update().filter(contorno=contorno, activa=True)) if contorno else []
     if not puntos or any(punto.territorio_id != origen_id for punto in puntos):
         raise OrigenModificado
     ocupadas = set(Manzana.objects.filter(territorio_id=destino_id).values_list("etiqueta", flat=True))

@@ -44,7 +44,7 @@ def estado(salida, territorios, trabajos, user):
         filas.append({
             "id": territorio.pk,
             "codigo": territorio.codigo,
-            "manzanas": [{"id": m.pk, "etiqueta": m.etiqueta} for m in territorio.manzanas.all()],
+            "manzanas": [{"id": m.pk, "etiqueta": m.etiqueta} for m in territorio.manzanas.all() if m.activa],
             "terminado": previo.terminado if previo else False,
             "hechas": sorted(m.pk for m in previo.manzanas.all()) if previo else [],
             "notas": previo.notas if previo and autorizado(user) else "",
@@ -74,7 +74,7 @@ def registrar(request, pk):
         anteriores = anteriores.select_for_update()
     trabajos = {t.territorio_id: t for t in anteriores}
     actual = estado(salida, territorios, trabajos, request.user)
-    opciones = {t.pk: {m.pk for m in t.manzanas.all()} for t in territorios}
+    opciones = {t.pk: {m.pk for m in t.manzanas.all() if m.activa} for t in territorios}
     if any(t.fecha != salida.fecha or tid not in opciones or
            any(m.pk not in opciones[tid] for m in t.manzanas.all())
            for tid, t in trabajos.items()):

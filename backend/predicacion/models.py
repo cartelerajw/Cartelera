@@ -126,6 +126,7 @@ class ContornoManzana(models.Model):
 
 
 class Manzana(models.Model):
+    activa = models.BooleanField(default=True, editable=False)
     territorio = models.ForeignKey(
         Territorio,
         on_delete=models.PROTECT,

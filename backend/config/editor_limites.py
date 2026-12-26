@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as ErrorDjango
+from django.db import IntegrityError
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
@@ -11,7 +12,7 @@ from predicacion.edicion_limites import documento, guardar, preparar
 from predicacion.traslado_manzanas import OrigenModificado
 
 
-class Paso(serializers.Serializer):
+class Vertice(serializers.Serializer):
     accion = serializers.ChoiceField(choices=["mover", "insertar", "quitar"])
     punto = serializers.ListField(child=serializers.FloatField(), min_length=2, max_length=2)
     destino = serializers.ListField(child=serializers.FloatField(), min_length=2, max_length=2, required=False)
@@ -25,9 +26,59 @@ class Paso(serializers.Serializer):
         return datos
 
 
+OPERACIONES = {
+    "dibujar": {"trazo", "letra"},
+    "dividir": {"ids", "trazo", "letra"},
+    "fusionar_manzanas": {"ids"},
+    "baja_manzana": {"ids"},
+    "crear_territorio": {"ids", "codigo", "color"},
+    "trasladar": {"ids", "territorio"},
+    "editar_territorio": {"territorio", "codigo", "color"},
+    "fusionar_territorios": {"ids", "territorio"},
+    "baja_territorio": {"territorio"},
+}
+
+
+class Operacion(serializers.Serializer):
+    accion = serializers.ChoiceField(choices=list(OPERACIONES))
+    territorio = serializers.IntegerField(required=False)
+    ids = serializers.ListField(child=serializers.RegexField(r"^[mn][1-9][0-9]{0,18}$"),
+                                min_length=1, max_length=500, required=False)
+    codigo = serializers.CharField(max_length=30, required=False)
+    color = serializers.RegexField(r"^#[0-9a-fA-F]{6}$", required=False)
+    letra = serializers.CharField(max_length=50, required=False)
+    trazo = serializers.ListField(child=serializers.ListField(
+        child=serializers.FloatField(), min_length=2, max_length=2
+    ), max_length=200, required=False)
+
+    def validate(self, datos):
+        accion = datos["accion"]
+        campos = OPERACIONES[accion]
+        if accion == "dibujar":
+            campos = campos | ({"territorio"} if datos.get("territorio") else {"codigo", "color"})
+        if set(datos) != campos | {"accion"} or datos.get("territorio") == 0:
+            raise ValidationError("Completá los datos de la operación.")
+        if accion in ("dividir", "baja_manzana") and len(datos["ids"]) != 1:
+            raise ValidationError("Elegí una manzana.")
+        if accion == "fusionar_manzanas" and len(datos["ids"]) < 2:
+            raise ValidationError("Elegí al menos dos manzanas.")
+        trazo = datos.get("trazo", [])
+        if (accion == "dividir" and len(trazo) != 2) or (accion == "dibujar" and len(trazo) < 3):
+            raise ValidationError("Revisá la cantidad de puntos.")
+        if any(not (-180 <= x <= 180 and -90 <= y <= 90) for x, y in trazo):
+            raise ValidationError("Coordenadas inválidas.")
+        return datos
+
+
+class Paso(serializers.Field):
+    def to_internal_value(self, data):
+        clase = Operacion if isinstance(data, dict) and data.get("accion") in tuple(OPERACIONES) else Vertice
+        return clase().run_validation(data)
+
+
 class Edicion(serializers.Serializer):
     revision = serializers.CharField(max_length=64)
-    pasos = Paso(many=True, allow_empty=False, max_length=60)
+    pasos = serializers.ListField(child=Paso(), min_length=1, max_length=60)
     confirmar = serializers.BooleanField(default=False)
 
 
@@ -40,18 +91,30 @@ def editor(request):
         "predicacion.view_manzana", "predicacion.change_manzana",
     )):
         raise PermissionDenied("No tenés permisos para editar límites.")
+    alta_m = request.user.has_perm("predicacion.add_manzana")
+    alta_t = request.user.has_perm("predicacion.add_territorio")
     if request.method == "GET":
-        return Response(documento())
+        return Response({**documento(), "alta_manzana": alta_m, "alta_territorio": alta_t})
     entrada = Edicion(data=request.data)
     entrada.is_valid(raise_exception=True)
     datos = entrada.validated_data
+    for paso in datos["pasos"]:
+        if paso["accion"] in ("dibujar", "dividir") and not alta_m:
+            raise PermissionDenied("No tenés permiso para crear manzanas.")
+        if (paso["accion"] == "crear_territorio" or (
+            paso["accion"] == "dibujar" and "territorio" not in paso
+        )) and not alta_t:
+            raise PermissionDenied("No tenés permiso para crear territorios.")
     try:
         if datos["confirmar"]:
             return Response(guardar(datos["revision"], datos["pasos"], request.user))
         base = documento()
         if datos["revision"] != base["revision"]:
             raise OrigenModificado
-        return Response({"cambios": preparar(base, datos["pasos"])})
+        plan, cambios = preparar(base, datos["pasos"])
+        return Response({"cambios": cambios, "piezas": plan.piezas, "avisos": plan.avisos})
+    except IntegrityError as exc:
+        raise ValidationError({"detail": "El código o la letra ya están en uso. Revisá la selección."}) from exc
     except OrigenModificado:
         return Response({"detail": "Otra persona cambió el mapa. Cerrá el editor y abrilo de nuevo antes de guardar."}, status=409)
     except ErrorDjango as exc:

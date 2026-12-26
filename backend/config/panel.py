@@ -591,6 +591,8 @@ def lista(request, nombre):
     form = formulario(config, user=request.user)
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
+    if config[0] is Manzana:
+        qs = qs.filter(activa=True, territorio__activo=True)
     if config[0] is Grupo and "miembros" in form.fields:
         qs = qs.prefetch_related(Prefetch(
             "integrante_set", queryset=pertenencias_editables(), to_attr="pertenencias_panel"
@@ -710,7 +712,10 @@ def editar(request, nombre, pk):
     config = modulo(request, nombre, "change")
     with transaction.atomic():
         bloquear_edicion(config[0])
-        instance = get_object_or_404(config[0].objects.select_for_update(), pk=pk)
+        consulta = config[0].objects.select_for_update()
+        if config[0] is Manzana:
+            consulta = consulta.filter(activa=True, territorio__activo=True)
+        instance = get_object_or_404(consulta, pk=pk)
         if request.headers.get("If-Match") != registro(instance, config, request.user)["version"]:
             return Response(
                 {

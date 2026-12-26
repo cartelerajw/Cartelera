@@ -140,6 +140,18 @@ En **Administración → Territorios → Trasladar una manzana**, elegí la manz
 
 Participan los territorios cuyos puntos actuales se vincularon a contornos municipales. El generador de límites produce `vinculos-manzanas.json` para esta preparación. Primero ejecutá `python manage.py vincular_contornos_manzanas ruta/vinculos-manzanas.json` y verificá el inventario. La opción `--aplicar` registra los vínculos sobre la base elegida y habilita esos territorios para editar por manzanas. Los demás se mantienen disponibles en la cartelera pero quedan pendientes para los traslados.
 
+### Organizar el mapa desde la Cartelera
+
+En **Administración → Territorios → Editar límites**, abrí **Manzanas y territorios**. Para cambiar la distribución se necesitan manzanas vinculadas a contornos con límites viales. Las altas requieren además el permiso de agregar el tipo de registro correspondiente. La migración `predicacion.0011_manzana_activa` permite conservar las manzanas retiradas y su historial.
+
+- **Dibujar manzana** permite elegir un territorio existente o iniciar uno nuevo. Indicá la letra y marcá al menos tres esquinas en orden. El polígono se cierra automáticamente.
+- **Dividir manzana** usa una recta definida por dos puntos. La parte que contiene el punto original conserva la etiqueta. Si falta ese punto se prioriza la parte mayor. Revisá la ubicación de la letra nueva antes de guardar.
+- **Fusionar manzanas** une contornos vecinos del mismo territorio. Sus letras y teléfonos se mantienen asociados a sus registros originales.
+- **Crear territorio** y **Cambiar de territorio** permiten tocar varias manzanas. Para transferir todas las de un territorio usá **Fusionar territorios**. Seleccioná los que se absorberán y elegí como destino el que se conserva. Los códigos de baja quedan reservados.
+- **Cambiar número y color** conserva el identificador del territorio. **Quitar manzana** y **Dar de baja territorio** retiran la cobertura sin borrar el historial. Las salidas y restricciones previas siguen asociadas a su territorio original. Revisalas antes de confirmar una redistribución.
+
+**Aplicar al borrador** pide una simulación a Django. Los cambios se pueden deshacer y rehacer hasta la confirmación. No se conserva el borrador al salir. Usá **Guardar límites** para revisar los ajustes, los posibles cambios de letra y los nuevos huecos cerrados. El aviso de huecos no detecta todos los espacios abiertos al exterior. **Confirmar cambios** vuelve a validar la revisión y guarda el lote en una transacción.
+
 ### Prueba local con límites sobre ejes de calles
 
 El prototipo traza las caras cerradas de la red de [ejes de calle municipales](https://ckan.montevideo.gub.uy/dataset/vias-de-transito?activity_id=3db042c0-acc8-4eaf-9b66-f49e35575558). Cada contorno de manzana asignado debe corresponder a una sola cara vial. Al reasignar una cara en el mapa local, se ocultan los bordes compartidos entre manzanas del mismo territorio y se recalculan los bordes exteriores. La prueba incluye los territorios 5, 9 y 10.

@@ -19,6 +19,7 @@ from .models import (
 class ManzanaInline(admin.TabularInline):
     model = Manzana
     extra = 0
+    readonly_fields = ["activa"]
 
     def has_delete_permission(self, request, obj=None):
         return (not obj or not obj.definido_por_manzanas) and super().has_delete_permission(request, obj)
@@ -45,8 +46,9 @@ class TerritorioAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
 
 @admin.register(Manzana)
 class ManzanaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
-    list_display = ["territorio", "etiqueta", "longitud", "latitud"]
-    list_filter = ["territorio"]
+    list_display = ["territorio", "etiqueta", "activa", "longitud", "latitud"]
+    list_filter = ["territorio", "activa"]
+    readonly_fields = ["activa"]
     search_fields = ["territorio__codigo", "etiqueta"]
     autocomplete_fields = ["territorio"]
 

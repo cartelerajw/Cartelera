@@ -5,11 +5,13 @@ import { obtener } from "../lib/cartelera";
 import { comprobarRespuestaEdicion, leerTokenCsrf, mensajeErrorEdicion } from "../lib/api";
 import { ajustar, aplicarPaso, igual, impedimento, lados, medio, perimetro, redEdicion, sugerirUnion } from "../lib/limites";
 import type { Lado, Paso, Pieza } from "../lib/limites";
+import { HerramientasMapa, herramientas, iniciar, marcar, porTerritorio, trazando } from "./HerramientasMapa";
+import type { OperacionMapa, TareaMapa } from "./HerramientasMapa";
 import "../styles/editor-limites.css";
 
 const ruta = "/api/editores/limites/";
-type Plano = { revision: string; piezas: Pieza[] };
-type Borrador = { pasos: Paso[]; piezas: Pieza[] };
+type Plano = { revision: string; piezas: Pieza[]; alta_manzana:boolean; alta_territorio:boolean };
+type Borrador = { pasos: (Paso | OperacionMapa)[]; piezas: Pieza[] };
 type Eleccion = { punto: Position; lado?: Lado };
 const latlng = (p: Position) => L.latLng(p[1], p[0]);
 const nombre = (p: Pieza) => p.codigo + (p.letras.length ? " · " + p.letras.join(", ") : "");
@@ -31,6 +33,8 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   const [historial, setHistorial] = useState<Borrador[]>([]);
   const [indice, setIndice] = useState(0);
   const [revision, setRevision] = useState<Pieza[]>();
+  const [tarea, tareaActual] = useState<TareaMapa>();
+  const [avisos, avisar] = useState<string[]>([]);
   const [borrando, borrar] = useState(false);
   const [quitado, indicarBorrado] = useState(false);
   const [id, elegir] = useState("");
@@ -51,8 +55,18 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   const motivo = punto && !punto.lado && impedimento(punto.punto, malla);
   const modificados = useMemo(() => {
     if (!base || !actual) return [];
-    return [...new Set(piezas.filter((p,i) => p !== base.piezas[i] &&
-      JSON.stringify(p.geometria.coordinates) !== JSON.stringify(base.piezas[i].geometria.coordinates)).map(p => p.codigo))];
+    const original = new Map(base.piezas.map(p => [p.id,p]));
+    const cambios = new Set<string>();
+    for (const p of piezas) {
+      const antes = original.get(p.id);
+      if (p !== antes && JSON.stringify(p) !== JSON.stringify(antes)) {
+        if (antes) cambios.add(antes.codigo);
+        cambios.add(p.codigo);
+      }
+      original.delete(p.id);
+    }
+    for (const p of original.values()) cambios.add(p.codigo);
+    return [...cambios];
   }, [base, actual, piezas]);
 
   useEffect(() => {
@@ -68,11 +82,11 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   }, [territorio]);
 
   useEffect(() => {
-    if (!modificados.length) return;
+    if (!modificados.length && !tarea) return;
     const avisar = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
     window.addEventListener("beforeunload", avisar);
     return () => window.removeEventListener("beforeunload", avisar);
-  }, [modificados]);
+  }, [modificados,tarea]);
 
   const cambiar = useCallback((destino: string) => {
     elegir(destino);
@@ -117,11 +131,13 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   function salir() {
     if (esperando) return;
     if (accion) continuar();
-    else if (modificados.length) confirmar("salir");
+    else if (modificados.length || tarea) confirmar("salir");
     else cerrar(false);
   }
-  async function enviar(guardar = false) {
-    if (!base || !actual || esperando) return;
+  async function enviar(guardar = false, operacion?: OperacionMapa) {
+    if (!base || esperando) return;
+    const pasos = operacion ? [...(actual?.pasos ?? []), operacion] : actual.pasos;
+    if (pasos.length > 60) return setError("Guardá los 60 ajustes antes de continuar.");
     esperar(true);
     setError("");
     seleccionar(undefined);
@@ -129,16 +145,22 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
       const r = await fetch(ruta, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
-        body: JSON.stringify({ revision: base.revision, pasos:actual.pasos, confirmar: guardar }),
+        body: JSON.stringify({ revision: base.revision, pasos, confirmar: guardar }),
       });
       comprobarRespuestaEdicion(r);
       const respuesta = await r.json();
-      if (!r.ok) throw Error(respuesta.detail || "No se pudo validar el ajuste. Revisá el borde.");
+      if (!r.ok) throw Error(respuesta.detail || "Revisá la selección, las letras y los puntos del dibujo.");
       if (guardar) cerrar(true);
+      else if (operacion) {
+        setHistorial(prev => [...prev.slice(0, indice), {pasos, piezas:respuesta.piezas}]);
+        setIndice(indice+1);
+        tareaActual(undefined);
+        avisar(respuesta.avisos ?? []);
+        if (!respuesta.piezas.some((p:Pieza) => p.id === id || "p"+p.territorio === id)) cambiar("");
+      }
       else {
-        const cambios = new Map<string, Pieza>(respuesta.cambios.map((p: Pieza) => [p.id, p]));
-        if (!cambios.size) throw Error("No hay cambios que guardar.");
-        setRevision(base.piezas.map(p => cambios.get(p.id) ?? p));
+        setRevision(respuesta.piezas);
+        avisar(respuesta.avisos ?? []);
         confirmar("guardar");
       }
     } catch (e) {
@@ -151,7 +173,7 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   // Leaflet retira del DOM el marcador que tenía el foco al reconstruir la capa.
   useEffect(() => {
     function atajo(e: KeyboardEvent) {
-      if (!dialogo.current?.open || esperando || accion || e.defaultPrevented ||
+      if (!dialogo.current?.open || esperando || accion || tarea || e.defaultPrevented ||
           e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -169,7 +191,7 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
     <div className="limites-interior">
       <header>
         <strong>Editar límites</strong>
-        <select aria-label="Territorio o manzana" value={id} disabled={esperando || !!accion}
+        <select aria-label="Territorio o manzana" value={id} disabled={esperando || !!accion || !!tarea}
           onChange={e => cambiar(e.target.value)}>
           <option value="">Ver todo el mapa</option>
           {territorios.map(t => <optgroup key={t.territorio} label={"Territorio " + t.codigo}>
@@ -180,16 +202,30 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
         </select>
         <label><input type="checkbox" checked={calles} onChange={e => mostrar(e.target.checked)} /> Calles</label>
         <label><input type="checkbox" checked={iman} onChange={e => activar(e.target.checked)} /> Ajustar a bordes</label>
-        <button type="button" className="modo-borrar" aria-pressed={borrando} disabled={!pieza?.editable || esperando || !!accion}
+        <select aria-label="Herramientas del mapa" disabled={!base || esperando || !!accion || !!tarea || indice >= 60}
+          value={tarea?.accion ?? ""} onChange={e => {
+            cambiar(id);
+            const tipo = e.target.value as TareaMapa["accion"];
+            tareaActual(iniciar(tipo, pieza?.editable && (!completo || porTerritorio(tipo) || tipo === "dibujar") ? pieza : undefined));
+          }}>
+          <option disabled value="">Manzanas y territorios…</option>
+          {Object.entries(herramientas).map(([k,v]) =>
+            ((!base?.alta_manzana && ["dibujar","dividir"].includes(k)) || (!base?.alta_territorio && k === "crear_territorio"))
+              ? null : <option value={k} key={k}>{v}</option>)}
+        </select>
+        <button type="button" className="modo-borrar" aria-pressed={borrando} disabled={!!tarea || !pieza?.editable || esperando || !!accion}
           onClick={() => {borrar(!borrando); seleccionar(undefined); indicarBorrado(false); setError("");}}>
           {borrando ? "Terminar de borrar" : "Borrar puntos"}
         </button>
         <button type="button" onClick={salir} disabled={esperando}>Cerrar</button>
       </header>
-      <Lienzo {...{piezas, pieza, completo, malla, punto, calles, iman, seleccionar, sugerencia, borrando, cambiar, proponer}}
+      <Lienzo {...{piezas, pieza, completo, malla, punto, calles, iman, seleccionar, sugerencia, borrando, cambiar, proponer, tarea, tareaActual}}
         bloqueado={esperando || !!accion} />
       <footer>
         {error && <div role="alert">{error}</div>}
+        {accion === "guardar" && avisos.length > 0 && <ul className="avisos-mapa">
+          {avisos.map((aviso,i) => <li key={i}>{aviso}</li>)}
+        </ul>}
         {accion ? <>
           <strong>{accion === "salir" ? "¿Descartar los cambios sin guardar?" :
             "¿Actualizar el mapa público de estos territorios? " + modificados.join(", ")}</strong>
@@ -197,7 +233,10 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
           <button type="button" className="principal" disabled={esperando} onClick={() => accion === "salir" ? cerrar(false) : void enviar(true)}>
             {esperando ? "Guardando…" : accion === "salir" ? "Descartar" : "Confirmar cambios"}
           </button>
-        </> : <>
+        </> : tarea ? (esperando ? <div role="status">Comprobando el cambio…</div> :
+          <HerramientasMapa t={tarea} piezas={piezas} territorios={territorios} alta={!!base?.alta_territorio}
+            cambiar={tareaActual} cancelar={() => {tareaActual(undefined);setError("");}}
+            aplicar={op => void enviar(false, op)} />) : <>
           <div role="status">
             {esperando ? "Comprobando límites…" : !base ? (error ? "" : "Cargando mapa…") :
              !piezas.length ? "Todavía no hay límites dibujados." :
@@ -228,7 +267,8 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   </dialog>;
 }
 
-function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado, borrando, cambiar, proponer, seleccionar, sugerencia }: {
+function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado, borrando, cambiar, proponer, seleccionar, sugerencia, tarea, tareaActual }: {
+  tarea?: TareaMapa; tareaActual:(t:TareaMapa)=>void;
   sugerencia?: ReturnType<typeof sugerirUnion>;
   completo: boolean;
   piezas: Pieza[]; pieza?: Pieza; malla: ReturnType<typeof redEdicion>; punto?: Eleccion; calles: boolean; iman: boolean;
@@ -240,13 +280,17 @@ function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado
   const mapa = useRef<L.Map | null>(null);
   const anterior = useRef<string | undefined>(undefined);
   const [escala, redibujar] = useState(0);
+  const [ancho, encuadrar] = useState(0);
   const [fallo, aviso] = useState(false);
   const tramos = useMemo(() => !pieza ? [] : completo ? perimetro(red, pieza.territorio) : lados(pieza),
     [pieza, completo, red]);
   useEffect(() => {
-    const m = L.map(ref.current!, {maxZoom:22, zoomSnap:.25, zoomAnimation:false});
+    const m = L.map(ref.current!, {maxZoom:22, zoomSnap:.25, zoomAnimation:false, center:[0,0], zoom:2});
     mapa.current = m;
-    const resize = new ResizeObserver(() => m.invalidateSize());
+    const resize = new ResizeObserver(([entrada]) => {
+      m.invalidateSize({animate:false});
+      encuadrar(Math.round(entrada.contentRect.width));
+    });
     resize.observe(ref.current!);
     m.on("zoomend", () => redibujar(n => n+1));
     m.on("click", () => seleccionar(undefined));
@@ -268,12 +312,15 @@ function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado
     const capa = L.featureGroup().addTo(m);
     const seleccion = L.latLngBounds([]);
     for (const p of piezas) {
-      const activo = completo ? p.territorio === pieza?.territorio : p === pieza;
-      const interno = activo && completo && p.letras.length > 0;
+      const representante = tarea?.accion === "fusionar_territorios" ? piezas.find(q => q.territorio === p.territorio)! : p;
+      const activo = tarea ? tarea.ids.includes(representante.id) ||
+        (porTerritorio(tarea.accion) && tarea.territorio === p.territorio)
+        : completo ? p.territorio === pieza?.territorio : p === pieza;
+      const interno = !tarea && activo && completo && p.letras.length > 0;
       const estilo = {fillColor:p.color, fillOpacity:activo ? .42 : .2, weight:activo && !interno ? 3 : 1.5,
         color:activo ? "#9a3702" : "#174562", smoothFactor:0, dashArray:interno ? "4 6" : undefined};
       const pol = L.geoJSON(p.geometria, {
-        interactive:!bloqueado && !borrando, bubblingMouseEvents:false,
+        interactive:!bloqueado && !borrando && !(tarea && trazando(tarea)), bubblingMouseEvents:false,
         style:estilo,
       }).addTo(capa);
       const texto = document.createElement("span");
@@ -281,23 +328,49 @@ function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado
       pol.bindTooltip(texto, activo && p.letras.length
         ? {permanent:true, direction:"center", className:"limite-letra"}
         : {sticky:true});
-      pol.on("click", () => cambiar(p.letras.length && p.territorio === pieza?.territorio ? p.id : "p" + p.territorio));
+      pol.on("click", () => {
+        if (tarea) tareaActual(marcar(tarea, representante));
+        else cambiar(p.letras.length && p.territorio === pieza?.territorio ? p.id : "p" + p.territorio);
+      });
       if (activo) seleccion.extend(pol.getBounds());
     }
-    if (completo) L.polyline(tramos.map(l => [latlng(l.a),latlng(l.b)]), {
+    if (!tarea && completo) L.polyline(tramos.map(l => [latlng(l.a),latlng(l.b)]), {
       color:"#9a3702",weight:4,interactive:false,
     }).addTo(capa);
-    const id = completo ? "p" + pieza?.territorio : pieza?.id ?? "";
-    if (anterior.current !== id) {
+    const id = ancho + "/" + (completo ? "p" + pieza?.territorio : pieza?.id ?? "");
+    if (!tarea && anterior.current !== id) {
       anterior.current = id;
       m.fitBounds(seleccion.isValid() ? seleccion : capa.getBounds(), {padding:[36,36], maxZoom:19, animate:false});
     }
     return () => {capa.remove();};
-  }, [piezas, pieza, completo, tramos, bloqueado, borrando, cambiar]);
+  }, [piezas, pieza, completo, tramos, bloqueado, borrando, cambiar, tarea, tareaActual, ancho]);
 
   useEffect(() => {
     const m = mapa.current;
-    if (!m || !pieza?.editable || bloqueado) return;
+    if (!m || !tarea || !trazando(tarea) || bloqueado) return;
+    const capa = L.layerGroup().addTo(m);
+    const dibujo = tarea.accion === "dibujar";
+    const estilo = {color:"#aa3700", weight:3, interactive:false};
+    const puntos = tarea.trazo.map(latlng);
+    if (dibujo && puntos.length >= 3) L.polygon(puntos, estilo).addTo(capa);
+    else L.polyline(puntos, estilo).addTo(capa);
+    for (const p of puntos) L.circleMarker(p, {...estilo,radius:5,fillColor:"white",fillOpacity:1}).addTo(capa);
+    function agregar(e:L.LeafletMouseEvent) {
+      if (!dibujo && puntos.length >= 2) return;
+      const ll = e.latlng;
+      const radio = Math.min(12, m!.distance(ll, m!.layerPointToLatLng(e.layerPoint.add([14,0]))));
+      const pos = [ll.lng,ll.lat];
+      const p = iman ? ajustar(pos, [], red, radio) : pos;
+      if (!tarea!.trazo.some(q => igual(p,q))) tareaActual({...tarea!,trazo:[...tarea!.trazo,p]});
+    }
+    m.doubleClickZoom.disable();
+    m.on("click", agregar);
+    return () => {m.off("click", agregar); m.doubleClickZoom.enable(); capa.remove();};
+  }, [tarea, tareaActual, iman, red, bloqueado]);
+
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m || !pieza?.editable || bloqueado || tarea) return;
     const grupo = L.layerGroup().addTo(m);
     const ocupados: {pixel: L.Point; pin: L.Marker; cantidad: number}[] = [];
     const guias = L.polyline([], {color:"#9a3702",weight:4, dashArray:"7 5",interactive:false}).addTo(grupo);
@@ -379,7 +452,7 @@ function Lienzo({ piezas, pieza, completo, malla, punto, calles, iman, bloqueado
     for (const [p,a,b] of vertices.values()) marcador(p,a,b ?? p);
     if (!borrando) for (const lado of tramos) marcador(medio(lado.a,lado.b), lado.a,lado.b,lado);
     return () => {grupo.remove();};
-  }, [pieza, completo, tramos, red, malla, escala, punto, iman, bloqueado, borrando, proponer, seleccionar, sugerencia]);
+  }, [pieza, completo, tramos, red, malla, escala, punto, iman, bloqueado, borrando, proponer, seleccionar, sugerencia, tarea]);
   return <div className="limites-mapa">
     <div ref={ref} aria-label="Mapa de edición de límites" />
     {fallo && calles && <small>Fondo de calles no disponible</small>}

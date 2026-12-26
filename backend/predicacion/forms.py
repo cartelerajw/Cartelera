@@ -58,6 +58,14 @@ class TrabajoForm(forms.ModelForm):
         model = TrabajoTerritorial
         exclude = ["campania"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "manzanas" in self.fields:
+            campo = self.fields["manzanas"]
+            activas = campo.queryset.filter(activa=True)
+            campo.queryset = (activas | campo.queryset.filter(pk__in=self.instance.manzanas.all())
+                              if self.instance.pk else activas)
+
     def clean(self):
         data = super().clean()
         territory = data.get("territorio")
@@ -74,7 +82,7 @@ class TrabajoForm(forms.ModelForm):
         if (
             territory
             and blocks is not None
-            and blocks.exclude(territorio=territory).exclude(pk__in=historicas).exists()
+            and blocks.exclude(territorio=territory, activa=True).exclude(pk__in=historicas).exists()
         ):
             self.add_error(
                 "manzanas", "Todas las manzanas deben pertenecer a este territorio."

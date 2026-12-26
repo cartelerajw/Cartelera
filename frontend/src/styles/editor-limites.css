@@ -15,7 +15,7 @@ dialog.editor-limites {
 .limites-interior {
   height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(12rem, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .limites-interior :is(header, footer) {
   display: flex;
@@ -46,6 +46,32 @@ dialog.editor-limites {
 }
 .limites-interior button.principal { background: var(--enlace-oscuro, #174566); color: var(--fondo-oscuro, white); font-weight: bold; }
 .limites-interior button:disabled { opacity: .55; cursor: default; }
+.limites-interior header, .limites-interior footer { max-height: 32dvh; overflow: auto; }
+.limites-interior .mapa-operacion {
+  display: flex;
+  align-items: end;
+  gap: .5rem;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+.mapa-operacion [role=status], .limites-interior .avisos-mapa {
+  flex: 1 0 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mapa-operacion label { display: grid; gap: .25rem; min-width: 0; font-size: .9rem; }
+.mapa-operacion input, .mapa-operacion select {
+  width: 10rem;
+  max-width: 100%;
+  min-height: 44px;
+  padding: .35rem;
+  border-radius: .55rem;
+  border: 1px solid var(--borde-oscuro, #b3c7d7);
+  color: inherit;
+  background: var(--superficie-elevada-oscura, #f2f7fa);
+}
+.mapa-operacion input[type=color] { width: 4rem; cursor: pointer; }
 .limites-interior button:enabled:hover { outline: 2px solid currentColor; outline-offset: -4px; }
 .limites-mapa { position: relative; }
 .limites-mapa > div { position: absolute; inset: 0; color: #152d45; }
@@ -103,6 +129,9 @@ dialog.editor-limites {
   .limites-interior header select { order: 3; flex: 1 1 100%; min-width: 7rem; }
   .limites-interior header label { order: 4; }
   .limites-interior header strong { display: none; }
+  .limites-interior header { max-height: 29dvh; }
+  .limites-interior footer { max-height: 37dvh; }
+  .mapa-operacion label { flex: 1 1 6rem; }
   .limites-interior header .modo-borrar { margin-right: auto; }
   .limites-interior footer [role=status]:empty { display: none; }
 }

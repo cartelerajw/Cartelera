@@ -21,7 +21,7 @@ def salidas_autorizadas(user):
 
 def manzanas_autorizadas(user):
     return Manzana.objects.filter(
-        territorio__activo=True, territorio__salida__in=salidas_autorizadas(user)
+        activa=True, territorio__activo=True, territorio__salida__in=salidas_autorizadas(user)
     ).distinct()
 
 
@@ -37,6 +37,7 @@ def consultar(request, pk):
     filas = (
         TelefonoManzana.objects.filter(
             activo=True,
+            manzana__activa=True,
             manzana__territorio__activo=True,
             manzana__territorio__in=salida.territorios.all(),
         )

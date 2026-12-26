@@ -4,14 +4,15 @@ from copy import deepcopy
 import hashlib
 import json
 
-from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from shapely import make_valid
-from shapely.geometry import shape
+from shapely import get_parts, make_valid, union_all
+from shapely.geometry import Polygon, shape
 
 from config.panel import bloquear_edicion
 from .models import ContornoManzana, Manzana, Territorio, validar_geometria
+from .organizar_mapa import Organizacion
 from .traslado_manzanas import OrigenModificado, recalcular_limites
 
 
@@ -23,8 +24,10 @@ def documento(bloquear=False):
     territorios = list(filas(Territorio).filter(activo=True).exclude(geometria={}))
     vinculos = defaultdict(lambda: defaultdict(list))
     propietarios = defaultdict(set)
-    for t, c, letra in filas(Manzana).values_list("territorio_id", "contorno_id", "etiqueta"):
-        vinculos[t][c].append(letra)
+    for t, c, letra, pk, x, y in filas(Manzana).filter(activa=True).values_list(
+        "territorio_id", "contorno_id", "etiqueta", "pk", "longitud", "latitud"
+    ):
+        vinculos[t][c].append((letra, pk, [x, y] if x is not None and y is not None else None))
         propietarios[c].add(t)
     viales = {c.pk: c.limite_vial for c in filas(ContornoManzana).filter(
         pk__in=propietarios.keys(), limite_vial__isnull=False
@@ -36,8 +39,9 @@ def documento(bloquear=False):
         if t.definido_por_manzanas and t.delimitado_por_ejes and bloques and all(
             viales.get(c) and propietarios[c] == {t.pk} for c in bloques
         ):
-            for c, letras in bloques.items():
-                piezas.append({**base, "id": f"m{c}", "letras": letras,
+            for c, puntos in bloques.items():
+                piezas.append({**base, "id": f"m{c}", "letras": [p[0] for p in puntos],
+                               "puntos": [p[1] for p in puntos], "centro": puntos[0][2],
                                "geometria": viales[c], "editable": True})
         else:
             # Nunca sustituir un límite calculado con una copia que se perdería al trasladar.
@@ -141,11 +145,16 @@ def aplicar(piezas, paso):
 
 def preparar(base, pasos):
     piezas = deepcopy(base["piezas"])
-    for paso in pasos:
-        aplicar(piezas, paso)
-    cambios = [p for p, inicial in zip(piezas, base["piezas"]) if p != inicial]
+    plan = Organizacion(piezas)
+    iniciales = {p["id"]: p for p in base["piezas"]}
+    for numero, paso in enumerate(pasos, 1):
+        if paso["accion"] in ("mover", "insertar", "quitar"):
+            aplicar(piezas, paso)
+        else:
+            plan.aplicar(paso, numero)
+    cambios = [p for p in piezas if p != iniciales.get(p["id"])]
     originales = {p["id"]: make_valid(shape(p["geometria"])) for p in base["piezas"]}
-    actuales = originales.copy()
+    actuales = {p["id"]: originales[p["id"]] for p in piezas if p["id"] in originales}
     for p in cambios:
         geo = p["geometria"]
         validar_geometria(geo)
@@ -161,14 +170,21 @@ def preparar(base, pasos):
         for k, otra in actuales.items():
             if k == clave:
                 continue
-            antes, vecina = originales[clave], originales[k]
+            antes, vecina = originales.get(clave, Polygon()), originales.get(k, Polygon())
             if forma.intersects(otra) and forma.intersection(otra).difference(
                 antes.intersection(vecina)
             ).area > 1e-16:
                 raise ValidationError("El ajuste superpone dos superficies. Mové el punto hacia el borde.")
-            if antes.touches(vecina) and not forma.intersects(otra):
+            if antes.touches(vecina) and not forma.intersects(otra) and not any(
+                paso["accion"] == "dividir" and (clave in paso["ids"] or k in paso["ids"]) for paso in pasos
+            ):
                 raise ValidationError("Ese cambio separaría dos límites que estaban unidos.")
-    return cambios
+    def huecos(formas):
+        return union_all([Polygon(aro) for pol in get_parts(union_all(list(formas.values())))
+                          if pol.geom_type == "Polygon" for aro in pol.interiors])
+    if huecos(actuales).difference(huecos(originales)).area > 1e-16:
+        plan.avisos.append("El cambio deja un nuevo espacio cerrado sin cobertura. Revisá el mapa antes de confirmar.")
+    return plan, cambios
 
 
 @transaction.atomic
@@ -177,25 +193,19 @@ def guardar(revision, pasos, usuario):
     base = documento(bloquear=True)
     if revision != base["revision"]:
         raise OrigenModificado
-    cambios = preparar(base, pasos)
-    if not cambios:
+    plan, cambios = preparar(base, pasos)
+    if not cambios and plan.piezas == base["piezas"]:
         raise ValidationError("No hay cambios que guardar.")
-    recalcular = set()
-    for pieza in cambios:
-        clave = pieza["id"]
-        if clave.startswith("m"):
-            ContornoManzana.objects.filter(pk=int(clave[1:])).update(limite_vial=pieza["geometria"])
-            recalcular.add(pieza["territorio"])
-        else:
-            Territorio.objects.filter(pk=pieza["territorio"]).update(geometria=pieza["geometria"])
+    ids, nuevos, recalcular = plan.persistir(cambios, base["piezas"])
     recalcular_limites(recalcular)
-    ids = {p["territorio"] for p in cambios}
     afectados = Territorio.objects.filter(pk__in=ids)
-    for t in afectados:
+    for t in afectados.filter(activo=True):
         if not t.geometria or not shape(t.geometria).is_valid:
             raise ValidationError("El límite resultante no es válido. Revisá los vértices.")
-    LogEntry.objects.log_actions(
-        user_id=usuario.pk, queryset=afectados, action_flag=CHANGE,
-        change_message=f"Ajuste de límites en el mapa. {len(pasos)} operaciones sobre {len(cambios)} contornos.",
-    )
+    for tipo, filas in ((ADDITION, afectados.filter(pk__in=nuevos)), (CHANGE, afectados.exclude(pk__in=nuevos))):
+        if filas.exists():
+            LogEntry.objects.log_actions(
+                user_id=usuario.pk, queryset=filas, action_flag=tipo,
+                change_message="Ajuste de límites en el mapa. " + ", ".join(p["accion"] for p in pasos),
+            )
     return documento()

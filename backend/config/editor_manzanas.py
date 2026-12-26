@@ -23,7 +23,7 @@ def documento():
     etiquetas = defaultdict(set)
     propietarios = defaultdict(set)
     for contorno, territorio, etiqueta in Manzana.objects.filter(
-        contorno__isnull=False
+        activa=True, contorno__isnull=False
     ).values_list("contorno_id", "territorio_id", "etiqueta"):
         etiquetas[contorno].add(etiqueta)
         propietarios[contorno].add(territorio)
