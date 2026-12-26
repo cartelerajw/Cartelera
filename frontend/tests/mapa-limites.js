@@ -71,9 +71,13 @@ async page => {
       }});
       if (route.request().postDataJSON().confirmar) return route.abort();
       revisiones.push(route.request().postDataJSON());
+      if (revisiones.at(-1).ampliar_ajuste) {
+        return route.fulfill({json:{piezas, avisos:["Vista previa de ajuste de hasta 50 cm"]}});
+      }
       return route.fulfill({status:400, json:{
         detail:"Se superponen los territorios A y B.",
-        conflicto:{piezas:["t1","t2"], zona:{type:"MultiPolygon", coordinates:[piezas[0].geometria.coordinates]}},
+        conflicto:{piezas:["t1","t2"], ajuste_opcional_cm:50,
+          zona:{type:"MultiPolygon", coordinates:[piezas[0].geometria.coordinates]}},
       }});
     });
     await boton("Editar límites").click();
@@ -89,13 +93,19 @@ async page => {
     comprobar("Se conserva el error al retomar", await boton("Ver cruce").isVisible());
     comprobar("Queda espacio para corregir al alcanzar el límite ordinario",
       (await mapa.locator("footer").innerText()).includes("2 ajustes disponibles") && revisiones[0].ajustar_bordes);
+    await boton("Probar ajuste de hasta 50 cm").click();
+    await boton("Volver al borrador").waitFor();
+    comprobar("Probar ajuste conserva el lote y no guarda", !revisiones[0].ampliar_ajuste && revisiones[1].ampliar_ajuste &&
+      !revisiones[1].confirmar && JSON.stringify(revisiones[0].pasos) === JSON.stringify(revisiones[1].pasos));
+    await boton("Volver al borrador").click();
     await puntos.nth(1).click();
     await tab.keyboard.press("Delete");
     await mapa.getByLabel("Ajustar a bordes").uncheck();
     await boton("Guardar límites").click();
     await boton("Ver cruce").waitFor();
     comprobar("La revisión conserva el lote y permite desactivar el imán",
-      revisiones[1].pasos.length === 2 && revisiones[1].ajustar_bordes === false);
+      revisiones[2].pasos.length === 2 && !revisiones[2].ajustar_bordes && !revisiones[2].ampliar_ajuste &&
+      !await boton("Probar ajuste de hasta 50 cm").count());
     await boton("Deshacer").click();
     comprobar("Al deshacer se limpia la marca", await mapa.locator(".limites-cruce").count() === 0);
     await boton("Deshacer").click();

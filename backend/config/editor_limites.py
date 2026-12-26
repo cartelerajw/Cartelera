@@ -105,6 +105,7 @@ class Edicion(serializers.Serializer):
     revision = serializers.CharField(max_length=64)
     pasos = serializers.ListField(child=Paso(), min_length=1, max_length=MAX_PASOS)
     ajustar_bordes = serializers.BooleanField(default=False)
+    ampliar_ajuste = serializers.BooleanField(default=False)
     confirmar = serializers.BooleanField(default=False)
 
     def validate_pasos(self, pasos):
@@ -131,6 +132,8 @@ def editor(request):
     entrada = Edicion(data=request.data)
     entrada.is_valid(raise_exception=True)
     datos = entrada.validated_data
+    if datos["ampliar_ajuste"] and not datos["ajustar_bordes"]:
+        raise ValidationError({"detail": "Activá Ajustar a bordes antes de ampliar el ajuste."})
     for paso in datos["pasos"]:
         if paso["accion"] in ("dibujar", "dividir") and not alta_m:
             raise PermissionDenied("No tenés permiso para crear manzanas.")
@@ -140,11 +143,12 @@ def editor(request):
             raise PermissionDenied("No tenés permiso para crear territorios.")
     try:
         if datos["confirmar"]:
-            return Response(guardar(datos["revision"], datos["pasos"], request.user, datos["ajustar_bordes"]))
+            return Response(guardar(datos["revision"], datos["pasos"], request.user,
+                                    datos["ajustar_bordes"], datos["ampliar_ajuste"]))
         base = documento()
         if datos["revision"] != base["revision"]:
             raise OrigenModificado
-        plan, cambios = preparar(base, datos["pasos"], datos["ajustar_bordes"])
+        plan, cambios = preparar(base, datos["pasos"], datos["ajustar_bordes"], datos["ampliar_ajuste"])
         return Response({"cambios": cambios, "piezas": plan.piezas, "avisos": plan.avisos})
     except IntegrityError as exc:
         raise ValidationError({"detail": "El código o la letra ya están en uso. Revisá la selección."}) from exc

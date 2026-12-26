@@ -22,9 +22,10 @@ class EditorLimitesTests(TestCase):
         self.revision = self.client.get(self.url).json()["revision"]
         self.paso = {"accion": "insertar", "punto": [1, .5], "destino": [1.2, .5]}
 
-    def enviar(self, *pasos, confirmar=True, cliente=None, ajustar=False):
+    def enviar(self, *pasos, confirmar=True, cliente=None, ajustar=False, ampliar=False):
         return (cliente or self.client).post(self.url, {
             "revision": self.revision, "pasos": pasos, "confirmar": confirmar, "ajustar_bordes": ajustar,
+            "ampliar_ajuste": ampliar,
         }, content_type="application/json")
 
     def test_previsualizar_guardar_desactualizado(self):
@@ -107,6 +108,102 @@ class EditorLimitesTests(TestCase):
         self.assertIn([-.059, 0], a.limite_vial["coordinates"][0])
         self.assertIn([.99999996, .5], a.limite_vial["coordinates"][0])
         self.assertTrue(shape(a.limite_vial).touches(shape(c.limite_vial)))
+
+    def contornos_inclinados(self, *, historico=False, profundidad=.04):
+        # La punta de C entra unos centímetros en el tramo recto que queda
+        # al quitar un punto de A. El resto del lote ajusta el borde opuesto.
+        from math import cos, sin, radians
+
+        def xy(x, y):
+            angulo = radians(2)
+            return [-56+(x*cos(angulo)-y*sin(angulo))/100000,
+                    -34+(y*cos(angulo)+x*sin(angulo))/100000]
+
+        def poligono(puntos):
+            return {"type":"Polygon", "coordinates":[[xy(*p) for p in [*puntos, puntos[0]]]]}
+
+        self.b.delete()
+        self.a.codigo = "1"
+        self.a.definido_por_manzanas = self.a.delimitado_por_ejes = True
+        self.a.save()
+        a = [(0,0),(50,0),(50,30),(48,35),(50,40),(50,80),(0,80)]
+        c = [(50,0),(100,0),(100,80),(50,80),(50.01,40),(50-profundidad,35),(50.01,30)]
+        if historico:
+            c.extend([(50,20),(49,15),(50,10)])
+        for letra, vertices in (("A",a), ("C",c)):
+            geo = poligono(vertices)
+            contorno = ContornoManzana.objects.create(codigo=letra, geometria=geo, limite_vial=geo)
+            Manzana.objects.create(territorio=self.a, etiqueta=letra, contorno=contorno)
+        self.revision = self.client.get(self.url).json()["revision"]
+        return [{"accion":"mover", "punto":xy(-i,0), "destino":xy(-i-1,0)} for i in range(8)] + [
+            {"accion":"quitar", "punto":xy(48,35)}]
+
+    def test_recorte_inclinado_con_residuo_numerico_conserva_los_nueve_ajustes(self):
+        pasos = self.contornos_inclinados()
+        self.assertEqual(self.enviar(*pasos, confirmar=False).status_code, 400)
+        vista = self.enviar(*pasos, ajustar=True, confirmar=False)
+        self.assertEqual(vista.status_code, 200, vista.content)
+        self.assertIn("10 cm", vista.json()["avisos"][0])
+        self.assertFalse(LogEntry.objects.exists())
+        self.assertEqual(self.enviar(*pasos, ajustar=True).status_code, 200)
+        a, c = ContornoManzana.objects.order_by("codigo")
+        self.assertEqual(a.limite_vial, vista.json()["cambios"][0]["geometria"])
+        self.assertEqual(c.geometria, c.limite_vial)
+        self.assertLess(shape(a.limite_vial).bounds[0], shape(a.geometria).bounds[0])
+        self.assertLessEqual(shape(a.limite_vial).intersection(shape(c.limite_vial)).area, 1e-16)
+
+    def test_alinear_respeta_el_solape_anterior_en_otro_tramo(self):
+        pasos = self.contornos_inclinados(historico=True)
+        respuesta = self.enviar(*pasos, ajustar=True)
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        a, c = ContornoManzana.objects.order_by("codigo")
+        historico = shape(a.geometria).intersection(shape(c.geometria))
+        self.assertGreater(historico.area, 1e-16)
+        actual = shape(a.limite_vial).intersection(shape(c.limite_vial))
+        self.assertLessEqual(historico.symmetric_difference(actual).area, 1e-16)
+
+    def test_franja_de_veinte_centimetros_exige_ajuste_explicito_y_confirmacion(self):
+        pasos = self.contornos_inclinados(profundidad=.22)
+        self.assertEqual(self.enviar(*pasos, ampliar=True).status_code, 400)
+        error = self.enviar(*pasos, ajustar=True)
+        self.assertEqual(error.status_code, 400, error.content)
+        self.assertEqual(error.json()["conflicto"]["ajuste_opcional_cm"], 50)
+        vista = self.enviar(*pasos, ajustar=True, ampliar=True, confirmar=False)
+        self.assertEqual(vista.status_code, 200, vista.content)
+        self.assertIn("50 cm", vista.json()["avisos"][0])
+        self.assertFalse(LogEntry.objects.exists())
+        self.assertEqual(self.client.get(self.url).json()["revision"], self.revision)
+        self.assertEqual(self.enviar(*pasos, ajustar=True).status_code, 400)
+        self.assertEqual(self.enviar(*pasos, ajustar=True, ampliar=True).status_code, 200)
+        a, c = ContornoManzana.objects.order_by("codigo")
+        self.assertEqual(a.limite_vial, vista.json()["cambios"][0]["geometria"])
+        self.assertEqual(c.geometria, c.limite_vial)
+        self.assertIn("ampliada", LogEntry.objects.get().change_message)
+
+    def test_ajuste_opcional_no_admite_cruces_mayores(self):
+        pasos = self.contornos_inclinados(profundidad=.65)
+        for ampliar in (False, True):
+            respuesta = self.enviar(*pasos, ajustar=True, ampliar=ampliar)
+            self.assertEqual(respuesta.status_code, 400)
+            self.assertNotIn("ajuste_opcional_cm", respuesta.json()["conflicto"])
+        self.assertFalse(LogEntry.objects.exists())
+        self.assertEqual(self.client.get(self.url).json()["revision"], self.revision)
+
+    def test_ajustar_una_parte_no_modifica_la_isla_del_mismo_territorio(self):
+        isla = cuadro(-3, -2)
+        self.a.geometria = {"type":"MultiPolygon", "coordinates":[
+            self.a.geometria["coordinates"], isla["coordinates"]]}
+        self.a.save()
+        self.b.geometria = cuadro(1.01, 2)
+        self.b.save()
+        self.revision = self.client.get(self.url).json()["revision"]
+        paso = {"accion":"insertar", "punto":[1, .5], "destino":[1.01000004, .5]}
+        vista = self.enviar(paso, confirmar=False, ajustar=True)
+        self.assertEqual(vista.status_code, 200, vista.content)
+        resultado = shape(vista.json()["cambios"][0]["geometria"])
+        self.assertEqual(len(resultado.geoms), 2)
+        self.assertTrue(any(g.equals(shape(isla)) for g in resultado.geoms))
+        self.assertTrue(resultado.touches(shape(self.b.geometria)))
 
     def test_solape_profundo_aunque_sea_angosto_no_se_recorta(self):
         self.b.geometria = cuadro(1.01, 2)

@@ -16,7 +16,7 @@ type Operacion = OperacionMapa | { accion:"simplificar"; objetivo:string } | { a
 type Borrador = { pasos: (Paso | Operacion)[]; piezas: Pieza[]; puntosAntes?: number; resumen?: string };
 type Eleccion = { punto: Position; lado?: Lado };
 type Lote = { perimetros: boolean; ids: string[] };
-type Conflicto = { piezas: string[]; zona: MultiPolygon; recorte?: Position[]; acercar?: boolean };
+type Conflicto = { piezas: string[]; zona: MultiPolygon; recorte?: Position[]; acercar?: boolean; ajuste_opcional_cm?: number };
 type Herramienta = TareaMapa["accion"];
 const grupos: Record<string, Herramienta[]> = {
   Manzanas: ["dibujar","renombrar_manzana","intercambiar_etiquetas","renumerar_manzanas","trasladar","dividir","fusionar_manzanas"],
@@ -56,7 +56,7 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
   const [base, setBase] = useState<Plano>();
   const [historial, setHistorial] = useState<Borrador[]>([]);
   const [indice, setIndice] = useState(0);
-  const [revision, setRevision] = useState<Pieza[]>();
+  const [revision, setRevision] = useState<{piezas:Pieza[]; ampliada:boolean}>();
   const [tarea, setTarea] = useState<TareaMapa>();
   const [serie, setSerie] = useState<number[]>([]);
   const tareaInicial = useRef<TareaMapa | undefined>(undefined);
@@ -86,7 +86,7 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
     if (pie.current && (accion || error)) pie.current.scrollTop = 0;
   }, [accion, error]);
   const actual = historial[indice-1];
-  const piezas = useMemo(() => revision ?? actual?.piezas ?? base?.piezas ?? [], [revision, actual, base]);
+  const piezas = useMemo(() => revision?.piezas ?? actual?.piezas ?? base?.piezas ?? [], [revision, actual, base]);
   const ordenadas = useMemo(() => ordenar(piezas), [piezas]);
   const territorios = useMemo(() => [...new Map(ordenadas.map(p => [p.territorio,p])).values()], [ordenadas]);
   const completo = id.startsWith("p");
@@ -258,8 +258,10 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
     else if (borrando) borrar(false);
     else salir();
   }
-  async function enviar(guardar: false | "seguir" | "cerrar" = false, operacion?: Operacion, avanzar?: number) {
+  async function enviar(accionEnvio: false | "probar" | "seguir" | "cerrar" = false, operacion?: Operacion, avanzar?: number) {
     if (!base || esperando) return;
+    const guardar = accionEnvio === "seguir" || accionEnvio === "cerrar";
+    const ampliada = accionEnvio === "probar" || (guardar && !!revision?.ampliada);
     const pasos = operacion ? [...(cantidad ? actual.pasos : []), operacion] : actual.pasos;
     if (operacion && pasos.length > normales) return setError("Guardá los ajustes antes de iniciar otra tarea.");
     esperar(true);
@@ -271,7 +273,8 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
         headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
         // La alineación final se vuelve a calcular al confirmar. Las herramientas
         // intermedias deben poder reproducir sus pasos sobre el mismo borrador.
-        body: JSON.stringify({ revision: base.revision, pasos, confirmar: !!guardar, ajustar_bordes: iman && !operacion }),
+        body: JSON.stringify({ revision: base.revision, pasos, confirmar: guardar,
+          ajustar_bordes: iman && !operacion, ampliar_ajuste: ampliada }),
       });
       comprobarRespuestaEdicion(r);
       const respuesta = await r.json();
@@ -281,7 +284,7 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
         return;
       }
       if (!r.ok) throw Error(respuesta.detail || "Revisá la selección, las letras y los puntos del dibujo.");
-      if (guardar === "cerrar") cerrar(true);
+      if (accionEnvio === "cerrar") cerrar(true);
       else if (guardar) {
         // Los identificadores temporales del borrador cambian al persistir.
         const nuevas:Pieza[] = respuesta.piezas;
@@ -327,7 +330,7 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
         else if (!respuesta.piezas.some((p:Pieza) => p.id === id || "p"+p.territorio === id)) cambiar("");
       }
       else {
-        setRevision(respuesta.piezas);
+        setRevision({piezas:respuesta.piezas, ampliada});
         avisar(respuesta.avisos ?? []);
         confirmar("guardar");
       }
@@ -433,9 +436,14 @@ function Ventana({ territorio, cerrar }: { territorio?: number; cerrar: (guardad
                 "Arrastrá los puntos del dibujo para dejar libre la zona marcada."
               : tarea ? "Revisá la zona marcada antes de aplicar el cambio."
               : !iman ? "Si el cruce es mínimo, activá Ajustar a bordes y volvé a pulsar Guardar límites."
+              : conflicto.ajuste_opcional_cm ? "Podés revisar una alineación de los bordes del lote antes de guardar. Tu borrador se conserva."
               : "Corregí el borde marcado o usá Deshacer. Tus cambios siguen en el editor."}</span>}
           </div>
           {conflicto && <button type="button" onClick={verCruce}>Ver cruce</button>}
+          {conflicto?.ajuste_opcional_cm && iman && !tarea && !lote &&
+            <button type="button" className="principal" onClick={() => void enviar("probar")}>
+              Probar ajuste de hasta {conflicto.ajuste_opcional_cm} cm
+            </button>}
           {conflicto?.recorte && tarea?.accion === "dibujar" &&
             <button type="button" className="principal" onClick={() => tareaActual(trazar(tarea, conflicto.recorte!, true))}>
               Recortar zona roja

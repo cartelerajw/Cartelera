@@ -21,6 +21,8 @@ from .traslado_manzanas import OrigenModificado, recalcular_limites
 
 
 TOLERANCIA_METROS = 0.10
+TOLERANCIA_OPCIONAL = 0.50
+AREA_RESIDUAL = 1e-16  # Grados cuadrados. Mismo umbral en el recorte y en la revisión final.
 
 
 def unificar_vertices(piezas, iniciales, pasos):
@@ -67,9 +69,13 @@ def unificar_vertices(piezas, iniciales, pasos):
     return len(equivalencias)
 
 
-def alinear_franja(forma, vecina, zona):
+def alinear_franja(forma, vecina, zona, historica, margen):
     """Corregir únicamente una franja estrecha pegada a ambos bordes."""
-    if forma.geom_type != "Polygon" or zona.area >= forma.area * .01:
+    if historica.area > 0:
+        zona = zona.difference(historica)
+    if zona.area <= AREA_RESIDUAL or zona.area >= forma.area * .01:
+        return None
+    if forma.geom_type not in ("Polygon", "MultiPolygon"):
         return None
     # Medir en metros locales. El recorte usa las coordenadas originales para
     # que ambas piezas compartan exactamente el borde, sin reproyectarlo.
@@ -83,12 +89,18 @@ def alinear_franja(forma, vecina, zona):
 
     try:
         franja = metros(zona)
-        if not all(metros(g.boundary).buffer(TOLERANCIA_METROS).covers(franja)
+        if not all(metros(g.boundary).buffer(margen).covers(franja)
                    for g in (forma, vecina)):
             return None
-        resultado = forma.difference(vecina)
-        if (resultado.geom_type == "Polygon" and not resultado.is_empty and resultado.is_valid
-                and len(resultado.interiors) == len(forma.interiors) and resultado.touches(vecina)):
+        resultado = forma.difference(zona if historica.area > 0 else vecina)
+        if (resultado.is_empty or not resultado.is_valid or resultado.geom_type != forma.geom_type
+                or sorted(len(p.interiors) for p in get_parts(resultado)) !=
+                   sorted(len(p.interiors) for p in get_parts(forma))):
+            return None
+        # touches exige coincidencia exacta incluso en intersecciones calculadas
+        # sobre lados oblicuos. Comprobar el contacto y el área nueva por separado.
+        if (resultado.intersects(vecina)
+                and resultado.intersection(vecina).difference(historica).area <= AREA_RESIDUAL):
             return resultado
     except GEOSException:
         return None
@@ -255,7 +267,7 @@ def aplicar(piezas, paso):
                         aro.insert(i+1, destino)
 
 
-def preparar(base, pasos, ajustar_bordes=False):
+def preparar(base, pasos, ajustar_bordes=False, ampliar_ajuste=False):
     piezas = deepcopy(base["piezas"])
     plan = Organizacion(piezas)
     iniciales = {p["id"]: p for p in base["piezas"]}
@@ -303,7 +315,11 @@ def preparar(base, pasos, ajustar_bordes=False):
         ):
             raise ValidationError(f"El contorno de {p['codigo']} se cruza o tiene puntos repetidos.")
         actuales[p["id"]] = forma
-    if ajustar_bordes:
+    # Agotar el ajuste normal antes de considerar la opción solicitada por el editor.
+    margenes = [TOLERANCIA_METROS] if ajustar_bordes else []
+    if ajustar_bordes and ampliar_ajuste:
+        margenes.append(TOLERANCIA_OPCIONAL)
+    for margen in margenes:
         for p in cambios:
             clave = p["id"]
             antes = originales.get(clave)
@@ -314,17 +330,16 @@ def preparar(base, pasos, ajustar_bordes=False):
                 if k == clave or k not in originales or not forma.intersects(otra):
                     continue
                 zona = forma.intersection(otra)
-                # Los solapes históricos se mantienen para su revisión independiente.
-                if zona.area <= 1e-16 or antes.intersection(originales[k]).area > 0:
+                if zona.area <= AREA_RESIDUAL:
                     continue
-                alineada = alinear_franja(forma, otra, zona)
+                alineada = alinear_franja(forma, otra, zona, antes.intersection(originales[k]), margen)
                 if alineada is not None:
                     p["geometria"] = geometria(alineada)
                     validar_geometria(p["geometria"])
                     actuales[clave] = alineada
                     plan.avisos.append(
                         f"Se alineó el borde entre {nombre_pieza(p)} y {nombre_pieza(por_id[k])} "
-                        f"(hasta {TOLERANCIA_METROS * 100:g} cm)."
+                        f"(hasta {margen * 100:g} cm)."
                     )
     # Volver a comprobar el conjunto completo, incluidos los otros vecinos.
     for p in cambios:
@@ -335,9 +350,15 @@ def preparar(base, pasos, ajustar_bordes=False):
                 continue
             antes, vecina = originales.get(clave, Polygon()), originales.get(k, Polygon())
             if forma.intersects(otra):
-                zona = forma.intersection(otra).difference(antes.intersection(vecina))
-                if zona.area > 1e-16:
+                anterior = antes.intersection(vecina)
+                actual = forma.intersection(otra)
+                zona = actual.difference(anterior)
+                if zona.area > AREA_RESIDUAL:
                     error = Superposicion(p, por_id[k], zona)
+                    if (ajustar_bordes and not ampliar_ajuste and p["editable"]
+                            and clave in originales and k in originales and not forma.equals(antes)
+                            and alinear_franja(forma, otra, actual, anterior, TOLERANCIA_OPCIONAL) is not None):
+                        error.conflicto["ajuste_opcional_cm"] = round(TOLERANCIA_OPCIONAL * 100)
                     nuevo = f"n{len(pasos)}"
                     if pasos[-1]["accion"] == "dibujar" and nuevo in (clave, k):
                         recorte = sugerir_recorte(actuales[nuevo], otra if clave == nuevo else forma)
@@ -357,12 +378,12 @@ def preparar(base, pasos, ajustar_bordes=False):
 
 
 @transaction.atomic
-def guardar(revision, pasos, usuario, ajustar_bordes=False):
+def guardar(revision, pasos, usuario, ajustar_bordes=False, ampliar_ajuste=False):
     bloquear_edicion(Manzana)
     base = documento(bloquear=True)
     if revision != base["revision"]:
         raise OrigenModificado
-    plan, cambios = preparar(base, pasos, ajustar_bordes)
+    plan, cambios = preparar(base, pasos, ajustar_bordes, ampliar_ajuste)
     if not cambios and plan.piezas == base["piezas"]:
         raise ValidationError("No hay cambios que guardar.")
     ids, nuevos, recalcular = plan.persistir(cambios, base["piezas"])
@@ -375,6 +396,7 @@ def guardar(revision, pasos, usuario, ajustar_bordes=False):
         if filas.exists():
             LogEntry.objects.log_actions(
                 user_id=usuario.pk, queryset=filas, action_flag=tipo,
-                change_message="Ajuste de límites en el mapa. " + ", ".join(p["accion"] for p in pasos),
+                change_message="Ajuste de límites en el mapa. " + ", ".join(p["accion"] for p in pasos)
+                + (" (alineación ampliada)" if ampliar_ajuste else ""),
             )
     return documento()
