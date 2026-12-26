@@ -131,6 +131,8 @@ async page => {
     });
     await boton("← Volver a Administración").click();
     await tab.getByRole("searchbox",{name:"Buscar una tarea"}).fill("");
+    comprobar("Administración no duplica el enlace de consulta del mapa",
+      await tab.locator('.inicio-administracion a[href$="#territorios"]').count() === 0);
     await boton("Editar mapa").click();
     const zonas = mapa.locator("path.leaflet-interactive");
     await zonas.first().waitFor();

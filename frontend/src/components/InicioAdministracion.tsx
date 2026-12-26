@@ -25,7 +25,7 @@ const grupos = [
   {
     titulo: "Predicación y mapa",
     icono: "M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3z M9 3v15 M15 6v15",
-    ids: ["editar-mapa", "mapa", "lugares", "campanias", "trabajos", "restricciones"],
+    ids: ["editar-mapa", "lugares", "campanias", "trabajos", "restricciones"],
   },
 ];
 
@@ -39,7 +39,6 @@ const claves: Record<string, string> = {
   habilitados: "quienes pueden conducir auxiliares conductores permisos",
   "requisitos-puestos": "roles ancianos siervos nombramientos",
   lugares: "esquinas calles cruces domicilios salidas",
-  mapa: "manzanas limites vertices",
   "editar-mapa": "territorios manzanas limites vertices puntos simplificar cambiar trasladar",
   territorios: "manzanas limites trasladar editar mapa",
   trabajos: "historial exportar descargar csv excel manzanas",
@@ -75,7 +74,6 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
     .filter(t => t.id !== "exhibidores")
     .map(tarea => ({ id: tarea.id, titulo: tarea.titulo, tarea }));
   if (permisos?.traslados) accesos.push({ id: "traslados", titulo: "Traslados de personas", href: "/admin/traslados/" });
-  if (permisos?.edicion?.territorios) accesos.push({ id: "mapa", titulo: "Mapa de territorios", href: "/#territorios" });
   if (permisos?.edicion?.territorios && permisos.edicion.manzanas) {
     accesos.push({ id: "editar-mapa", titulo: "Editar mapa", editorMapa: true });
   }
