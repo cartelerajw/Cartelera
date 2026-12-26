@@ -8,12 +8,44 @@ from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from shapely import get_parts, make_valid, union_all
-from shapely.geometry import Polygon, shape
+from shapely.errors import GEOSException
+from shapely.geometry import MultiPolygon, Polygon, shape
 
 from config.panel import bloquear_edicion
 from .models import ContornoManzana, Manzana, Territorio, validar_geometria
-from .organizar_mapa import ETIQUETAS, Organizacion
+from .organizar_mapa import ETIQUETAS, Organizacion, geometria
 from .traslado_manzanas import OrigenModificado, recalcular_limites
+
+
+def sugerir_recorte(dibujo, vecina):
+    """Solo proponer un trazo simple que conserve la mayor parte del dibujo."""
+    try:
+        resto = dibujo.difference(vecina)
+        if (resto.geom_type == "Polygon" and resto.is_valid and not resto.interiors
+                and resto.area > max(1e-16, dibujo.area / 2)
+                and len(resto.exterior.coords) <= 201):
+            return geometria(resto)["coordinates"][0][:-1]
+    except GEOSException:
+        # La sugerencia es opcional. Conservar el diagnóstico del cruce.
+        return None
+
+
+class Superposicion(ValidationError):
+    """Devolver solo la superficie nueva en conflicto, sin contactos lineales."""
+
+    def __init__(self, primera, segunda, zona):
+        def nombre(pieza):
+            texto = f"territorio {pieza['codigo']}"
+            if pieza["letras"]:
+                texto += " · " + ", ".join(pieza["letras"])
+            return texto
+
+        super().__init__(f"Se superponen dos zonas del mapa. Revisá el {nombre(primera)} y el {nombre(segunda)}.")
+        poligonos = [p for p in get_parts(zona) if p.geom_type == "Polygon" and p.area > 0]
+        self.conflicto = {
+            "piezas": [primera["id"], segunda["id"]],
+            "zona": geometria(MultiPolygon(poligonos)),
+        }
 
 
 def documento(bloquear=False):
@@ -168,6 +200,7 @@ def preparar(base, pasos):
         return plan, cambios
     originales = {p["id"]: make_valid(shape(p["geometria"])) for p in base["piezas"]}
     actuales = {p["id"]: originales[p["id"]] for p in piezas if p["id"] in originales}
+    por_id = {p["id"]: p for p in piezas}
     for p in cambios:
         geo = p["geometria"]
         validar_geometria(geo)
@@ -184,11 +217,17 @@ def preparar(base, pasos):
             if k == clave:
                 continue
             antes, vecina = originales.get(clave, Polygon()), originales.get(k, Polygon())
-            if forma.intersects(otra) and forma.intersection(otra).difference(
-                antes.intersection(vecina)
-            ).area > 1e-16:
-                raise ValidationError("El ajuste superpone dos superficies. Mové el punto hacia el borde.")
-            if antes.touches(vecina) and not forma.intersects(otra) and not any(
+            if forma.intersects(otra):
+                zona = forma.intersection(otra).difference(antes.intersection(vecina))
+                if zona.area > 1e-16:
+                    error = Superposicion(p, por_id[k], zona)
+                    nuevo = f"n{len(pasos)}"
+                    if pasos[-1]["accion"] == "dibujar" and nuevo in (clave, k):
+                        recorte = sugerir_recorte(actuales[nuevo], otra if clave == nuevo else forma)
+                        if recorte:
+                            error.conflicto["recorte"] = recorte
+                    raise error
+            elif antes.touches(vecina) and not any(
                 paso["accion"] == "dividir" and (clave in paso["ids"] or k in paso["ids"]) for paso in pasos
             ):
                 raise ValidationError("Ese cambio separaría dos límites que estaban unidos.")

@@ -56,6 +56,56 @@ class EditorLimitesTests(TestCase):
                                           "destino": punto}).status_code, 400)
         self.assertFalse(LogEntry.objects.exists())
 
+    def test_senala_solo_el_solapamiento_nuevo_y_conserva_el_mapa(self):
+        vecino = Territorio.objects.create(codigo="C", geometria=cuadro(1.95, 3))
+        self.revision = self.client.get(self.url).json()["revision"]
+        paso = {"accion": "mover", "punto": [2, 0], "destino": [2.4, 0]}
+        for confirmar in (False, True):
+            respuesta = self.enviar(paso, confirmar=confirmar)
+            self.assertEqual(respuesta.status_code, 400)
+            datos = respuesta.json()
+            self.assertIn("territorio B", datos["detail"])
+            self.assertIn("territorio C", datos["detail"])
+            self.assertEqual(datos["conflicto"]["piezas"], [f"t{self.b.pk}", f"t{vecino.pk}"])
+            self.assertNotIn("recorte", datos["conflicto"])
+            zona = shape(datos["conflicto"]["zona"])
+            self.assertAlmostEqual(zona.area, .2)
+            self.assertEqual(zona.bounds, (2, 0, 2.4, 1))
+        self.assertEqual(self.client.get(self.url).json()["revision"], self.revision)
+        self.assertFalse(LogEntry.objects.exists())
+
+    def test_identifica_manzanas_del_mismo_territorio_al_dibujar(self):
+        self.a.definido_por_manzanas = self.a.delimitado_por_ejes = True
+        self.a.save()
+        c = ContornoManzana.objects.create(codigo="ficticio", geometria=self.a.geometria,
+                                           limite_vial=self.a.geometria)
+        Manzana.objects.create(territorio=self.a, etiqueta="X", contorno=c)
+        self.revision = self.client.get(self.url).json()["revision"]
+        paso = {"accion": "dibujar", "territorio": self.a.pk, "letra": "Y",
+                "trazo": [[-1, 0], [.5, 0], [.5, 1], [-1, 1]]}
+        datos = self.enviar(paso, confirmar=False).json()
+        self.assertIn("A · X", datos["detail"])
+        self.assertIn("A · Y", datos["detail"])
+        self.assertEqual(shape(datos["conflicto"]["zona"]).bounds, (0, 0, .5, 1))
+        paso["trazo"] = datos["conflicto"]["recorte"]
+        self.assertEqual(shape({"type":"Polygon", "coordinates":[paso["trazo"]]}).bounds, (-1, 0, 0, 1))
+        self.assertEqual(self.enviar(paso, confirmar=False).status_code, 200)
+        self.assertEqual(Manzana.objects.count(), 1)
+        self.assertEqual(self.client.get(self.url).json()["revision"], self.revision)
+
+    def test_no_sugiere_recortes_que_rompen_o_borran_el_dibujo(self):
+        for trazo in (
+            [[-.1, 0], [.8, 0], [.8, 1], [-.1, 1]],  # Quedaría solo una franja.
+            [[-2, .2], [3, .2], [3, .8], [-2, .8]],  # Dos partes.
+            [[-1, -1], [3, -1], [3, 2], [-1, 2]],  # Un hueco interior.
+        ):
+            with self.subTest(trazo=trazo):
+                paso = {"accion":"dibujar", "codigo":"C", "color":"#012345", "letra":"X", "trazo":trazo}
+                respuesta = self.enviar(paso, confirmar=False)
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertNotIn("recorte", respuesta.json()["conflicto"])
+        self.assertFalse(LogEntry.objects.exists())
+
     def test_varios_borrados_incluido_cierre_y_frontera_compartida(self):
         self.a.geometria["coordinates"][0] = [[0, 0], [.3, 0], [.6, 0], [1, 0],
                                                [1, .5], [1, 1], [0, 1], [0, 0]]

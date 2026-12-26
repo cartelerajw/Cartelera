@@ -1,7 +1,7 @@
 // Playwright CLI en panel local autenticado. Geometría ficticia y sin escrituras.
 async page => {
   const origen = new URL(page.url()).origin;
-  if (origen !== "http://127.0.0.1:4173") throw Error("Solo prueba local");
+  if (!["http://127.0.0.1:4173","http://127.0.0.1:18473"].includes(origen)) throw Error("Solo prueba local");
   const tab = await page.context().newPage();
   const casos = [];
   const comprobar = (texto, pasa) => {
@@ -64,8 +64,76 @@ async page => {
     await boton("Cerrar").click();
     await boton("Descartar").click();
     comprobar("Editar y descartar no envía solicitudes de escritura ni validación", solicitudes === 0);
+    await tab.route("**/api/editores/limites/", route => {
+      if (route.request().method() === "GET") return route.fulfill({json:{revision:"prueba", piezas}});
+      if (route.request().postDataJSON().confirmar) return route.abort();
+      return route.fulfill({status:400, json:{
+        detail:"Se superponen los territorios A y B.",
+        conflicto:{piezas:["t1","t2"], zona:{type:"MultiPolygon", coordinates:[piezas[0].geometria.coordinates]}},
+      }});
+    });
+    await boton("Editar límites").click();
+    await mapa.getByLabel("Territorio o manzana").selectOption({index:1});
+    await juntos.click();
+    await tab.keyboard.press("Delete");
+    await boton("Guardar límites").click();
+    await boton("Ver cruce").click();
+    comprobar("El mapa marca la zona afectada", await mapa.locator(".limites-cruce").count() === 1);
+    await boton("Cerrar").click();
+    comprobar("La confirmación de salida oculta el error", await mapa.getByRole("alert").count() === 0);
+    await boton("Seguir editando").click();
+    comprobar("Se conserva el error al retomar", await boton("Ver cruce").isVisible());
+    await boton("Deshacer").click();
+    comprobar("Al deshacer se limpia la marca", await mapa.locator(".limites-cruce").count() === 0);
+    await boton("Cerrar").click();
+
+    const manzanas = piezas.map((p, i) => ({...p,id:"m"+(i+1),letras:["X"],puntos:[i+1]}));
+    let simulaciones = 0;
+    await tab.route("**/api/editores/limites/", route => {
+      if (route.request().method() === "GET") return route.fulfill({json:{
+        revision:"prueba", piezas:manzanas, alta_manzana:true, alta_territorio:true,
+      }});
+      const {confirmar,pasos} = route.request().postDataJSON();
+      if (confirmar || pasos[0].accion !== "dibujar") return route.abort();
+      simulaciones++;
+      const [a,b,c] = pasos[0].trazo;
+      const mitad = p => p.map((n,i) => (n + c[i])/2);
+      return route.fulfill({status:400, json:{
+        detail:"Se superponen dos manzanas.",
+        conflicto:{piezas:["n1","m1"], zona:{type:"MultiPolygon", coordinates:[[[mitad(a),mitad(b),c,mitad(a)]]]},
+          recorte:[a,b,mitad(b),mitad(a)]},
+      }});
+    });
+    await tab.setViewportSize({width:390,height:844});
+    await boton("Editar límites").click();
+    await mapa.locator("path.leaflet-interactive").first().click();
+    const selector = mapa.getByLabel("Territorio o manzana");
+    comprobar("Un toque elige la manzana", await selector.inputValue() === "m1");
+    comprobar("Los controles caben en móvil", await mapa.locator("header,footer").evaluateAll(els =>
+      els.every(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)));
+    await boton("Renombrar").click();
+    comprobar("La etiqueta queda lista para editar", await mapa.getByLabel("Etiqueta nueva").evaluate(el =>
+      el.value === "X" && el === document.activeElement && el.selectionStart === 0 && el.selectionEnd === 1));
+    await tab.keyboard.press("Escape");
+    comprobar("Escape vuelve al mapa sin pedir descartar una herramienta intacta", await boton("Trasladar").isVisible());
+    await boton("Trasladar").click();
+    comprobar("El traslado parte de la selección", (await mapa.getByRole("status").innerText()).includes("A · X"));
+    await boton("Cancelar").click();
+    await boton("Ver perímetro").click();
+    comprobar("Se puede volver al territorio", await selector.inputValue() === "p1");
+    await boton("Dibujar manzana").click();
+    await mapa.getByLabel("Letra nueva").fill("Y");
+    const lienzo = mapa.locator(".leaflet-container");
+    for (const [x,y] of [[90,140],[220,130],[180,260]]) await lienzo.click({position:{x,y}});
+    await boton("Aplicar al borrador").click();
+    await boton("Recortar zona roja").click();
+    const trazo = mapa.locator(".limite-punto.trazo");
+    comprobar("El recorte modifica solo el dibujo", await trazo.count() === 4 && simulaciones === 1);
+    await boton("Deshacer recorte").click();
+    comprobar("Deshacer recupera los puntos y la etiqueta", await trazo.count() === 3 &&
+      await mapa.getByLabel("Letra nueva").inputValue() === "Y" && simulaciones === 1);
     return casos;
   } finally {
     await tab.close();
   }
-};
+}

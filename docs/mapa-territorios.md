@@ -3,7 +3,7 @@
 ## Ajustar límites desde la cartelera
 
 1. Seleccioná un territorio y pulsá **Editar límites** en su ficha. También podés entrar por **Opciones del mapa** o por la edición de Territorios en Administración. Hace falta permiso de consulta y edición de territorios y manzanas.
-2. Elegí **Perímetro** para trabajar con el borde del territorio o una letra para trabajar con una manzana vinculada. Acercá el mapa si hay puntos muy juntos. Un contorno puede tener varias letras. Los puntos de referencia que no tienen polígono propio no son manzanas editables.
+2. Tocá una manzana o elegila en la lista. Podés renombrarla, trasladarla, dividirla o arrastrar los puntos del borde. **Ver perímetro** selecciona el borde exterior de todo el territorio. **Ver todo** vuelve al mapa completo sin perder los cambios. Un contorno puede tener varias letras. Los puntos de referencia que no tienen polígono propio no son manzanas editables.
 3. Arrastrá los puntos azules para moverlos. Para agregar un vértice, arrastrá un **+** o tocalo y elegí **Insertar punto**. Para quitar uno, seleccionalo y pulsá **Quitar punto** o **Supr**. El signo **+** que puede aparecer en el tramo libre sirve para insertar otro vértice.
    Para quitar varios seguidos, activá **Borrar puntos** y tocá cada círculo rojo. Un número junto al punto indica que hay varios vértices muy próximos. Cada toque quita uno solo. Acercá el mapa para distinguirlos. Los cuadrados marcan puntos protegidos. Tocalos para consultar el motivo. Se conservan los cruces de varias ramas, los bordes de solo lectura y los tres vértices mínimos de cada contorno. Pulsá **Terminar de borrar** para volver a mover puntos.
 4. **Ajustar a bordes** atrae el punto a vértices y segmentos existentes. Si hay espacio entre vecinos, tocá el **+** de un tramo. Cuando aparece una línea verde, **Unir con…** propone ajustar sus extremos al borde indicado. Revisá el resultado o pulsá **Deshacer**. Repetí por tramo cuando sea necesario. Conservá libres los parques.
@@ -142,10 +142,10 @@ Participan los territorios cuyos puntos actuales se vincularon a contornos munic
 
 ### Organizar el mapa desde la Cartelera
 
-En **Administración → Territorios → Editar límites**, abrí **Manzanas y territorios**. Para cambiar la distribución se necesitan manzanas vinculadas a contornos con límites viales. Las altas requieren además el permiso de agregar el tipo de registro correspondiente. La migración `predicacion.0011_manzana_activa` permite conservar las manzanas retiradas y su historial.
+En **Administración → Territorios → Editar límites**, abrí **Más acciones**. Para cambiar la distribución se necesitan manzanas vinculadas a contornos con límites viales. Las altas requieren además el permiso de agregar el tipo de registro correspondiente. La migración `predicacion.0011_manzana_activa` permite conservar las manzanas retiradas y su historial.
 
 - **Dibujar manzana** permite elegir un territorio existente o iniciar uno nuevo. Indicá la letra y marcá al menos tres esquinas en orden. El polígono se cierra automáticamente.
-- **Renombrar manzana** permite tocar una manzana o elegirla en las listas. Si comparte el contorno con otras, seleccioná la etiqueta exacta. Se admiten letras, números y nombres de hasta 50 caracteres.
+- **Renombrar manzana** selecciona el texto actual. Escribí la nueva etiqueta y pulsá **Enter** o **Aplicar al borrador**. Si el contorno tiene varias etiquetas, elegí la que corresponde. Se admiten letras, números y nombres de hasta 50 caracteres. Con **Esc** podés salir de una herramienta recién abierta sin perder los ajustes anteriores.
 - **Intercambiar etiquetas** permuta los nombres de dos manzanas del mismo territorio. Los teléfonos, las coordenadas y el historial siguen vinculados a cada manzana. Los informes que consultan la etiqueta actual mostrarán el nuevo nombre.
 - **Renumerar manzanas** asigna letras (A, B, …, Z, AA…) o números (1, 2…) a todas las manzanas del territorio. El orden se calcula por un punto interior de cada contorno, de norte a sur y, en caso de empate, de oeste a este. En un contorno compartido, las etiquetas se asignan por orden de identificador. Las etiquetas reservadas por bajas se saltan. Revisá el resultado en el mapa y la lista de cambios antes de confirmar.
 - **Dividir manzana** usa una recta definida por dos puntos. La parte que contiene el punto original conserva la etiqueta. Si falta ese punto se prioriza la parte mayor. Revisá la ubicación de la letra nueva antes de guardar.
@@ -154,6 +154,10 @@ En **Administración → Territorios → Editar límites**, abrí **Manzanas y t
 - **Cambiar número y color** conserva el identificador del territorio. **Quitar manzana** y **Dar de baja territorio** retiran la cobertura sin borrar el historial. Las salidas y restricciones previas siguen asociadas a su territorio original. Revisalas antes de confirmar una redistribución.
 
 **Aplicar al borrador** pide una simulación a Django. Los cambios se pueden deshacer y rehacer hasta la confirmación. No se conserva el borrador al salir. Usá **Guardar límites** para revisar los ajustes, los posibles cambios de letra y los nuevos huecos cerrados. El aviso de huecos no detecta todos los espacios abiertos al exterior. **Confirmar cambios** vuelve a validar la revisión y guarda el lote en una transacción.
+
+Si el ajuste superpone superficies, **Ver cruce** acerca el mapa al área marcada en rojo. Al dibujar podés arrastrar cualquier punto del trazo o usar **Deshacer trazo**. Si el recorte deja una sola pieza sin huecos, con hasta 200 puntos y más de la mitad del área dibujada, **Recortar zona roja** quita ese cruce solo del dibujo nuevo. Podés **Deshacer recorte** o volver a **Aplicar al borrador** para comprobar el resultado. Si hay otros cruces, se revisan de a uno.
+
+Al modificar un límite existente podés mover el vértice o deshacer el cambio. Si intentaste cerrar el editor, **Seguir editando** recupera la alerta y el borrador.
 
 ### Prueba local con límites sobre ejes de calles
 

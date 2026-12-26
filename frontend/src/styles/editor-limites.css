@@ -29,8 +29,36 @@ dialog.editor-limites {
 }
 .limites-interior :is(header,footer) > :first-child { margin-right: auto; }
 .limites-interior [role=status] { flex: 1 1 18rem; }
-.limites-interior [role=alert] { flex: 1 0 100%; color: var(--texto-oscuro, #8e2303); font-weight: bold; }
+.limites-interior .error-limites {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 0 100%;
+  gap: .5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: .55rem .8rem;
+  border-inline-start: 4px solid #ed4863;
+  background: #ed486315;
+}
+.error-limites [role=alert] { flex: 1 1 15rem; overflow-wrap: anywhere; font-weight: bold; }
+.error-limites [role=alert] span { display: block; font-weight: normal; }
+.error-limites[data-cruce-dibujo=true] ~ .mapa-operacion [role=status] { display: none; }
+.limites-mapa .limites-cruce { pointer-events: none; filter: drop-shadow(0 0 2px white); }
+.limites-mapa .limite-punto.trazo span { background: white; border: 3px solid #aa3700; }
 .limites-interior header label { display: flex; align-items: center; gap: .35rem; }
+.limites-interior header > select { min-width: 0; max-width: min(45vw, 25rem); }
+.acciones-mapa {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+}
+.limites-interior .acciones-mapa select { width: 10rem; margin-left: auto; }
+.limites-interior header strong { font-size: 1.1em; }
+.opciones-limites { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.acciones-mapa .accion-corta { display: none; }
+.limites-interior header label { min-height: 36px; cursor: pointer; }
 .limites-interior header input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin: 0; }
 .limites-interior :is(button,select) {
   width: auto;
@@ -128,12 +156,23 @@ dialog.editor-limites {
   dialog.editor-limites { width: 100%; height: 100dvh; border-radius: 0; }
   .limites-interior :is(header, footer) { padding: .45rem; gap: .35rem .5rem; font-size: .875rem; }
   .limites-interior :is(button,select) { padding: .35rem .55rem; }
-  .limites-interior header select { order: 3; flex: 1 1 100%; min-width: 7rem; }
-  .limites-interior header label { order: 4; }
-  .limites-interior header strong { display: none; }
-  .limites-interior header { max-height: 29dvh; }
-  .limites-interior footer { max-height: 37dvh; }
+  .limites-interior header > select { flex: 1 1 40%; max-width: 100%; }
+  .limites-interior header:has(> select) strong { display: none; }
+  .opciones-limites { order: 1; flex-basis: 100%; }
+  .limites-interior header label { min-height: 30px; }
+  .acciones-mapa .accion-corta { display: inline; }
+  .acciones-mapa .accion-larga { display: none; }
+  .limites-interior .acciones-mapa { order: 2; gap: .3rem; }
+  .limites-interior .acciones-mapa :is(button,select) { flex: 1 1 auto; padding-inline: .4rem; }
+  .limites-interior .acciones-mapa select { width: 8.5rem; }
+  .acciones-mapa[data-manzana=true] { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .limites-interior .acciones-mapa[data-manzana=true] select { width: 100%; min-width: 0; }
+  .limites-interior header { max-height: 32dvh; }
+  .limites-interior footer { max-height: 41dvh; }
+  .limites-interior footer button { flex: 1 1 auto; }
+  .limites-interior .error-limites { padding: .35rem; }
+  .limites-interior .mapa-operacion { gap: .35rem; }
+  .mapa-operacion :is(input,select) { width: 100%; min-width: 0; }
   .mapa-operacion label { flex: 1 1 6rem; }
-  .limites-interior header .modo-borrar { margin-right: auto; }
   .limites-interior footer [role=status]:empty { display: none; }
 }

@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from shapely.errors import GEOSException
 
-from predicacion.edicion_limites import documento, guardar, preparar
+from predicacion.edicion_limites import Superposicion, documento, guardar, preparar
 from predicacion.traslado_manzanas import OrigenModificado
 
 
@@ -126,6 +126,8 @@ def editor(request):
         raise ValidationError({"detail": "El código o la letra ya están en uso. Revisá la selección."}) from exc
     except OrigenModificado:
         return Response({"detail": "Otra persona cambió el mapa. Cerrá el editor y abrilo de nuevo antes de guardar."}, status=409)
+    except Superposicion as exc:
+        return Response({"detail": exc.messages[0], "conflicto": exc.conflicto}, status=400)
     except ErrorDjango as exc:
         raise ValidationError({"detail": exc.messages[0]}) from exc
     except GEOSException as exc:

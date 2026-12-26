@@ -18,10 +18,20 @@ export const herramientas = {
 type Accion = keyof typeof herramientas;
 export type TareaMapa = {
   accion: Accion; ids: string[]; trazo: Position[];
+  anteriores?: Position[][]; recortado?: boolean;
   territorio?: number; codigo: string; color: string; letra: string;
   puntos?: number[]; formato?: "letras" | "numeros";
 };
-export type OperacionMapa = Partial<TareaMapa> & { accion: Accion };
+export type OperacionMapa = Partial<Omit<TareaMapa, "anteriores" | "recortado">> & { accion: Accion };
+
+export function trazar(t:TareaMapa, trazo:Position[], recortado = false):TareaMapa {
+  return {...t, trazo, recortado, anteriores:[...(t.anteriores ?? []), t.trazo]};
+}
+
+export function deshacerTrazo(t:TareaMapa):TareaMapa {
+  const anteriores = t.anteriores ?? [];
+  return {...t, trazo:anteriores.at(-1) ?? [], anteriores:anteriores.slice(0,-1), recortado:false};
+}
 
 export function esEtiquetado(a: Accion) {
   return a === "renombrar_manzana" || a === "intercambiar_etiquetas" || a === "renumerar_manzanas";
@@ -90,7 +100,8 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
     const op = automatico ? {accion, territorio, formato} : intercambio
       ? {accion, territorio, puntos:[primero, segundo]} : {accion, territorio, puntos:[primero], letra};
     return <div className="mapa-operacion">
-      <div role="status">{indicaciones[accion]}</div>
+      <div role="status">{!automatico && !intercambio && primero
+        ? "Escribí la nueva letra o el nuevo número de la manzana." : indicaciones[accion]}</div>
       <label>Territorio
         <select value={territorio ?? ""} onChange={e => {
           const p = territorios.find(p => p.territorio === Number(e.target.value));
@@ -122,7 +133,13 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
             {opciones.filter(o => o.pk !== primero).map(o => <option key={o.pk} value={o.pk}>{o.nombre}</option>)}
           </select>
         </label> : <label>Etiqueta nueva
-          <input maxLength={50} disabled={!primero} value={letra} onFocus={e => e.target.select()}
+          <input autoFocus={!!primero} maxLength={50} disabled={!primero} value={letra} onFocus={e => e.target.select()}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing && territorio && valido) {
+                e.preventDefault();
+                aplicar(op);
+              }
+            }}
             onChange={e => cambiar({...t,letra:e.target.value})}/>
         </label>}
       </>}
@@ -151,7 +168,11 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
     aplicar(op);
   }
   return <div className="mapa-operacion">
-    <div role="status">{indicaciones[accion]}{" "}
+    <div role="status">{t.recortado ? "Recorte listo. Revisá el borde antes de aplicar el cambio." :
+      corte && ids.length ? "Marcá dos puntos para dividir la manzana. Podés arrastrarlos para ajustar el corte." :
+      dibujo && trazo.length < 3 ? `Marcá ${3-trazo.length} ${trazo.length === 2 ? "punto más" : "puntos como mínimo"} para formar la manzana.` :
+      dibujo ? "Seguí marcando esquinas o arrastrá los puntos para ajustar el dibujo." :
+      indicaciones[accion]}{" "}
       <strong>{unico ? territorios.find(p => p.territorio === territorio)?.codigo :
         seleccion.map(p => porTerritorio(accion) ? p.codigo : p.codigo+" · "+p.letras.join(", ")).join(" / ")}</strong>
     </div>
@@ -168,7 +189,9 @@ export function HerramientasMapa({t, piezas, territorios, alta, cambiar, cancela
     </>}
     {(dibujo || corte) && <>
       <label>Letra nueva<input maxLength={50} value={letra} onChange={e => cambiar({...t,letra:e.target.value})}/></label>
-      {trazo.length > 0 && <button type="button" onClick={() => cambiar({...t,trazo:trazo.slice(0,-1)})}>Deshacer punto ({trazo.length})</button>}
+      {trazo.length > 0 && <button type="button" onClick={() => cambiar(deshacerTrazo(t))}>
+        {t.recortado ? "Deshacer recorte" : "Deshacer trazo"}
+      </button>}
     </>}
     <button type="button" onClick={cancelar}>Cancelar</button>
     <button type="button" className="principal" disabled={!habilitado} onClick={preparar}>Aplicar al borrador</button>
