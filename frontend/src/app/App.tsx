@@ -220,7 +220,7 @@ export function App() {
       <main id="contenido" tabIndex={-1}>
         {seccion === "inicio" ? (
           <Portada autenticado={!!sesion?.autenticado} />
-        ) : seccion === "exhibidores" ||
+        ) : (esDemostracionPages && seccion === "exhibidores") ||
           (seccion === "panel" && !sesion?.usuario?.es_personal) ||
           (seccion === "sistema" && !sesion?.usuario?.es_personal) ||
           (seccion === "conductores" && !permisos?.borradores) ||

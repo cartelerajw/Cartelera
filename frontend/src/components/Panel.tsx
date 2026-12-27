@@ -13,6 +13,7 @@ import type { Permisos } from "../lib/cartelera";
 
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
+import { NuevoTurno, type Horario } from "./Exhibidores";
 import { TrasladoManzanas } from "./TrasladoManzanas";
 import { EditorLimites } from "./EditorLimites";
 import { InicioAdministracion } from "./InicioAdministracion";
@@ -79,6 +80,7 @@ export function Panel({
   onCerrar,
   onGuardado,
   onEditarBorrador,
+  onVerBorradores,
   permisos,
 }: {
   contexto?: {
@@ -86,12 +88,14 @@ export function Panel({
     registro?: number;
     nuevo?: boolean;
     grupo?: number;
+    horario?: Horario;
     soloBorradores?: boolean;
     soloBajas?: boolean;
     tipo?: string;
   };
   onCerrar?: () => void;
   onGuardado?: () => void;
+  onVerBorradores?: () => void;
   onEditarBorrador?: (registro: Registro | "nuevo") => void;
   permisos?: Permisos | null;
 } = {}) {
@@ -246,7 +250,7 @@ export function Panel({
   useEffect(() => {
     setArchivoPdf(null);
     setQuitarPdf(false);
-    if (!edicion) return;
+    if (!edicion || (tarea?.id === "exhibidores" && edicion === "nuevo")) return;
     requestAnimationFrame(() =>
       document
         .querySelector<HTMLElement>(
@@ -254,7 +258,7 @@ export function Panel({
         )
         ?.focus(),
     );
-  }, [edicion]);
+  }, [edicion, tarea?.id]);
 
   function descartar() {
     return (
@@ -536,6 +540,22 @@ export function Panel({
     } finally {
       setGuardando(false);
     }
+  }
+  if (tarea?.id === "exhibidores" && lista && edicion === "nuevo") {
+    const opciones = (nombre: string) => lista.campos.find(c => c.nombre === nombre)?.opciones?.filter(o => !o.inactiva) ?? [];
+    function volverLista() {
+      setEdicion(null);
+      setPagina(1);
+      setBuscar("");
+      setFiltro("");
+      setRevision(r => r + 1);
+    }
+    return <NuevoTurno horario={contexto?.horario}
+      personas={opciones("participantes")} lugares={opciones("lugar")}
+      puedeCrearLugar={!!tareas?.some(t => t.id === "lugares" && t.crear)}
+      volver={contexto?.nuevo && onCerrar ? onCerrar : volverLista}
+      verBorradores={onVerBorradores ?? (!contexto && tarea.editar ? volverLista : undefined)}
+      onGuardado={onGuardado} />;
   }
   const formularioEdicion =
     tarea && lista && edicion ? (
@@ -833,6 +853,9 @@ export function Panel({
             : "Los registros quedarán visibles en la cartelera pública durante las fechas configuradas."}</p>
           {confirmacionPublicacion === "lote" ? (
             <ul>{seleccionados.map((r) => <li key={r.id}>{r.titulo}</li>)}</ul>
+          ) : tarea.id === "exhibidores" && lista ? (
+            <p><strong>{String(valores.fecha)} · {String(valores.inicio).slice(0, 5)} – {String(valores.fin).slice(0, 5)}
+              {" · "}{lista.campos.find(c => c.nombre === "lugar")?.opciones?.find(o => o.valor === String(valores.lugar))?.etiqueta}</strong></p>
           ) : (
             <p><strong>{String(valores.titulo || "Registro seleccionado")}</strong></p>
           )}
@@ -965,7 +988,7 @@ export function Panel({
                 id="panel-crear-registro"
                 onClick={() => onEditarBorrador ? onEditarBorrador("nuevo") : abrir("nuevo")}
               >
-                {personas ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : "Crear nuevo"}
+                {personas ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : tarea.id === "exhibidores" ? "Nuevo turno" : "Crear nuevo"}
               </button>
             )}
             {admiteLote && lista?.registros.some((r) => r.datos.estado === "borrador") && (
@@ -1261,7 +1284,8 @@ function CampoEditor({
         <SelectorOpciones
           id={id}
           etiqueta={campo.etiqueta}
-          opciones={(campo.opciones || []).filter(o => !o.inactiva || o.valor === valor)}
+          opciones={(campo.opciones || []).filter(o => !o.inactiva ||
+            (Array.isArray(valor) ? valor.map(String).includes(o.valor) : String(valor) === o.valor))}
           valor={
             campo.tipo === "multiple"
               ? Array.isArray(valor)

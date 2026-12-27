@@ -6,6 +6,7 @@ import {
   fechaLegible,
   fechaLocal,
   obtener,
+  obtenerPaginas,
   obtenerTerritorios,
   periodoMes,
   secciones,
@@ -13,6 +14,7 @@ import {
 } from "../lib/cartelera";
 import type { Pagina, Permisos, Seccion, Registro } from "../lib/cartelera";
 import { Programa } from "./Programa";
+import { CarteleraExhibidores, type Horario } from "./Exhibidores";
 import { MapaTerritorios } from "./MapaTerritorios";
 import { FichaPersonal } from "./FichaPersonal";
 import { FichasGrupo } from "./FichasGrupo";
@@ -67,6 +69,7 @@ export function Consulta({
     elegirBase?: boolean;
     desdeListado?: boolean;
     grupo?: number;
+    horario?: Horario;
     soloBorradores?: boolean;
     soloBajas?: boolean;
   } | null>(null);
@@ -75,6 +78,7 @@ export function Consulta({
     "reunion-publica": "reuniones",
     apoyo: "reuniones",
     predicacion: "salidas",
+    exhibidores: "exhibidores",
     conductores: "salidas",
     limpieza: "limpieza",
     agasajo: "agasajo",
@@ -97,7 +101,7 @@ export function Consulta({
         tarea: tareaPagina,
         registro: r?.id,
         fecha: r?.fecha,
-        tipo:
+        tipo: tareaPagina === "exhibidores" ? undefined :
           r?.tipo === "publica"
             ? "publica"
             : r?.tipo === "especial"
@@ -167,6 +171,8 @@ export function Consulta({
     const solicitud =
       seccion === "territorios"
         ? obtenerTerritorios(controller.signal)
+        : seccion === "exhibidores"
+        ? obtenerPaginas(`/api/${endpoint}/?${query}`, controller.signal)
         : obtener<Pagina>(`/api/${endpoint}/?${query}`, controller.signal);
     void solicitud.then(setDatos).catch((e) => {
       if (!controller.signal.aborted)
@@ -332,10 +338,10 @@ export function Consulta({
                 ? "Nuevo programa"
                 : tareaPagina === "salidas"
                   ? "Preparar semana"
-                  : "Agregar"}
+                  : tareaPagina === "exhibidores" ? "Nuevo turno" : "Agregar"}
             </button>
           )}
-          {puedeEditar && tareaPagina && ["anuncios", "reuniones", "salidas", "limpieza", "agasajo"].includes(tareaPagina) && (
+          {puedeEditar && tareaPagina && ["anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"].includes(tareaPagina) && (
             <button
               type="button"
               id="ver-borradores-cartelera"
@@ -415,7 +421,10 @@ export function Consulta({
             />
           ) : (
             <Panel
+              key={edicion.soloBorradores ? "borradores" : "editor"}
               contexto={edicion}
+              onVerBorradores={seccion === "exhibidores" && puedeEditar
+                ? () => setEdicion({ tarea: "exhibidores", soloBorradores: true }) : undefined}
               onEditarBorrador={["reuniones", "salidas"].includes(edicion.tarea) ? (r) => {
                 setEdicion({
                   tarea: edicion.tarea,
@@ -545,7 +554,7 @@ export function Consulta({
             {datos && (
               <>
                 {rotacionActual && <p className="rotacion-actual">Esta semana le toca al <strong>{rotacionActual.grupo}</strong></p>}
-                {seccion !== "responsabilidades" && <p className="ayuda">
+                {seccion !== "responsabilidades" && seccion !== "exhibidores" && <p className="ayuda">
                   {datos.total} {datos.total === 1 ? "registro" : "registros"}
                   {datos.total > 50 && ` · Página ${datos.pagina}`}
                 </p>}
@@ -557,6 +566,10 @@ export function Consulta({
                   ) : <p className="vacio">
                     No hay información publicada para esta consulta.
                   </p>
+                ) : seccion === "exhibidores" ? (
+                  <CarteleraExhibidores registros={datos.resultados} permisos={permisos}
+                    editar={puedeEditar ? editar : undefined}
+                    crear={puedeCrear ? horario => setEdicion({ tarea: "exhibidores", nuevo: true, horario }) : undefined} />
                 ) : seccion === "responsabilidades" ? (
                   <ResponsabilidadesResumen registros={datos.resultados} editar={puedeEditar ? editar : undefined} />
                 ) : (

@@ -1,0 +1,65 @@
+.panel-formulario.nuevo-turno {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-bottom: 1.25rem;
+}
+.horario-exhibidores,
+.ubicaciones-exhibidores {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.horario-exhibidores {
+  grid-template-columns: 1.4fr 1fr 1fr;
+  max-width: 40rem;
+}
+.horario-exhibidores label {
+  display: grid;
+  gap: .35rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.horario-exhibidores input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.turno-exhibidores {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem;
+  margin-block: 1rem;
+  break-inside: avoid;
+}
+.dia-exhibidores .fecha-programa {
+  margin: 0;
+  font-size: 1.25rem;
+  padding: .4rem .75rem;
+  text-transform: none;
+}
+.dia-exhibidores .fecha-programa::first-letter { text-transform: uppercase; }
+.dia-exhibidores .programa-cabecera { border-radius: .45rem; }
+.nuevo-turno .admin-opciones-multiples { max-height: 12rem; margin-top: .35rem; }
+.ubicaciones-exhibidores > div,
+.nuevo-turno .ubicaciones-exhibidores fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid #8998a87a;
+  border-radius: .65rem;
+  padding: .75rem 1rem;
+  overflow-wrap: anywhere;
+}
+.ubicaciones-exhibidores legend {
+  font-weight: 700;
+  padding-inline: .4rem;
+}
+.ubicaciones-exhibidores p,
+.ubicaciones-exhibidores .panel-campo {
+  margin-block: .4rem;
+}
+@media (max-width: 42rem) {
+  .turno-exhibidores { grid-template-columns: minmax(0, 1fr); }
+  .horario-exhibidores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .horario-exhibidores label:first-child { grid-column: 1 / -1; }
+}

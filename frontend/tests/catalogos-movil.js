@@ -21,7 +21,7 @@ async (page) => {
     );
     const adicionales = page.locator('nav[aria-label="Herramientas adicionales"]');
     const tieneAdicionales = (await adicionales.count()) > 0;
-    const disponibles = tareas.filter((t) => t.id !== "exhibidores");
+    const disponibles = tareas;
     const volver = page.getByRole("button", { name: /Volver a Administración/ });
     ok(`${ancho}: el menú muestra cada tarea disponible una sola vez`,
       (await menus.getByRole("button", { includeHidden: true }).count()) === disponibles.length,
@@ -36,9 +36,6 @@ async (page) => {
       );
       ok(`${ancho}: Más herramientas comienza cerrado`,
         (await adicionales.locator("xpath=ancestor::details[1]").getAttribute("open")) === null,
-      );
-      ok(`${ancho}: los turnos de exhibidores quedan fuera del menú`,
-        (await menus.getByRole("button", { name: "Turnos de exhibidores", exact: true, includeHidden: true }).count()) === 0,
       );
     }
     for (const tarea of disponibles) {
@@ -64,7 +61,7 @@ async (page) => {
         ),
       );
       if (datos.registros.length && tarea.editar) await page.locator(".admin-lapiz").first().click();
-      else if (tarea.crear) await page.getByRole("button", { name: tarea.id === "personas" ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : "Crear nuevo", exact: true }).click();
+      else if (tarea.crear) await page.getByRole("button", { name: tarea.id === "personas" ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : tarea.id === "exhibidores" ? "Nuevo turno" : "Crear nuevo", exact: true }).click();
       else {
         await volver.click();
         continue;

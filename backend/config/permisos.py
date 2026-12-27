@@ -2,7 +2,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .mapa import puede_consultar_mapa
-from .panel import MODULOS, permitido
+from .panel import MODULOS, catalogos_exhibidores, permitido
 from django.views.decorators.cache import never_cache
 from congregacion.traslados import habilitado
 
@@ -38,6 +38,9 @@ def permisos(request):
     creacion["reuniones"] &= recursos_reunion
     edicion["salidas"] &= recursos_salida
     creacion["salidas"] &= recursos_salida
+    recursos_exhibidores = catalogos_exhibidores(request.user)
+    edicion["exhibidores"] &= recursos_exhibidores
+    creacion["exhibidores"] &= recursos_exhibidores
     return Response(
         {
             "administracion": request.user.is_staff,

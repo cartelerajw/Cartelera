@@ -311,17 +311,19 @@ export async function obtener<T>(
   }
 }
 
-export async function obtenerTerritorios(
-  signal?: AbortSignal,
-): Promise<Pagina> {
-  const first = await obtener<Pagina>("/api/territorios/", signal);
+export function obtenerTerritorios(signal?: AbortSignal) {
+  return obtenerPaginas("/api/territorios/", signal);
+}
+
+export async function obtenerPaginas(url: string, signal?: AbortSignal): Promise<Pagina> {
+  const first = await obtener<Pagina>(url, signal);
+  const [ruta, parametros] = url.split("?");
+  const siguiente = new URLSearchParams(parametros);
   const resultados = [...first.resultados];
   let current = first;
   while (current.hay_mas) {
-    current = await obtener<Pagina>(
-      `/api/territorios/?pagina=${current.pagina + 1}`,
-      signal,
-    );
+    siguiente.set("pagina", String(current.pagina + 1));
+    current = await obtener<Pagina>(`${ruta}?${siguiente}`, signal);
     resultados.push(...current.resultados);
   }
   return { ...first, resultados, hay_mas: false };

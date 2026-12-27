@@ -34,7 +34,6 @@ async (page) => {
   });
   for (const tarea of tareas) {
     const boton = botonTarea(tarea.titulo);
-    if (tarea.id === "exhibidores" && !(await boton.count())) continue;
     await revelar(boton);
     const carga = page.waitForResponse((r) =>
       r.url().includes(`/api/panel/${tarea.id}/?`),
@@ -47,7 +46,7 @@ async (page) => {
     if (datos.registros.length && tarea.editar) await botones.first().click();
     else if (tarea.crear)
       await page
-        .getByRole("button", { name: tarea.id === "personas" ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : "Crear nuevo", exact: true })
+        .getByRole("button", { name: tarea.id === "personas" ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : tarea.id === "exhibidores" ? "Nuevo turno" : "Crear nuevo", exact: true })
         .click();
     else continue;
     const formulario = page.locator(".panel-formulario");
@@ -56,7 +55,10 @@ async (page) => {
       `${tarea.id}: un solo formulario por renglón`,
       (await formulario.count()) === 1,
     );
-    for (const campo of datos.campos)
+    if (await formulario.locator(".ubicaciones-exhibidores").count()) {
+      comprobar("Turno con horario y ubicación", await formulario.locator("input[type=time]").count() === 2 &&
+        await formulario.getByRole("group", { name: "Participantes", exact: true }).count() === 1);
+    } else for (const campo of datos.campos)
       comprobar(
         `${tarea.id}: conserva campo ${campo.nombre}`,
         (await formulario.locator(`#panel-${campo.nombre}`).count()) === 1,

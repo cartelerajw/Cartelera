@@ -312,6 +312,8 @@ def modulo(request, nombre, action="view"):
     if nombre not in MODULOS:
         raise ValidationError("Tarea desconocida.")
     config = MODULOS[nombre]
+    if config[0] is TurnoExhibidor and not catalogos_exhibidores(request.user):
+        raise PermissionDenied("Falta acceso a los lugares o a las personas.")
     if config[0] is ListaHabilitados and not permitido(request.user, Persona, "view"):
         raise PermissionDenied("Necesitas permiso para consultar el catálogo de personas.")
     if config[0] is RestriccionVisita and not privado_predicacion(request.user):
@@ -331,6 +333,10 @@ def modulo(request, nombre, action="view"):
     ):
         raise PermissionDenied("Tu cuenta no tiene permiso para realizar esta tarea.")
     return config
+
+
+def catalogos_exhibidores(user):
+    return permitido(user, Persona, "view") and permitido(user, Lugar, "view")
 
 
 def formulario(config, instance=None, data=None, user=None, *, solo_valores=False):
@@ -353,6 +359,15 @@ def formulario(config, instance=None, data=None, user=None, *, solo_valores=Fals
     )
     form_class = modelform_factory(model, form=base, fields=fields)
     form = form_class(data=data, instance=instance)
+    if model is TurnoExhibidor and data is not None:
+        if instance is None:
+            form.fields["participantes"].queryset = Persona.objects.filter(activo=True)
+            form.fields["lugar"].queryset = Lugar.objects.filter(activo=True)
+        else:
+            form.fields["participantes"].queryset = Persona.objects.filter(
+                Q(activo=True) | Q(pk__in=instance.participantes.values("pk"))
+            )
+            form.fields["lugar"].queryset = Lugar.objects.filter(Q(activo=True) | Q(pk=instance.lugar_id))
     if not solo_valores and model in (Persona, RequisitoPuesto):
         campo = "nombramiento" if model is Persona else "requisito"
         form.fields[campo] = campo_nombramiento(
@@ -396,6 +411,7 @@ def descripcion(form, user):
             opciones = [
                 {
                     "valor": str(obj.pk),
+                    **({"inactiva": True} if isinstance(form.instance, TurnoExhibidor) and not obj.activo else {}),
                     "etiqueta": f"{obj.reunion} — {obj}"
                     if isinstance(obj, Parte)
                     else str(field.label_from_instance(obj)),
@@ -528,6 +544,7 @@ def tareas(request):
         }
         for name, (model, group, title, _, _) in MODULOS.items()
         if permitido(request.user, model, "view")
+        and (model is not TurnoExhibidor or catalogos_exhibidores(request.user))
         and (model is not ListaHabilitados or permitido(request.user, Persona, "view"))
         and (model is not RestriccionVisita or privado_predicacion(request.user))
         and (
@@ -536,6 +553,71 @@ def tareas(request):
         )
     ]
     return Response({"tareas": disponibles})
+
+
+def comprobar_ubicacion(turno):
+    if turno.estado == "cancelado":
+        return
+    existentes = TurnoExhibidor.objects.filter(
+        fecha=turno.fecha, inicio=turno.inicio, fin=turno.fin, lugar=turno.lugar,
+    ).exclude(estado="cancelado").exclude(pk=turno.pk)
+    if existentes.exists():
+        raise ValidationError(f"Ya hay un arreglo en {turno.lugar} para ese turno. Revisá la cartelera y los borradores.")
+
+
+@transaction.atomic
+def crear_turno(request, config):
+    """Una fecha y franja común. Cada ubicación conserva su propio borrador."""
+    datos = request.data
+    filas = datos["ubicaciones"]
+    if (set(datos) != {"fecha", "inicio", "fin", "ubicaciones"}
+            or not all(isinstance(datos[c], str) for c in ("fecha", "inicio", "fin"))
+            or not isinstance(filas, list) or not 1 <= len(filas) <= 50):
+        raise ValidationError("Indicá fecha, inicio, fin y entre 1 y 50 ubicaciones.")
+    bloquear_edicion(TurnoExhibidor)
+    ids = []
+    lugares_nuevos = []
+    for numero, fila in enumerate(filas, 1):
+        if not isinstance(fila, dict) or set(fila) - {"lugar", "nuevo_lugar", "participantes", "notas"}:
+            raise ValidationError(f"Ubicación {numero} inválida.")
+        participantes = fila.get("participantes", [])
+        if not isinstance(participantes, list) or any(
+            type(p) not in (int, str) or not str(p).isdecimal() or len(str(p)) > 19 or not 0 < int(p) < 2**63
+            for p in participantes
+        ):
+            raise ValidationError(f"Revisá los participantes de la ubicación {numero}.")
+        lugar = fila.get("lugar")
+        if not isinstance(fila.get("notas", ""), str) or (
+            lugar is not None and (type(lugar) not in (int, str) or not str(lugar).isdecimal()
+                                   or len(str(lugar)) > 19 or not 0 < int(lugar) < 2**63)
+        ):
+            raise ValidationError(f"Revisá el lugar y las notas de la ubicación {numero}.")
+        if "nuevo_lugar" in fila:
+            modulo(request, "lugares", "add")
+            nombre = fila["nuevo_lugar"]
+            if lugar or not isinstance(nombre, str) or not nombre.strip():
+                raise ValidationError(f"Escribí el nombre de la ubicación {numero}.")
+            nombre = nombre.strip()
+            if Lugar.objects.filter(nombre__iexact=nombre).exists():
+                raise ValidationError(f"«{nombre}» ya existe. Seleccionalo en la lista de lugares.")
+            alta = modelform_factory(Lugar, fields=["nombre"])(data={"nombre": nombre})
+            if not alta.is_valid():
+                raise ValidationError(alta.errors)
+            lugar = alta.save().pk
+            lugares_nuevos.append({"valor": str(lugar), "etiqueta": nombre})
+            LogEntry.objects.log_actions(user_id=request.user.pk, queryset=Lugar.objects.filter(pk=lugar),
+                                         action_flag=ADDITION, change_message="Lugar creado desde Exhibidores.")
+        form = formulario(config, user=request.user, data={
+            "fecha": datos["fecha"], "inicio": datos["inicio"], "fin": datos["fin"],
+            "lugar": lugar, "participantes": participantes, "notas": fila.get("notas", ""), "estado": "borrador",
+        })
+        if not form.is_valid():
+            raise ValidationError({f"Ubicación {numero}": form.errors})
+        comprobar_ubicacion(form.instance)
+        ids.append(form.save().pk)
+    LogEntry.objects.log_actions(user_id=request.user.pk, queryset=TurnoExhibidor.objects.filter(pk__in=ids),
+                                 action_flag=ADDITION, change_message="Borrador de exhibidores creado desde la cartelera.")
+    return Response({"borradores": ids, "lugares": lugares_nuevos}, status=201)
 
 
 @never_cache
@@ -582,6 +664,8 @@ def lista(request, nombre):
                     config[0].objects.select_for_update(), pk=base_id
                 )
                 return guardar(request, config, base=base)
+        if config[0] is TurnoExhibidor and isinstance(request.data, dict) and "ubicaciones" in request.data:
+            return crear_turno(request, config)
         if config[0] in (Persona, TipoNombramiento, RequisitoPuesto, ListaHabilitados, Grupo, Integrante):
             with transaction.atomic():
                 bloquear_edicion(config[0])
@@ -591,6 +675,8 @@ def lista(request, nombre):
     form = formulario(config, user=request.user)
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
+    if config[0] is TurnoExhibidor:
+        qs = qs.select_related("lugar").prefetch_related("participantes")
     if config[0] is Manzana:
         qs = qs.filter(activa=True, territorio__activo=True)
     if config[0] is Grupo and "miembros" in form.fields:
@@ -1004,6 +1090,8 @@ def guardar(request, config, instance=None, base=None):
             raise ValidationError(
                 "La reunión ya no está en borrador. Vuelve a abrir el editor integrado."
             )
+        if config[0] is TurnoExhibidor:
+            comprobar_ubicacion(form.instance)
         obj = form.save()
         if isinstance(obj, Grupo) and "miembros" in request.data:
             guardar_integrantes(obj, form.cleaned_data["miembros"], request.user)

@@ -962,6 +962,67 @@ class PanelTests(TestCase):
             403,
         )
 
+    def test_exhibidores_turnos_paralelos_por_lugar(self):
+        from predicacion.models import TurnoExhibidor
+
+        url = "/api/panel/exhibidores/"
+        otra = Persona.objects.create(nombre="Otra persona de ensayo")
+        horario = {"fecha": "2027-01-05", "inicio": "10:00", "fin": "12:00"}
+        primera = {"lugar": self.lugar.pk, "participantes": [self.persona.pk], "notas": "Nota A"}
+        segunda = {"nuevo_lugar": "Esquina ficticia", "participantes": [otra.pk]}
+
+        def enviar(filas, **extra):
+            return self.client.post(url, {**horario, "ubicaciones": filas, **extra},
+                                    content_type="application/json", **self.headers)
+
+        self.assertEqual(enviar([primera]).status_code, 403)
+        self.permisos("predicacion", "view_turnoexhibidor", "add_turnoexhibidor", "view_lugar")
+        self.assertEqual(enviar([primera]).status_code, 403)
+        self.permisos("congregacion", "view_persona")
+        self.assertEqual(enviar([primera, segunda]).status_code, 403)
+        self.permisos("predicacion", "add_lugar", "change_turnoexhibidor")
+        self.assertEqual(self.client.post(url, {}).status_code, 403)
+        self.assertEqual(enviar([primera], fin="09:00").status_code, 400)
+        self.assertEqual(enviar([primera], estado="publicado").status_code, 400)
+        self.assertEqual(enviar([primera, primera]).status_code, 400)
+        self.assertEqual(enviar([segunda, dict(primera, participantes=[987654])]).status_code, 400)
+        self.assertFalse(TurnoExhibidor.objects.exists())
+        self.assertEqual(Lugar.objects.count(), 1)
+        self.assertFalse(LogEntry.objects.exists())
+        respuesta = enviar([primera, segunda])
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        self.assertEqual(len(respuesta.json()["borradores"]), 2)
+        self.assertEqual(LogEntry.objects.count(), 3)
+        self.assertEqual(enviar([primera]).status_code, 400)
+        self.assertEqual(enviar([{"lugar": self.lugar.pk}], inicio="15:00", fin="16:30").status_code, 201)
+        publico = Client()
+        def consultar():
+            return publico.get("/api/exhibidores/", {"desde": horario["fecha"], "hasta": horario["fecha"]}).json()["resultados"]
+        self.assertEqual(consultar(), [])
+        registros = self.client.get(url, {"estado": "borrador"}).json()["registros"]
+        seleccion = [{"id": r["id"], "version": r["version"]} for r in registros]
+        publicar = self.client.post(url + "publicar/", {"borradores": seleccion},
+                                    content_type="application/json", **self.headers)
+        self.assertEqual(publicar.status_code, 200, publicar.content)
+        self.assertEqual([(r["inicio"], r["lugar"], r["participantes"], r["notas"]) for r in consultar()], [
+            ("10:00:00", self.lugar.nombre, [self.persona.nombre], "Nota A"),
+            ("10:00:00", segunda["nuevo_lugar"], [otra.nombre], ""),
+            ("15:00:00", self.lugar.nombre, [], ""),
+        ])
+        primero = self.client.get(url, {"registro": respuesta.json()["borradores"][0]}).json()["registros"][0]
+        def corregir():
+            return self.client.put(
+                f"{url}{primero['id']}/", dict(primero["datos"], participantes=[otra.pk, self.persona.pk]),
+                HTTP_IF_MATCH=primero["version"], content_type="application/json", **self.headers,
+            )
+        self.assertEqual(corregir().status_code, 200)
+        self.assertEqual(corregir().status_code, 409)
+        ajustes = consultar()
+        self.assertCountEqual(ajustes[0]["participantes"], [otra.nombre, self.persona.nombre])
+        self.assertEqual(ajustes[1]["participantes"], [otra.nombre])
+        self.assertEqual(enviar([primera], fin="10:30").status_code, 201)
+        self.assertEqual(consultar(), ajustes)
+
     def test_participantes_multiples_y_persona_privada(self):
         self.permisos(
             "predicacion", "view_turnoexhibidor", "add_turnoexhibidor", "view_lugar"

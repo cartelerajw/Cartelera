@@ -1,5 +1,5 @@
 import type { Seccion } from "../lib/cartelera";
-import { perfil, secciones } from "../lib/cartelera";
+import { esDemostracionPages, perfil, secciones } from "../lib/cartelera";
 import predicacion from "../assets/portada/predicacion.jpg";
 import territorios from "../assets/portada/territorios.jpg";
 import semana from "../assets/portada/reunion_semana.jpg";
@@ -30,7 +30,7 @@ const categorias: { titulo: string; secciones: Seccion[] }[] = [
   { titulo: "Anuncios", secciones: ["anuncios"] },
   {
     titulo: "Predicación",
-    secciones: ["predicacion", "territorios"],
+    secciones: esDemostracionPages ? ["predicacion", "territorios"] : ["predicacion", "exhibidores", "territorios"],
   },
   {
     titulo: "Reuniones",

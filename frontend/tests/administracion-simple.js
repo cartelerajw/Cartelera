@@ -110,10 +110,9 @@ async base => {
     await mas.press('Enter');
     comprobar('El teclado permite acceder al detalle de partes', await boton('Partes del programa').isVisible());
     comprobar('Cada tarea habilitada aparece una sola vez', (await Promise.all(
-      tareas.filter(t => t.id !== 'exhibidores').map(async t => await boton(t.titulo).count() === 1),
+      tareas.map(async t => await boton(t.titulo).count() === 1),
     )).every(Boolean));
-    comprobar('La portada omite los turnos de exhibidores',
-      await panel.getByRole('button', { name: 'Turnos de exhibidores', exact: true, includeHidden: true }).count() === 0);
+    comprobar('Los turnos se gestionan desde Predicación y mapa', await boton('Turnos de exhibidores').isVisible());
     comprobar('La portada y sus herramientas caben a 390 píxeles',
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.setViewportSize({ width: 320, height: 680 });
