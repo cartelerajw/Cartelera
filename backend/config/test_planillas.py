@@ -12,7 +12,7 @@ from django.test import Client, TestCase
 from congregacion.models import Persona
 from predicacion.models import Lugar, Salida, Territorio, TurnoExhibidor
 from reuniones.models import Reunion
-from .planillas import COLUMNAS
+from .planillas import COLUMNAS, errores_actividades
 
 
 class PlanillasTests(TestCase):
@@ -118,6 +118,17 @@ class PlanillasTests(TestCase):
         self.assertEqual(error.status_code, 400)
         self.assertTrue(error.json()["errores"][0].startswith("Fila 3 ·"))
         self.assertFalse(Reunion.objects.exists())
+
+    def test_errores_de_actividades_en_ambos_formatos_de_drf(self):
+        minutos = {"duracion_minutos": ["Duración inválida"]}
+        rol = {"asignaciones": {0: {"rol": ["Falta el rol"]}}}
+        for partes in ([{}, minutos, {}, rol], {1: minutos, 3: rol}):
+            with self.subTest(partes=partes):
+                self.assertEqual(
+                    errores_actividades({"partes": partes}, [2, 4, 5, 8]),
+                    ["Fila 4 · Duración inválida", "Fila 8 · Falta el rol"],
+                )
+        self.assertEqual(errores_actividades({"partes": {"non_field_errors": ["Error"]}}, [2]), [])
 
     def test_revalidar_y_no_sobrescribir(self):
         filas = [self.turno, dict(self.turno, fecha="06/01/2027")]

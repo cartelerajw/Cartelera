@@ -236,6 +236,25 @@ def preparar_formulario(config, datos, user):
     return form
 
 
+def errores_actividades(detalle, filas):
+    """Asocia índices de actividad del programa con filas originales del CSV."""
+    if not isinstance(detalle, dict) or set(detalle) != {"partes"}:
+        return []
+    partes = detalle["partes"]
+    # DRF 3.16 incluye las actividades válidas como {}. 3.18 envía solo los
+    # índices con errores. Un error general debe conservarse a nivel de programa.
+    if isinstance(partes, list) and len(partes) == len(filas):
+        partes = dict(enumerate(partes))
+    if not isinstance(partes, dict) or not all(
+        isinstance(i, int) and 0 <= i < len(filas) for i in partes
+    ):
+        return []
+    return [
+        f"Fila {filas[i]} · " + " ".join(mensajes_revision(error))
+        for i, error in sorted(partes.items()) if error
+    ]
+
+
 def preparar(request, seccion, config, filas):
     catalogos = Catalogos(seccion)
     programas, numeros, formularios = {}, {}, []
@@ -272,15 +291,11 @@ def preparar(request, seccion, config, filas):
             try:
                 editor_reuniones.procesar_programa(request.user, datos, solo_validar=True)
             except (ValidationError, ErrorModelo) as exc:
-                # En Vida y Ministerio cada actividad corresponde a una fila del CSV.
-                detalle = getattr(exc, "detail", None)
-                if (seccion == "entre-semana" and isinstance(detalle, dict)
-                        and set(detalle) == {"partes"} and isinstance(detalle["partes"], list)
-                        and len(detalle["partes"]) == len(numeros[clave]) and any(detalle["partes"])):
-                    for n, error in zip(numeros[clave], detalle["partes"]):
-                        if error:
-                            errores.append(f"Fila {n} · " + " ".join(mensajes_revision(error)))
-                    continue
+                if seccion == "entre-semana" and isinstance(exc, ValidationError):
+                    por_fila = errores_actividades(exc.detail, numeros[clave])
+                    if por_fila:
+                        errores.extend(por_fila)
+                        continue
                 mensajes = mensajes_revision(exc.detail) if isinstance(exc, ValidationError) else exc.messages
                 referencias = ", ".join(map(str, numeros[clave]))
                 etiqueta = "Fila" if len(numeros[clave]) == 1 else "Filas"
