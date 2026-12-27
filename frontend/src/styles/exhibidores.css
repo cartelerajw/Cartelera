@@ -81,6 +81,54 @@
   margin: 0;
 }
 .ex-arreglos .acciones { flex-wrap: wrap; }
+.ex-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem .75rem;
+  min-width: 0;
+}
+.ex-barra .acciones { gap: .3rem; }
+.ex-barra :is(.boton, input, select) {
+  font-size: .9rem;
+  line-height: 1.25;
+  min-height: 2.25rem;
+  padding: .35rem .6rem;
+}
+.ex-barra :focus-visible { outline-offset: 0; }
+.ex-busqueda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  flex: 1 1 23rem;
+  max-width: 26rem;
+  min-width: 0;
+}
+.ex-busqueda label {
+  flex: 1 1 10rem;
+  min-width: 0;
+  gap: .3rem;
+  font-size: .8rem;
+  line-height: 1.25;
+}
+.ex-busqueda :is(input, select) { width: 100%; font-weight: 400; }
+.ex-busqueda input::placeholder { color: currentColor; opacity: .72; }
+@media (pointer: coarse) {
+  .ex-barra :is(.boton, input, select) { min-height: 2.75rem; }
+  .ex-busqueda :is(input, select) { font-size: 1rem; }
+}
+@media (max-width: 35rem) {
+  .ex-barra .acciones { width: 100%; }
+  .ex-barra .boton { flex: auto; padding-inline: .35rem; }
+  .ex-busqueda { max-width: none; }
+  .ex-busqueda :is(input, select) { padding-inline: .35rem; }
+}
+@media (max-width: 23rem) {
+  .ex-barra .acciones:has(:nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .ex-dialogo h2 { font-size: 1.2rem; margin: 0; }
 @media (max-width: 35rem) {
   .ex-filtros label, .ex-filtros :is(select,input) { width: 100%; }

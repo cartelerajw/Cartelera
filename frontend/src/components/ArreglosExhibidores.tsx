@@ -10,6 +10,9 @@ type Props = ComponentProps<typeof PorHorario> & {
   actualizado: (turno: Registro) => void;
 };
 const ruta = "/api/editores/exhibidores/";
+const diaCorto = new Intl.DateTimeFormat("es-UY", {
+  weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC",
+});
 
 async function guardar<T>(url: string, datos: { version: string }): Promise<T> {
   const r = await fetch(url, { method: "PUT", credentials: "same-origin",
@@ -130,19 +133,22 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
     else fallar("El turno cambió. Actualizá los datos.");
   } : undefined };
   return <section className="ex-arreglos">
-    <nav className="acciones no-imprimir" aria-label="Vistas de exhibidores">
-      {secciones.map(v => <button key={v} className={"boton" + (v === vista ? "" : " secundario")} aria-pressed={vista === v}
-        onClick={() => { ver(v); buscar(""); elegirDia(""); avisar(""); }}>{v}</button>)}
-    </nav>
-    <div className="ex-filtros no-imprimir">
-      <label>Buscar turnos<input type="search" value={texto} placeholder="Punto, nombre o día" onChange={e => buscar(e.target.value)} /></label>
-      <label>Día<select value={dia} onChange={e => elegirDia(e.target.value)}>
-        <option value="">Todos los días</option>
-        {[...new Set(base.map(t => t.fecha!))].sort().map(d => <option key={d} value={d}>{fechaLegible(d)}</option>)}
-      </select></label>
-      {especial && crear && <button className="boton" onClick={() => crear({
+    <div className="ex-barra no-imprimir">
+      <nav className="acciones" aria-label="Vistas de exhibidores">
+        {secciones.map(v => <button key={v} className={"boton" + (v === vista ? "" : " secundario")} aria-pressed={vista === v}
+          onClick={() => { ver(v); buscar(""); elegirDia(""); avisar(""); }}>{v}</button>)}
+      </nav>
+      <div className="ex-busqueda">
+        <label>Buscar turnos<input type="search" value={texto} placeholder="Punto o nombre" onChange={e => buscar(e.target.value)} /></label>
+        <label>Día<select value={dia} onChange={e => elegirDia(e.target.value)}>
+          <option value="">Todos los días</option>
+          {[...new Set(base.map(t => t.fecha!))].sort().map(d =>
+            <option key={d} value={d}>{diaCorto.format(new Date(d))}</option>)}
+        </select></label>
+      </div>
+      {especial && crear && <button className="boton" aria-label="+ Nuevo evento especial" onClick={() => crear({
         fecha: dia || fechaLocal(), inicio: "", fin: "", especial: "", cupo: 4,
-      })}>+ Nuevo evento especial</button>}
+      })}>+ Nuevo evento</button>}
       {privado && <button className="boton secundario" onClick={() => mostrarLibres(true)}>Disponibilidad</button>}
     </div>
     {aviso && <p role="status" className="ayuda">{aviso}</p>}
