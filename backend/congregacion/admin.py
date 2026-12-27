@@ -34,8 +34,8 @@ class FiltroNombramiento(admin.SimpleListFilter):
 @admin.register(Persona)
 class PersonaAdmin(IntegridadAdmin, admin.ModelAdmin):
     form = PersonaForm
-    list_display = ["nombre", "activo", "usuario"]
-    list_filter = ["activo", FiltroNombramiento]
+    list_display = ["nombre", "procedencia", "activo", "usuario"]
+    list_filter = ["activo", "procedencia", FiltroNombramiento]
     search_fields = ["nombre"]
     autocomplete_fields = ["usuario"]
 
@@ -44,7 +44,7 @@ class PersonaAdmin(IntegridadAdmin, admin.ModelAdmin):
         return [] if request.user.has_perm("auth.change_user") else ["usuario"]
 
     fieldsets = [
-        (None, {"fields": ["nombre", "activo", "nombramiento"]}),
+        (None, {"fields": ["nombre", "procedencia", "activo", "nombramiento"]}),
         (
             "Datos privados y cuenta personal",
             {"fields": ["telefono", "email", "usuario"]},

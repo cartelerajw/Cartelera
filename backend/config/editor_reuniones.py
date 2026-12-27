@@ -294,7 +294,7 @@ def lista(request):
                         if clave_canonica(f"apoyo.{funcion}") in listas
                     },
                 }
-                for persona in Persona.objects.only("id", "nombre", "activo", "nombramiento").order_by("nombre", "pk")
+                for persona in Persona.objects.filter(procedencia=None).only("id", "nombre", "activo", "nombramiento").order_by("nombre", "pk")
             ),
             "tipos": Parte.TIPOS,
             "funciones": Apoyo._meta.get_field("funcion").choices,

@@ -498,6 +498,7 @@ class PanelTests(TestCase):
             return registro["id"]
 
         persona = guardar("personas", {"nombre": "Persona artificial", "activo": True})
+        guardar("congregaciones", {"nombre": "Congregación artificial"})
         guardar("nombramientos", {"nombre": "Nombramiento de ejemplo", "activo": True})
         guardar("habilitados", {"rol": "predicacion.conductor", "personas": [persona]})
         guardar("requisitos-puestos", {"tipo": "publica", "rol": "Lector", "requisito": "nombrado"})

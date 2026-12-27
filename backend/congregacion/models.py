@@ -41,6 +41,33 @@ class TipoNombramiento(models.Model):
         return self.nombre
 
 
+class Congregacion(models.Model):
+    """Referencia local de procedencia. No habilita una sede ni comparte fichas."""
+    identidad = models.UUIDField(unique=True, editable=False, db_default=RandomUUID())
+    nombre = models.CharField(max_length=120)
+
+    class Meta:
+        ordering = ["nombre", "pk"]
+        verbose_name = "congregación"
+        verbose_name_plural = "congregaciones"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(models.functions.Lower("nombre"), name="nombre_congregacion_unico"),
+        ]
+
+    def clean(self):
+        from config.instancia import actual
+
+        self.nombre = " ".join(self.nombre.split())
+        if not self.nombre or self.nombre.casefold() == " ".join(actual().perfil["nombre"].split()).casefold():
+            raise ValidationError({"nombre": "Ingresá el nombre de otra congregación. La propia ya está disponible."})
+        if type(self).objects.exclude(pk=self.pk).filter(nombre__iexact=self.nombre).exists():
+            raise ValidationError({"nombre": "Ya existe una congregación con ese nombre."})
+
+    def __str__(self):
+        return self.nombre
+
+
 class Persona(models.Model):
     class Nombramiento(models.TextChoices):
         SIN_NOMBRAMIENTO = "ninguno", "Sin nombramiento"
@@ -51,6 +78,10 @@ class Persona(models.Model):
     identidad = models.UUIDField(unique=True, editable=False, db_default=RandomUUID())
     trasladada = models.BooleanField(editable=False, default=False, db_default=False)
     nombre = models.CharField("nombre", max_length=150)
+    procedencia = models.ForeignKey(
+        Congregacion, verbose_name="congregación", related_name="personas",
+        null=True, blank=True, on_delete=models.PROTECT,
+    )
     nombramiento = models.CharField("nombramiento", max_length=20, blank=True, db_default="")
     activo = models.BooleanField("activo", default=True)
     telefono = models.CharField("teléfono privado", max_length=50, blank=True)
@@ -75,6 +106,11 @@ class Persona(models.Model):
         ]
 
     def clean(self):
+        if self.procedencia_id and (self.usuario_id or self.trasladada or (self.pk and (
+            Integrante.objects.filter(persona=self, activo=True, grupo__activo=True).exists()
+            or Grupo.objects.filter(models.Q(superintendente=self) | models.Q(auxiliar=self), activo=True).exists()
+        ))):
+            raise ValidationError("Esta ficha tiene cuenta, grupo o traslado. Revisá su vinculación antes de cambiar la congregación.")
         if self.trasladada is True and (self.activo or self.usuario_id):
             raise ValidationError("Esta ficha se trasladó. Para reactivarla solicita el traslado de regreso.")
         if (self.nombramiento and self.nombramiento not in self.Nombramiento.values
@@ -164,6 +200,8 @@ class Grupo(models.Model):
 
         if self.superintendente_id and self.superintendente_id == self.auxiliar_id:
             raise ValidationError({"auxiliar": "El auxiliar debe ser otra persona."})
+        if self.activo and any(p and p.procedencia_id for p in (self.superintendente, self.auxiliar)):
+            raise ValidationError("Elegí responsables de esta congregación.")
         validar_cambio_lista(self, "grupo.superintendente", "superintendente")
         validar_cambio_lista(self, "grupo.auxiliar", "auxiliar")
 
@@ -186,6 +224,10 @@ class Integrante(models.Model):
                 fields=["grupo", "persona"], name="integrante_unico"
             )
         ]
+
+    def clean(self):
+        if self.activo and self.persona_id and self.persona.procedencia_id:
+            raise ValidationError("Solo se pueden agregar integrantes de esta congregación.")
 
     def __str__(self):
         return str(self.persona)

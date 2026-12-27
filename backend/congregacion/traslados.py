@@ -46,7 +46,7 @@ def solicitar(datos, origen, actor):
         raise ValidationError("Elige otra congregación.")
     try:
         identidad = UUID(datos.get("persona", ""))
-        persona = Persona.objects.select_for_update().get(identidad=identidad, activo=True)
+        persona = Persona.objects.select_for_update().get(identidad=identidad, activo=True, procedencia=None)
     except (ValueError, Persona.DoesNotExist):
         raise ValidationError("Selecciona una ficha activa de tu congregación.") from None
     comprobar_salida(persona)
@@ -62,7 +62,7 @@ def solicitar(datos, origen, actor):
 def trasladar(solicitud):
     with en_sede(solicitud.origen):
         ficha = Persona.objects.select_for_update().filter(
-            identidad=solicitud.identidad, activo=True, nombre=solicitud.nombre,
+            identidad=solicitud.identidad, activo=True, nombre=solicitud.nombre, procedencia=None,
             usuario_id=solicitud.cuenta_origen,
         ).first()
         if not ficha:
@@ -158,6 +158,6 @@ def gestionar(request):
     return render(request, "admin/traslados.html", {
         **admin.site.each_context(request), "title": "Traslados de personas",
         "pendientes": pendientes, "recientes": recientes,
-        "personas": Persona.objects.filter(activo=True).only("id", "nombre", "identidad"),
+        "personas": Persona.objects.filter(activo=True, procedencia=None).only("id", "nombre", "identidad"),
         "destinos": [(k, v) for k, v in nombres.items() if k != local],
     })

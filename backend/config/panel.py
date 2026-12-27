@@ -21,14 +21,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Grupo, Integrante, ListaHabilitados, Persona, Precursor
 from congregacion.forms import ListaHabilitadosForm, campo_nombramiento
-from congregacion.models import TipoNombramiento
+from congregacion.models import Congregacion, TipoNombramiento
+from .instancia import actual as sede_actual
 from reuniones.habilitaciones import validar_habilitaciones_registradas
 from reuniones.models import RequisitoPuesto
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from uuid import uuid4
 from organizacion.rotacion import datos_grupo
 from predicacion.forms import TrabajoForm, SalidaForm, TurnoExhibidorForm
-from predicacion.models import Campania
+from predicacion.models import Campania, ContactoExhibidor
 from predicacion.models import (
     Lugar,
     Manzana,
@@ -104,7 +105,14 @@ MODULOS = {
         Persona,
         "Personas y grupos",
         "Personas",
-        "nombre activo nombramiento telefono email",
+        "nombre procedencia activo nombramiento telefono email",
+        "nombre",
+    ),
+    "congregaciones": (
+        Congregacion,
+        "Personas y grupos",
+        "Otras congregaciones",
+        "nombre",
         "nombre",
     ),
     "nombramientos": (
@@ -236,6 +244,8 @@ def bloquear_edicion(model):
 
 
 def permitido(user, model, action):
+    if model is Congregacion:
+        model = Persona
     if model is TipoNombramiento:
         return user.is_authenticated and user.is_active and user.is_superuser
     return user.is_authenticated and user.has_perm(
@@ -339,6 +349,15 @@ def catalogos_exhibidores(user):
     return permitido(user, Persona, "view") and permitido(user, Lugar, "view")
 
 
+CONTACTO = ("trato", "avisar_a", "nota")
+
+
+def edita_contacto(user):
+    return (user and catalogos_exhibidores(user) and permitido(user, TurnoExhibidor, "view")
+            and permitido(user, TurnoExhibidor, "change")
+            and permitido(user, Persona, "change"))
+
+
 def formulario(config, instance=None, data=None, user=None, *, solo_valores=False):
     model, _, _, fields, _ = config
     fields = fields.split()
@@ -361,6 +380,21 @@ def formulario(config, instance=None, data=None, user=None, *, solo_valores=Fals
     )
     form_class = modelform_factory(model, form=base, fields=fields)
     form = form_class(data=data, instance=instance)
+    if model is Persona:
+        form.fields["procedencia"].help_text = "Si falta una congregación, agregala en Administración → Otras congregaciones."
+        if edita_contacto(user):
+            contacto = getattr(instance, "contacto_exhibidor", None)
+            form.fields["trato"] = forms.ChoiceField(label="Trato para avisos de exhibidores", required=False,
+                choices=[("", "Sin indicar"), ("hermano", "Hermano"), ("hermana", "Hermana")])
+            form.fields["avisar_a"] = forms.ModelChoiceField(
+                label="Avisar a través de", required=False, help_text="Dejá vacío para avisar directamente.",
+                queryset=Persona.objects.filter(activo=True).exclude(pk=instance.pk if instance else None),
+            )
+            form.fields["nota"] = forms.CharField(
+                label="Nota privada de exhibidores", required=False, max_length=500, widget=forms.Textarea,
+            )
+            if contacto:
+                form.initial.update(trato=contacto.trato, avisar_a=contacto.avisar_a_id, nota=contacto.nota)
     if model is TurnoExhibidor and data is not None:
         if instance is None:
             form.fields["participantes"].queryset = Persona.objects.filter(activo=True)
@@ -397,6 +431,14 @@ def formulario(config, instance=None, data=None, user=None, *, solo_valores=Fals
         personas.help_text = "Solo se pueden asignar personas activas. Una lista vacía impide nuevas asignaciones para esta función."
     if model is RequisitoPuesto:
         form.fields["rol"].help_text = "Usa el nombre que figura en el programa, por ejemplo Presidente."
+    if not solo_valores and model not in (TurnoExhibidor, Persona):
+        for name, field in form.fields.items():
+            if isinstance(field, forms.ModelChoiceField) and field.queryset.model is Persona:
+                locales = Q(procedencia=None)
+                if instance and form.initial.get(name):
+                    anteriores = field.prepare_value(form.initial[name])
+                    locales |= Q(pk__in=anteriores if field.widget.allow_multiple_selected else [anteriores])
+                field.queryset = field.queryset.filter(locales)
     return form
 
 
@@ -420,6 +462,8 @@ def descripcion(form, user):
                 }
                 for obj in field.queryset
             ]
+            if field.queryset.model is Congregacion:
+                opciones.insert(0, {"valor": "", "etiqueta": sede_actual().perfil["nombre"]})
             tipo = (
                 "multiple"
                 if isinstance(field, forms.ModelMultipleChoiceField)
@@ -460,7 +504,7 @@ def descripcion(form, user):
                 "tipo": tipo,
                 "obligatorio": field.required,
                 "ayuda": str(field.help_text),
-                "privado": "privad" in str(field.label).lower(),
+                "privado": "privad" in str(field.label).lower() or (isinstance(form.instance, Persona) and name in CONTACTO),
                 "opciones": opciones,
             }
         )
@@ -707,7 +751,7 @@ def lista(request, nombre):
                 return guardar(request, config, base=base)
         if config[0] is TurnoExhibidor and isinstance(request.data, dict) and "ubicaciones" in request.data:
             return crear_turno(request, config)
-        if config[0] in (Persona, TipoNombramiento, RequisitoPuesto, ListaHabilitados, Grupo, Integrante):
+        if config[0] in (Persona, Congregacion, TipoNombramiento, RequisitoPuesto, ListaHabilitados, Grupo, Integrante):
             with transaction.atomic():
                 bloquear_edicion(config[0])
                 return guardar(request, config)
@@ -758,7 +802,19 @@ def lista(request, nombre):
             conditions |= Q(**{f"{field}__icontains": search})
         qs = qs.filter(conditions).distinct()
     if config[0] is Persona:
+        if edita_contacto(request.user):
+            qs = qs.select_related("contacto_exhibidor")
+        origen = request.query_params.get("congregacion", "todas")
+        if origen == "local":
+            qs = qs.filter(procedencia=None)
+        elif origen != "todas":
+            if not origen or origen not in {str(c.pk) for c in form.fields["procedencia"].queryset}:
+                raise ValidationError("Elegí una congregación del directorio.")
+            qs = qs.filter(procedencia_id=int(origen))
+            form.initial["procedencia"] = int(origen)
         qs = ordenar_personas(qs, request.query_params.get("orden", "nombre"))
+    elif config[0] is Congregacion:
+        qs = qs.order_by("nombre", "pk")
     else:
         qs = qs.order_by("-pk")
     try:
@@ -990,6 +1046,8 @@ def guardar(request, config, instance=None, base=None):
     if not isinstance(request.data, dict):
         raise ValidationError("Envía los campos de un formulario.")
     permitted_fields = config[3].split()
+    if config[0] is Persona and edita_contacto(request.user):
+        permitted_fields.extend(CONTACTO)
     if config[0] is Grupo and "miembros" in request.data:
         if not puede_editar_integrantes(request.user):
             raise PermissionDenied("Faltan permisos para editar integrantes del grupo.")
@@ -1023,6 +1081,8 @@ def guardar(request, config, instance=None, base=None):
             instance.tipo_actividad if instance else "sin_clasificar"
         )
     if config[0] is Persona and instance:
+        if "procedencia" not in request.data:
+            values["procedencia"] = instance.procedencia_id or ""
         if "nombramiento" not in request.data:
             values["nombramiento"] = instance.nombramiento
         elif instance.trasladada and request.data["nombramiento"] != instance.nombramiento:
@@ -1138,6 +1198,11 @@ def guardar(request, config, instance=None, base=None):
         if config[0] is TurnoExhibidor:
             comprobar_ubicacion(form.instance)
         obj = form.save()
+        if isinstance(obj, Persona) and any(k in request.data for k in CONTACTO):
+            datos = {k: form.cleaned_data[k] for k in CONTACTO if k in request.data}
+            if any(datos.values()) or ContactoExhibidor.objects.filter(persona=obj).exists():
+                ContactoExhibidor.objects.update_or_create(persona=obj, defaults=datos)
+                obj.refresh_from_db()
         if isinstance(obj, Grupo) and "miembros" in request.data:
             guardar_integrantes(obj, form.cleaned_data["miembros"], request.user)
         if isinstance(obj, Asignacion):

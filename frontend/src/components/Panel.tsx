@@ -112,7 +112,11 @@ export function Panel({
   const [buscar, setBuscar] = useState("");
   const [filtro, setFiltro] = useState("");
   const [ordenPersonas, setOrdenPersonas] = useState("nombre");
+  const [origen, setOrigen] = useState("local");
   const personas = tarea?.id === "personas";
+  const directorio = tareas?.find(t => t.id === "congregaciones");
+  const fichasPersonas = tareas?.find(t => t.id === "personas");
+  const congregaciones = lista?.campos.find(c => c.nombre === "procedencia")?.opciones;
   const [fichas, setFichas] = useState<FichaSeleccionada[]>([]);
   const nombramientos = personas && tarea?.editar && !contexto
     ? lista?.campos.find(c => c.nombre === "nombramiento")?.opciones : null;
@@ -209,7 +213,10 @@ export function Panel({
       pagina: String(pagina),
       buscar: filtro,
     });
-    if (tarea.id === "personas") query.set("orden", ordenPersonas);
+    if (tarea.id === "personas") {
+      query.set("orden", ordenPersonas);
+      if (!contexto) query.set("congregacion", origen);
+    }
     if (contexto?.registro) query.set("registro", String(contexto.registro));
     if (contexto?.grupo) query.set("grupo", String(contexto.grupo));
     if (contexto?.soloBorradores) query.set("estado", "borrador");
@@ -240,7 +247,7 @@ export function Panel({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [tarea, pagina, filtro, ordenPersonas, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
+  }, [tarea, pagina, filtro, ordenPersonas, origen, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
   const cambiado = Boolean(
     edicion &&
       lista &&
@@ -278,6 +285,7 @@ export function Panel({
       setPagina(1);
       setFiltro("");
       setOrdenPersonas("nombre");
+      setOrigen("local");
       setFichas([]);
       setBuscar("");
       setMensaje("");
@@ -506,6 +514,9 @@ export function Panel({
           },
         );
         return;
+      }
+      if (personas && !contexto && origen !== "todas") {
+        setOrigen(String(result.registro?.datos.procedencia || "local"));
       }
       setMensaje(
         baja ? "Anuncio dado de baja."
@@ -914,6 +925,9 @@ export function Panel({
       {tarea && (contexto ? <h2>{tarea.titulo}</h2> : (
         <h1 id="titulo-tarea-administracion" tabIndex={-1}>{tarea.titulo}</h1>
       ))}
+      {tarea?.id === "congregaciones" && (
+        <p className="ayuda">Registrá la congregación de origen de los participantes de exhibidores. Cada entrada agrupa sus fichas en este directorio. Crear una entrada no activa otra cartelera ni comparte contactos.</p>
+      )}
       {tarea?.id === "campanias" && (
         <p className="ayuda">Elegí las dos fechas. La campaña abarca todos los territorios y todas las salidas del período, incluidos el primer y el último día. El nombre es opcional.</p>
       )}
@@ -966,6 +980,18 @@ export function Panel({
                 </button>
               )}
             </form>
+            {personas && !contexto && congregaciones && (
+              <label>Congregación
+                <select value={origen} disabled={!!edicion || enLote} onChange={e => {
+                  setOrigen(e.target.value);
+                  setPagina(1);
+                  setMensaje("");
+                }}>
+                  {congregaciones.map(c => <option key={c.valor} value={c.valor || "local"}>{c.etiqueta}</option>)}
+                  <option value="todas">Todas las congregaciones</option>
+                </select>
+              </label>
+            )}
             {personas && (
               <label>Ordenar por
                 <select value={ordenPersonas} disabled={!!edicion} onChange={e => {
@@ -988,8 +1014,12 @@ export function Panel({
                 id="panel-crear-registro"
                 onClick={() => onEditarBorrador ? onEditarBorrador("nuevo") : abrir("nuevo")}
               >
-                {personas ? "Agregar persona" : tarea.id === "nombramientos" ? "Crear nombramiento" : tarea.id === "exhibidores" ? "Nuevo turno" : "Crear nuevo"}
+                {personas ? "Agregar persona" : tarea.id === "congregaciones" ? "Agregar congregación" : tarea.id === "nombramientos" ? "Crear nombramiento" : tarea.id === "exhibidores" ? "Nuevo turno" : "Crear nuevo"}
               </button>
+            )}
+            {personas && !contexto && directorio && (
+              <button className="enlace-boton" disabled={!!edicion || enLote}
+                onClick={() => abrirTarea(directorio)}>Otras congregaciones</button>
             )}
             {admiteLote && lista?.registros.some((r) => r.datos.estado === "borrador") && (
               <button type="button" className="boton" disabled={guardando || !!edicion || !seleccionados.length}
@@ -1077,7 +1107,11 @@ export function Panel({
                     />
                   ))
                 }
-                lectura={tarea.id === "nombramientos" ? null :
+                lectura={tarea.id === "congregaciones" && fichasPersonas ?
+                  <button type="button" className="enlace-boton" disabled={!!edicion}
+                    onClick={() => { abrirTarea(fichasPersonas); setOrigen(String(r.id)); }}>
+                    Ver personas de {r.titulo}
+                  </button> : tarea.id === "nombramientos" ? null :
                   <>
                     <p className="ayuda">{r.contexto}</p>
                     <dl className="admin-valores">
@@ -1147,6 +1181,7 @@ function ListaPersonas({ lista, edicion, bloqueada, editar, children, fichas, se
   const marcadas = new Set(fichas.map(f => f.id));
   if (!registros.length) return null;
   const cargo = campos.find(c => c.nombre === "nombramiento" && !c.privado);
+  const origenes = campos.find(c => c.nombre === "procedencia");
   const estado = campos.some(c => c.nombre === "activo" && !c.privado);
   const mitad = Math.ceil(registros.length / 2);
   const bloques = registros.length >= 8
@@ -1182,6 +1217,7 @@ function ListaPersonas({ lista, edicion, bloqueada, editar, children, fichas, se
                           {r.titulo}
                         </label>
                       ) : r.titulo}
+                      {origenes && r.datos.procedencia && <small> · {mostrarValor(origenes, r.datos.procedencia)}</small>}
                     </h3></th>
                     {cargo && <td className="persona-nombramiento">
                       {mostrarValor(cargo, r.datos.nombramiento)}

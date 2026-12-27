@@ -17,6 +17,7 @@ from congregacion.models import Persona
 from predicacion.models import ContactoExhibidor, SeguimientoExhibidor, TurnoExhibidor
 from .cartelera import comprobar_acceso_fichas, periodo
 from .panel import bloquear_edicion, modulo
+from .instancia import actual as sede_actual
 from .serializers import ExhibidorSerializer
 
 
@@ -132,7 +133,7 @@ def guardar(request, pk):
 class Contacto(serializers.Serializer):
     trato = serializers.ChoiceField(choices=["", "hermano", "hermana"])
     avisar_a = serializers.IntegerField(min_value=1, max_value=2**63-1, allow_null=True)
-    congregacion = serializers.CharField(max_length=120, allow_blank=True)
+    congregacion = serializers.CharField(max_length=120, allow_blank=True, required=False)
     nota = serializers.CharField(max_length=500, allow_blank=True)
     telefono = serializers.CharField(max_length=50, allow_blank=True)
 
@@ -142,7 +143,7 @@ def ficha(p):
     datos = {"id": p.pk, "nombre": p.nombre, "telefono": p.telefono,
              "trato": contacto.trato if contacto else "", "nota": contacto.nota if contacto else "",
              "avisar_a": contacto.avisar_a_id if contacto else None,
-             "congregacion": contacto.congregacion if contacto else ""}
+             "congregacion": p.procedencia.nombre if p.procedencia_id else sede_actual().perfil["nombre"]}
     datos["version"] = version(datos)
     return datos
 
@@ -155,7 +156,7 @@ def contactos(request):
     comprobar_acceso_fichas(request.user)
     personas = Persona.objects.filter(activo=True)
     if request.method == "GET":
-        return Response([ficha(p) for p in personas.select_related("contacto_exhibidor")])
+        return Response([ficha(p) for p in personas.select_related("contacto_exhibidor", "procedencia")])
     with transaction.atomic():
         bloquear_edicion(Persona)
         if not isinstance(request.data, dict) or type(request.data.get("id")) is not int or not 0 < request.data["id"] < 2**63:
@@ -166,6 +167,8 @@ def contactos(request):
         entrada = Contacto(data=request.data)
         entrada.is_valid(raise_exception=True)
         datos = entrada.validated_data
+        if "congregacion" in datos and datos.pop("congregacion") != ficha(p)["congregacion"]:
+            raise ValidationError("Cambiá la congregación desde Administración → Personas.")
         via = datos.pop("avisar_a")
         if via and not personas.exclude(pk=p.pk).filter(pk=via).exists():
             raise ValidationError("Elegí otra persona activa para recibir los avisos.")

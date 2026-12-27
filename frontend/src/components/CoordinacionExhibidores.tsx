@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fechaLegible, fechaLocal, type Registro } from "../lib/cartelera";
-import { comprobarRespuestaEdicion, errorFormulario, leerTokenCsrf, mensajeErrorEdicion } from "../lib/api";
+import { mensajeErrorEdicion } from "../lib/api";
 import { avisoLluvia, coinciden, faltantes, franja, mensaje, previstos, recordatorio,
   type Contacto, type Coordinacion, type FilaTurno, type PersonaTurno, type Seguimiento } from "../lib/exhibidores";
 
@@ -142,70 +142,5 @@ export function Avisos({ registros, todos, datos, agenda, guardar, guardando }: 
         catch (err) { fallar(mensajeErrorEdicion(err)); }
       }} />Ya avisé</label>
     </div>)}
-  </section>;
-}
-
-export function Agenda({ contactos, crear, guardar, recargar }: {
-  contactos: Contacto[]; crear: boolean; guardar: (p: Contacto) => Promise<void>; recargar: () => void;
-}) {
-  const [busca, buscar] = useState("");
-  const [p, editar] = useState<Contacto>();
-  const [alta, agregar] = useState(false);
-  const [nombre, nombrar] = useState("");
-  const [error, fallar] = useState("");
-  const [ocupada, bloquear] = useState(false);
-  function cerrar() { editar(undefined); agregar(false); fallar(""); nombrar(""); }
-  async function confirmar() {
-    bloquear(true);
-    try {
-      if (p) await guardar(p);
-      else {
-        const r = await fetch("/api/panel/personas/", { method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
-          body: JSON.stringify({ nombre, activo: true, nombramiento: "" }) });
-        comprobarRespuestaEdicion(r);
-        if (!r.ok) throw new Error(errorFormulario(await r.json()));
-        buscar(nombre);
-        recargar();
-      }
-      cerrar();
-    } catch (e) { fallar(mensajeErrorEdicion(e)); }
-    finally { bloquear(false); }
-  }
-  return <section className="programa no-imprimir">
-    <div className="ex-filtros">
-      <label>Buscar participantes<input type="search" value={busca} onChange={e => buscar(e.target.value)} /></label>
-      {crear && <button className="boton" onClick={() => agregar(true)}>Agregar persona</button>}
-    </div>
-    {contactos.filter(c => [c.nombre, c.telefono, c.congregacion].join(" ").toLowerCase().includes(busca.trim().toLowerCase()))
-      .map(c => <div key={c.id} className="ex-fila">
-        <div><strong>{c.nombre}</strong> · {c.telefono || "Sin teléfono"} {c.congregacion}
-          {c.avisar_a && <div>Avisar a través de {contactos.find(v => v.id === c.avisar_a)?.nombre || "contacto inactivo"}</div>}</div>
-        <button className="enlace-boton" onClick={() => editar(c)}>Editar contacto</button>
-      </div>)}
-    {(p || alta) && <Ventana titulo={p?.nombre ?? "Agregar persona a la congregación"} cerrar={cerrar} ocupada={ocupada}>
-      <form onSubmit={e => { e.preventDefault(); void confirmar(); }}>
-        <fieldset disabled={ocupada}>
-          {p ? <>
-            <label>Teléfono de la ficha (con código de país)<input type="tel" maxLength={50} value={p.telefono}
-              onChange={e => editar({ ...p, telefono: e.target.value })} /></label>
-            <label>Trato<select value={p.trato} onChange={e => editar({ ...p, trato: e.target.value })}>
-              <option value="">Sin indicar</option><option value="hermano">Hermano</option><option value="hermana">Hermana</option>
-            </select></label>
-            <label>Avisar a través de<select value={p.avisar_a ?? ""} onChange={e => editar({ ...p, avisar_a: Number(e.target.value) || null })}>
-              <option value="">Directamente</option>
-              {contactos.filter(v => v.id !== p.id).map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
-            </select></label>
-            <label>Congregación<input maxLength={120} value={p.congregacion} onChange={e => editar({ ...p, congregacion: e.target.value })} /></label>
-            <label>Nota interna<textarea maxLength={500} value={p.nota} onChange={e => editar({ ...p, nota: e.target.value })} /></label>
-          </> : <>
-            <p>Creará una ficha activa en Personas. Comprobá que todavía no exista.</p>
-            <label>Nombre<input required maxLength={150} value={nombre} onChange={e => nombrar(e.target.value)} /></label>
-          </>}
-          {error && <p role="alert">{error}</p>}
-          <button className="boton">Guardar</button>
-        </fieldset>
-      </form>
-    </Ventana>}
   </section>;
 }

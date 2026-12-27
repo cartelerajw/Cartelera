@@ -3,7 +3,7 @@ import { fechaLegible, fechaLocal, obtener, sumarDias, type Registro } from "../
 import { comprobarRespuestaEdicion, errorFormulario, leerTokenCsrf } from "../lib/api";
 import { faltantes, franja, type Contacto, type Coordinacion, type Seguimiento } from "../lib/exhibidores";
 import { PorHorario } from "./Exhibidores";
-import { Agenda, Avisos, Coordinar, Compartir, Disponibilidad } from "./CoordinacionExhibidores";
+import { Avisos, Coordinar, Compartir, Disponibilidad } from "./CoordinacionExhibidores";
 
 type Props = ComponentProps<typeof PorHorario> & {
   periodo: { desde: string; hasta: string };
@@ -89,7 +89,7 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
   const [aviso, avisar] = useState("");
   const privado = !!editar;
   const conAgenda = privado && permisos?.edicion?.personas;
-  const consultarAgenda = conAgenda && ["Hermanos", "Avisos"].includes(vista);
+  const consultarAgenda = conAgenda && vista === "Avisos";
   useEffect(() => {
     if (!privado) return;
     const c = new AbortController();
@@ -119,7 +119,7 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
     } finally { bloquear(false); }
   }
   const especial = vista === "Especial";
-  const secciones = ["Por horario", "Por punto", "Especial", ...(privado ? ["Avisos"] : []), ...(conAgenda ? ["Hermanos"] : [])];
+  const secciones = ["Por horario", "Por punto", "Especial", ...(privado ? ["Avisos"] : [])];
   const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const base = registros.filter(r => vista === "Por horario" || vista === "Avisos" || !!r.especial === especial);
   const visibles = base.filter(r => (!dia || dia === r.fecha) && normalizar([r.lugar, r.direccion, r.especial,
@@ -134,7 +134,7 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
       {secciones.map(v => <button key={v} className={"boton" + (v === vista ? "" : " secundario")} aria-pressed={vista === v}
         onClick={() => { ver(v); buscar(""); elegirDia(""); avisar(""); }}>{v}</button>)}
     </nav>
-    {vista !== "Hermanos" && <div className="ex-filtros no-imprimir">
+    <div className="ex-filtros no-imprimir">
       <label>Buscar turnos<input type="search" value={texto} placeholder="Punto, nombre o día" onChange={e => buscar(e.target.value)} /></label>
       <label>Día<select value={dia} onChange={e => elegirDia(e.target.value)}>
         <option value="">Todos los días</option>
@@ -144,17 +144,11 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
         fecha: dia || fechaLocal(), inicio: "", fin: "", especial: "", cupo: 4,
       })}>+ Nuevo evento especial</button>}
       {privado && <button className="boton secundario" onClick={() => mostrarLibres(true)}>Disponibilidad</button>}
-    </div>}
+    </div>
     {aviso && <p role="status" className="ayuda">{aviso}</p>}
     {(error || (consultarAgenda && errorAgenda)) && <p role="alert">{error || errorAgenda}{" "}
       <button className="enlace-boton" onClick={() => recargar(n => n + 1)}>Actualizar datos</button></p>}
-    {vista === "Hermanos" && conAgenda ? agenda && <Agenda contactos={agenda} crear={!!permisos?.creacion?.personas}
-      recargar={() => recargar(n => n + 1)} guardar={async p => {
-        const nuevo = await guardar<Contacto>(ruta + "contactos/", p);
-        contactos(agenda.map(c => c.id === p.id ? nuevo : c));
-        avisar("Contacto guardado.");
-      }} /> :
-      !visibles.length ? <p className="vacio">No hay turnos publicados para esta consulta.</p> :
+    {!visibles.length ? <p className="vacio">No hay turnos publicados para esta consulta.</p> :
       vista === "Avisos" && privado ? datos && <Avisos registros={visibles} todos={registros} datos={datos} agenda={conAgenda ? agenda : undefined}
         guardar={modificar} guardando={guardando} /> :
       especial ? agrupar(visibles, r => r.especial!).map(([nombre, turnos]) => {

@@ -113,7 +113,7 @@ export function SelectorOpciones({
           aria-describedby={descripcionCompleta}
           onChange={(e) => cambiar(e.target.value)}
         >
-          <option value="">Seleccionar…</option>
+          <option value="">{opciones.find(o => o.valor === "")?.etiqueta || "Seleccionar…"}</option>
           {visibles
             .filter((o) => o.valor !== "")
             .map((o) => (
