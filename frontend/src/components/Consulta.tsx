@@ -14,7 +14,8 @@ import {
 } from "../lib/cartelera";
 import type { Pagina, Permisos, Seccion, Registro } from "../lib/cartelera";
 import { Programa } from "./Programa";
-import { CarteleraExhibidores, type Horario } from "./Exhibidores";
+import type { Horario } from "./Exhibidores";
+import { CarteleraExhibidores } from "./ArreglosExhibidores";
 import { MapaTerritorios } from "./MapaTerritorios";
 import { FichaPersonal } from "./FichaPersonal";
 import { FichasGrupo } from "./FichasGrupo";
@@ -558,7 +559,7 @@ export function Consulta({
                   {datos.total} {datos.total === 1 ? "registro" : "registros"}
                   {datos.total > 50 && ` · Página ${datos.pagina}`}
                 </p>}
-                {datos.resultados.length === 0 ? (
+                {datos.resultados.length === 0 && seccion !== "exhibidores" ? (
                   seccion === "predicacion" || seccion === "limpieza" ? (
                     <UltimoProgramaPublicado key={periodo.desde}
                       endpoint={seccion === "predicacion" ? "salidas" : "limpieza"}
@@ -567,7 +568,9 @@ export function Consulta({
                     No hay información publicada para esta consulta.
                   </p>
                 ) : seccion === "exhibidores" ? (
-                  <CarteleraExhibidores registros={datos.resultados} permisos={permisos}
+                  <CarteleraExhibidores registros={datos.resultados} permisos={permisos} periodo={periodo}
+                    actualizado={turno => setDatos(prev => prev && ({ ...prev,
+                      resultados: prev.resultados.map(r => r.id === turno.id ? turno : r) }))}
                     editar={puedeEditar ? editar : undefined}
                     crear={puedeCrear ? horario => setEdicion({ tarea: "exhibidores", nuevo: true, horario }) : undefined} />
                 ) : seccion === "responsabilidades" ? (

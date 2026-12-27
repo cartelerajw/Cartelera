@@ -5,12 +5,15 @@ import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import { InformacionPrivada } from "./InformacionPrivada";
 import { SelectorOpciones, type Opcion } from "./SelectorOpciones";
 import "../styles/exhibidores.css";
+import { fechasExtra } from "../lib/exhibidores";
 
-export type Horario = { fecha: string; inicio: string; fin: string };
+type Franja = { inicio: string; fin: string };
+export type Horario = Franja & { fecha: string; lugar?: string; especial?: string; cupo?: number; extras?: Franja[] };
 
-export function CarteleraExhibidores({ registros, permisos, editar, crear }: {
+export function PorHorario({ registros, permisos, editar, crear, coordinar }: {
   registros: Registro[];
   permisos: Permisos | null;
+  coordinar?: (registro: Registro) => void;
   editar?: (registro: Registro) => void;
   crear?: (horario: Horario) => void;
 }) {
@@ -35,16 +38,23 @@ export function CarteleraExhibidores({ registros, permisos, editar, crear }: {
             <div>
               <h3>{inicio.slice(0, 5)} – {fin.slice(0, 5)}</h3>
               {crear && <button className="enlace-boton no-imprimir"
-                onClick={() => crear({ fecha, inicio, fin })}>+ Agregar ubicación</button>}
+                onClick={() => crear({ fecha, inicio, fin,
+                  ...(ubicaciones[0].especial && ubicaciones.every(r => r.especial === ubicaciones[0].especial)
+                    ? { especial: ubicaciones[0].especial, cupo: ubicaciones[0].cupo } : {}),
+                })}>+ Agregar ubicación</button>}
             </div>
             <div className="ubicaciones-exhibidores">
               {ubicaciones.map(r => <div key={r.id} className={r.estado === "cancelado" ? "cancelado" : ""}>
                 <h4>{r.lugar}</h4>
+                {r.especial && <strong>{r.especial} · {r.participantes?.length}/{r.cupo}</strong>}
+                {r.lluvia && <span className="insignia">Aviso de lluvia</span>}
                 {r.estado === "cancelado" && <span className="insignia">Cancelado</span>}
                 {r.direccion && r.direccion !== r.lugar && <p className="ayuda">{r.direccion}</p>}
                 <p>{r.participantes?.join(" · ") || "Participantes por asignar"}</p>
                 {r.notas && <p className="texto-multilinea notas">{r.notas}</p>}
                 {permisos?.predicacion_privada && <InformacionPrivada conjunto="exhibidores" id={r.id} />}
+                {coordinar && r.estado === "publicado" && <button className="boton secundario no-imprimir"
+                  onClick={() => coordinar(r)}>Coordinar</button>}{" "}
                 {editar && <button className="enlace-boton no-imprimir" onClick={() => editar(r)}
                   aria-label={`Editar ${r.lugar} de ${inicio.slice(0, 5)} a ${fin.slice(0, 5)}`}>Editar</button>}
               </div>)}
@@ -72,7 +82,15 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
   onGuardado?: () => void;
 }) {
   const [franja, setFranja] = useState(horario ?? { fecha: fechaLocal(), inicio: "", fin: "" });
-  const [filas, setFilas] = useState([ubicacion(1)]);
+  const [filas, setFilas] = useState([{ ...ubicacion(1), lugar: horario?.lugar ?? "" }]);
+  const [especial, setEspecial] = useState(horario?.especial ?? "");
+  const [cupo, setCupo] = useState(String(horario?.cupo ?? 2));
+  const [modo, setModo] = useState("una");
+  const [hasta, setHasta] = useState("");
+  const [dias, setDias] = useState([""]);
+  const [horarios, setHorarios] = useState<Franja[]>(horario?.extras ?? []);
+  const fechas = modo === "una" ? [] : modo === "lista" ? dias : fechasExtra(franja.fecha, hasta, modo === "semanal" ? 7 : 1);
+  const total = filas.length * (fechas.length + 1) * (horarios.length + 1);
   const [quitar, setQuitar] = useState<number>();
   const [altas, setAltas] = useState<Opcion[]>([]);
   const opciones = [...lugares, ...altas];
@@ -97,7 +115,8 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
         body: JSON.stringify({
-          ...franja,
+          fecha: franja.fecha, inicio: franja.inicio, fin: franja.fin,
+          fechas, horarios, especial, cupo: Number(cupo),
           ubicaciones: filas.map(f => ({
             ...(f.nuevo ? { nuevo_lugar: f.nombre } : { lugar: f.lugar }),
             participantes: f.participantes, notas: f.notas,
@@ -119,12 +138,17 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
   }
   if (guardado) return <section className="aviso no-imprimir">
     <h2 role="status">Turno guardado en borradores</h2>
+    {total > 1 && <p>{total} borradores independientes · {fechas.length + 1} fechas · {horarios.length + 1} horarios</p>}
     <p>{fechaLegible(franja.fecha)} · {franja.inicio.slice(0, 5)} – {franja.fin.slice(0, 5)}</p>
     <ul>{filas.map(f => <li key={f.id}>{f.nuevo ? f.nombre : opciones.find(o => o.valor === f.lugar)?.etiqueta}</li>)}</ul>
     <div className="acciones">
       {verBorradores && <button className="boton" autoFocus onClick={verBorradores}>Revisar borradores para publicar</button>}
       <button className="boton secundario" onClick={() => {
         setFranja({ fecha: franja.fecha, inicio: "", fin: "" });
+        setModo("una");
+        setHorarios([]);
+        setDias([""]);
+        setHasta("");
         setFilas([ubicacion(siguiente.current++)]);
         setGuardado(false);
       }}>Otro turno este día</button>
@@ -136,7 +160,7 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
     if (!(e.target instanceof HTMLInputElement && e.target.type === "search")) setPendiente(true);
   }}
     onSubmit={event => { event.preventDefault(); void guardar(); }}>
-    <h2>Nuevo turno de exhibidores</h2>
+    <h2>{horario?.especial !== undefined ? "Predicación especial" : "Nuevo turno de exhibidores"}</h2>
     <fieldset disabled={guardando}>
       <div className="horario-exhibidores">
         {(["fecha", "inicio", "fin"] as const).map(campo => <label key={campo}>
@@ -145,7 +169,41 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
             value={franja[campo]} onChange={e => setFranja({ ...franja, [campo]: e.target.value })} />
         </label>)}
       </div>
-      <p>El horario se aplica a todas las ubicaciones. Elegí los participantes de cada lugar.</p>
+      <div className="ex-filtros">
+        <label>Repetir
+          <select value={modo} onChange={e => setModo(e.target.value)}>
+            <option value="una">Solo esta fecha</option><option value="semanal">Cada semana</option>
+            <option value="rango">Todos los días</option><option value="lista">Elegir otras fechas</option>
+          </select>
+        </label>
+        {(modo === "semanal" || modo === "rango") && <label>Repetir hasta
+          <input type="date" required min={franja.fecha} value={hasta} onChange={e => setHasta(e.target.value)} />
+        </label>}
+        <label>Personas por punto<input type="number" min="1" max="32767" required value={cupo}
+          onChange={e => setCupo(e.target.value)} /></label>
+        <label>Nombre del evento especial{horario?.especial === undefined && " (opcional)"}
+          <input value={especial} maxLength={120} required={horario?.especial !== undefined} pattern=".*\S.*"
+            onChange={e => setEspecial(e.target.value)} /></label>
+      </div>
+      {modo === "lista" && <div className="ex-filtros">
+        {dias.map((dia, i) => <label key={i}>Otra fecha {i + 1}
+          <input type="date" value={dia} required onChange={e => setDias(dias.map((d, j) => i === j ? e.target.value : d))} />
+          {dias.length > 1 && <button className="enlace-boton" type="button" onClick={() => setDias(dias.filter((_, j) => j !== i))}>Quitar fecha</button>}
+        </label>)}
+        <button className="boton secundario" type="button" onClick={() => setDias([...dias, ""])}>+ Otra fecha</button>
+      </div>}
+      {horarios.map((h, i) => <div key={i} className="ex-filtros">
+        {(["inicio", "fin"] as const).map(k => <label key={k}>{k === "inicio" ? "Desde" : "Hasta"} · horario {i + 2}
+          <input type="time" required value={h[k]} onChange={e => setHorarios(horarios.map((v, j) => i === j ? { ...v, [k]: e.target.value } : v))} />
+        </label>)}
+        <button className="enlace-boton" type="button" onClick={() => setHorarios(horarios.filter((_, j) => i !== j))}>Quitar horario</button>
+      </div>)}
+      <button className="enlace-boton" type="button" onClick={() => { setHorarios([...horarios, { inicio: "", fin: "" }]); setPendiente(true); }}>+ Otro horario</button>
+      <p>Cada ubicación y sus participantes se repetirán en todas las fechas y horarios. Podés dejar los lugares libres y asignarlos después.</p>
+      {fechas.length > 0 && fechas.every(Boolean) && franja.fecha && total <= 500 &&
+        <details><summary>Revisar las {fechas.length + 1} fechas</summary>
+          <ul>{[franja.fecha, ...fechas].sort().map((d, i) => <li key={i}>{fechaLegible(d)}</li>)}</ul>
+        </details>}
       {!!repetidos.length && <p role="status" className="aviso">
         Revisá la selección. En este formulario figuran en más de un lugar a la misma hora: {repetidos.map(p => p.etiqueta).join(", ")}.
       </p>}
@@ -190,13 +248,14 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
         </fieldset>)}
       </div>
       {error && <p className="aviso error" role="alert">{error}</p>}
-      <p className="ayuda" role="status">{guardando ? "Guardando…" : pendiente ? "Cambios sin guardar" : "Se guardará un borrador por ubicación."}</p>
+      <p className="ayuda" role="status">{guardando ? "Guardando…" : pendiente ? "Cambios sin guardar" : "Se guardará un borrador por ubicación, fecha y horario."}</p>
       <div className="acciones">
         <button type="button" className="boton secundario" disabled={filas.length >= 50} onClick={() => {
           setFilas([...filas, ubicacion(siguiente.current++)]);
           setPendiente(true);
         }}>+ Agregar ubicación</button>
-        <button className="boton" type="submit">{filas.length === 1 ? "Guardar borrador" : `Guardar ${filas.length} borradores`}</button>
+        {total > 500 && <span role="alert">Reducí la selección a 500 borradores por vez.</span>}
+        <button className="boton" type="submit" disabled={total > 500}>{total === 1 ? "Guardar borrador" : `Guardar ${total} borradores`}</button>
         <button type="button" className="enlace-boton" onClick={() => {
           if (!pendiente) return volver();
           setQuitar(undefined);

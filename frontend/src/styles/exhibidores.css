@@ -40,6 +40,52 @@
 }
 .dia-exhibidores .fecha-programa::first-letter { text-transform: uppercase; }
 .dia-exhibidores .programa-cabecera { border-radius: .45rem; }
+.ex-arreglos, .ex-puntos {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.ex-puntos {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  align-items: start;
+}
+.ex-punto summary { cursor: pointer; padding-block: .4rem; }
+.ex-punto[open] summary { margin-bottom: .75rem; }
+.ex-filtros, .ex-fila, .ex-dialogo label.ex-check, .ex-arreglos label.ex-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+}
+.ex-fila {
+  justify-content: space-between;
+  border-top: 1px solid #8998a87a;
+  padding-block: .85rem;
+  overflow-wrap: anywhere;
+}
+.ex-fila > :first-child { flex: 1 1 13rem; min-width: 0; }
+.ex-fila p { margin-block: .35rem; }
+.ex-filtros { align-items: end; margin-block: .75rem; }
+.ex-filtros label { display: grid; gap: .35rem; min-width: 0; }
+.ex-filtros :is(input,select), .ex-dialogo :is(input,select), .ex-dialogo label {
+  max-width: 100%;
+  min-width: 0;
+}
+.ex-dialogo fieldset { border: 0; padding: 0; min-width: 0; }
+.ex-dialogo textarea, .ex-arreglos textarea { width: 100%; display: block; }
+.ex-dialogo .ex-check input, .ex-arreglos .ex-check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0;
+}
+.ex-arreglos .acciones { flex-wrap: wrap; }
+.ex-dialogo h2 { font-size: 1.2rem; margin: 0; }
+@media (max-width: 35rem) {
+  .ex-filtros label, .ex-filtros :is(select,input) { width: 100%; }
+  .ex-dialogo.historial-asignaciones { padding: 1rem; }
+}
 .nuevo-turno .admin-opciones-multiples { max-height: 12rem; margin-top: .35rem; }
 .ubicaciones-exhibidores > div,
 .nuevo-turno .ubicaciones-exhibidores fieldset {

@@ -27,7 +27,7 @@ from reuniones.models import RequisitoPuesto
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from uuid import uuid4
 from organizacion.rotacion import datos_grupo
-from predicacion.forms import TrabajoForm, SalidaForm
+from predicacion.forms import TrabajoForm, SalidaForm, TurnoExhibidorForm
 from predicacion.models import Campania
 from predicacion.models import (
     Lugar,
@@ -69,7 +69,7 @@ MODULOS = {
         TurnoExhibidor,
         "Predicación",
         "Turnos de exhibidores",
-        "fecha inicio fin lugar participantes notas estado",
+        "fecha inicio fin lugar participantes especial cupo lluvia notas estado",
         "lugar__nombre",
     ),
     "reuniones": (
@@ -353,6 +353,8 @@ def formulario(config, instance=None, data=None, user=None, *, solo_valores=Fals
         if model is TrabajoTerritorial
         else SalidaForm
         if model is Salida
+        else TurnoExhibidorForm
+        if model is TurnoExhibidor
         else AsignacionForm
         if model is Asignacion
         else forms.ModelForm
@@ -486,6 +488,9 @@ def registro(obj, config, user=None, incluir_version_publicacion=False):
             {
                 **datos,
                 **({"pdf_revision": obj.pdf_revision} if isinstance(obj, Anuncio) else {}),
+                **({"seguimiento": sorted((s.persona_id, s.ausente, s.sustituto_id, s.asistencia,
+                                            s.avisado, s.avisado_lluvia) for s in obj.seguimientos.all())}
+                   if isinstance(obj, TurnoExhibidor) else {}),
                 **{campo: getattr(obj, campo) for campo in campos_privados(type(obj))},
                 **(
                     {"acceso_virtual": obj.acceso_virtual}
@@ -497,7 +502,7 @@ def registro(obj, config, user=None, incluir_version_publicacion=False):
             sort_keys=True,
         ).encode()
     ).hexdigest()
-    if isinstance(obj, Reunion) or campos_privados(type(obj)):
+    if isinstance(obj, (Reunion, TurnoExhibidor)) or campos_privados(type(obj)):
         version = salted_hmac(
             "cartelera.panel.reunion.version", version, algorithm="sha256"
         ).hexdigest()
@@ -567,13 +572,32 @@ def comprobar_ubicacion(turno):
 
 @transaction.atomic
 def crear_turno(request, config):
-    """Una fecha y franja común. Cada ubicación conserva su propio borrador."""
+    """Cada combinación de fecha, franja y punto conserva su propio borrador."""
+    from datetime import date, time
+
     datos = request.data
     filas = datos["ubicaciones"]
-    if (set(datos) != {"fecha", "inicio", "fin", "ubicaciones"}
-            or not all(isinstance(datos[c], str) for c in ("fecha", "inicio", "fin"))
+    if (set(datos) - {"fecha", "inicio", "fin", "ubicaciones", "fechas", "horarios", "especial", "cupo"}
+            or not all(isinstance(datos.get(c), str) for c in ("fecha", "inicio", "fin"))
             or not isinstance(filas, list) or not 1 <= len(filas) <= 50):
         raise ValidationError("Indicá fecha, inicio, fin y entre 1 y 50 ubicaciones.")
+    fechas, horarios = datos.get("fechas", []), datos.get("horarios", [])
+    especial, cupo = datos.get("especial", ""), datos.get("cupo", 2)
+    if (not isinstance(especial, str) or len(especial) > 120 or type(cupo) is not int or not 1 <= cupo <= 32767
+            or not isinstance(fechas, list) or not isinstance(horarios, list)
+            or (len(fechas) + 1) * (len(horarios) + 1) * len(filas) > 500):
+        raise ValidationError("Revisá el nombre y el cupo. Podés preparar hasta 500 borradores por vez.")
+    try:
+        dias = [date.fromisoformat(d) for d in [datos["fecha"], *fechas]]
+        franjas = [(time.fromisoformat(h["inicio"]), time.fromisoformat(h["fin"])) for h in [datos, *horarios]]
+    except (KeyError, ValueError, TypeError):
+        raise ValidationError("Revisá las fechas y los horarios.") from None
+    if any(h.tzinfo or h.second or h.microsecond for par in franjas for h in par):
+        raise ValidationError("Elegí horas locales con precisión de minutos.")
+    if any(fin <= inicio for inicio, fin in franjas):
+        raise ValidationError("La hora final debe ser posterior al inicio, dentro del mismo día.")
+    if len(set(dias)) != len(dias) or len(set(franjas)) != len(franjas):
+        raise ValidationError("Hay fechas u horarios repetidos.")
     bloquear_edicion(TurnoExhibidor)
     ids = []
     lugares_nuevos = []
@@ -608,13 +632,30 @@ def crear_turno(request, config):
             LogEntry.objects.log_actions(user_id=request.user.pk, queryset=Lugar.objects.filter(pk=lugar),
                                          action_flag=ADDITION, change_message="Lugar creado desde Exhibidores.")
         form = formulario(config, user=request.user, data={
-            "fecha": datos["fecha"], "inicio": datos["inicio"], "fin": datos["fin"],
+            "fecha": dias[0], "inicio": franjas[0][0], "fin": franjas[0][1],
+            "especial": especial, "cupo": cupo,
             "lugar": lugar, "participantes": participantes, "notas": fila.get("notas", ""), "estado": "borrador",
         })
         if not form.is_valid():
             raise ValidationError({f"Ubicación {numero}": form.errors})
-        comprobar_ubicacion(form.instance)
-        ids.append(form.save().pk)
+        ocupados = set(TurnoExhibidor.objects.filter(lugar=form.instance.lugar, fecha__in=dias)
+                       .exclude(estado="cancelado").values_list("fecha", "inicio", "fin"))
+        nuevos = []
+        for dia in dias:
+            for inicio, fin in franjas:
+                if (dia, inicio, fin) in ocupados:
+                    raise ValidationError(f"Ya existe un turno en {form.instance.lugar} el {dia:%d/%m/%Y} a las {inicio:%H:%M}. Revisá también los borradores.")
+                nuevos.append(TurnoExhibidor(
+                    fecha=dia, inicio=inicio, fin=fin, lugar=form.instance.lugar, cupo=cupo,
+                    especial=form.instance.especial, notas=form.instance.notas, estado="borrador",
+                ))
+        TurnoExhibidor.objects.bulk_create(nuevos)
+        ids.extend(t.pk for t in nuevos)
+        relacion = TurnoExhibidor.participantes.through
+        relacion.objects.bulk_create([
+            relacion(turnoexhibidor_id=t.pk, persona_id=p.pk)
+            for t in nuevos for p in form.cleaned_data["participantes"]
+        ])
     LogEntry.objects.log_actions(user_id=request.user.pk, queryset=TurnoExhibidor.objects.filter(pk__in=ids),
                                  action_flag=ADDITION, change_message="Borrador de exhibidores creado desde la cartelera.")
     return Response({"borradores": ids, "lugares": lugares_nuevos}, status=201)
@@ -676,7 +717,7 @@ def lista(request, nombre):
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
     if config[0] is TurnoExhibidor:
-        qs = qs.select_related("lugar").prefetch_related("participantes")
+        qs = qs.select_related("lugar").prefetch_related("participantes", "seguimientos")
     if config[0] is Manzana:
         qs = qs.filter(activa=True, territorio__activo=True)
     if config[0] is Grupo and "miembros" in form.fields:
@@ -965,6 +1006,10 @@ def guardar(request, config, instance=None, base=None):
     if set(request.data) - set(permitted_fields):
         raise ValidationError("El formulario contiene campos no permitidos.")
     values = QueryDict(mutable=True)
+    if config[0] is TurnoExhibidor:
+        for campo, defecto in (("cupo", 2), ("especial", ""), ("lluvia", False)):
+            if campo not in request.data:
+                values[campo] = getattr(instance, campo, defecto)
     if config[0] is Campania and "activo" not in request.data:
         values["activo"] = instance.activo if instance else True
     if isinstance(instance, Asignacion) and instance.orador_externo and "orador_externo" not in request.data:

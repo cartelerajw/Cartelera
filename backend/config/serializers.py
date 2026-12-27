@@ -71,7 +71,11 @@ class SalidaSerializer(serializers.ModelSerializer):
 class ExhibidorSerializer(serializers.ModelSerializer):
     direccion = serializers.CharField(source="lugar.direccion", read_only=True)
     lugar = serializers.StringRelatedField()
-    participantes = serializers.StringRelatedField(many=True)
+    participantes = serializers.SerializerMethodField()
+    lugar_id = serializers.IntegerField(read_only=True)
+
+    def get_participantes(self, turno):
+        return [str(p) for p in turno.previstos()]
 
     class Meta:
         model = TurnoExhibidor
@@ -81,6 +85,10 @@ class ExhibidorSerializer(serializers.ModelSerializer):
             "inicio",
             "fin",
             "lugar",
+            "lugar_id",
+            "especial",
+            "cupo",
+            "lluvia",
             "direccion",
             "participantes",
             "notas",

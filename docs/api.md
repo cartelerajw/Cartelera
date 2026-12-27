@@ -60,6 +60,9 @@ Estas rutas de consulta conservan solo GET. Las escrituras del panel usan rutas 
 | Ruta | Acceso y contenido |
 |---|---|
 | /api/salidas/, /api/exhibidores/, /api/reuniones/, /api/limpieza/ | Público; programas publicados/cancelados en el periodo. |
+| /api/editores/exhibidores/ | GET de seguimiento de turnos publicados del período. Requiere consultar y cambiar turnos y consultar personas y lugares. |
+| /api/editores/exhibidores/ID/ | PUT con versión en If-Match y CSRF. Mismos permisos de coordinación. |
+| /api/editores/exhibidores/contactos/ | GET y PUT de contactos privados. Requiere además modificar personas. PUT con If-Match y CSRF. Ver [guía de Exhibidores](exhibidores.md). |
 | /api/grupos/, /api/precursores/, /api/responsabilidades/ | Público; registros actuales, sin contactos privados. |
 | /api/territorios/ | Público; códigos, límites, color y puntos de manzanas. No devuelve direcciones/restricciones/documentos. |
 | /api/salidas/pdf/ | PDF público descargable de todas las salidas del periodo. |

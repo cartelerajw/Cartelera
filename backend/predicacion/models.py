@@ -268,6 +268,9 @@ class Salida(models.Model):
 
 
 class TurnoExhibidor(models.Model):
+    especial = models.CharField("evento especial", max_length=120, blank=True, db_default="")
+    cupo = models.PositiveSmallIntegerField("personas previstas", default=2, db_default=2)
+    lluvia = models.BooleanField("aviso de lluvia", default=False, db_default=False)
     fecha = models.DateField("fecha")
     inicio = models.TimeField("inicio")
     fin = models.TimeField("fin")
@@ -295,6 +298,8 @@ class TurnoExhibidor(models.Model):
         ]
 
     def clean(self):
+        if self.cupo is not None and self.cupo < 1:
+            raise ValidationError({"cupo": "Indicá al menos una persona por punto."})
         if self.inicio and self.fin and self.fin <= self.inicio:
             raise ValidationError(
                 {
@@ -304,6 +309,44 @@ class TurnoExhibidor(models.Model):
 
     def __str__(self):
         return f"{self.fecha} {self.inicio:%H:%M} — {self.lugar}"
+
+
+    def previstos(self):
+        cambios = {p.persona_id: p for p in self.seguimientos.all()}
+        for persona in self.participantes.all():
+            cambio = cambios.get(persona.pk)
+            if not cambio or not cambio.ausente:
+                yield persona
+            elif cambio.sustituto_id:
+                yield cambio.sustituto
+
+
+class SeguimientoExhibidor(models.Model):
+    """La persona titular se conserva aunque para esta fecha vaya otra."""
+    turno = models.ForeignKey(TurnoExhibidor, on_delete=models.CASCADE, related_name="seguimientos")
+    persona = models.ForeignKey(Persona, on_delete=models.PROTECT)
+    ausente = models.BooleanField(default=False)
+    sustituto = models.ForeignKey(Persona, on_delete=models.PROTECT, null=True, related_name="+")
+    asistencia = models.BooleanField(null=True)
+    avisado = models.BooleanField(default=False)
+    avisado_lluvia = models.BooleanField(default=False)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["turno", "persona"], name="seguimiento_exhibidor_unico"),
+        ]
+
+
+class ContactoExhibidor(models.Model):
+    persona = models.OneToOneField(Persona, on_delete=models.CASCADE, related_name="contacto_exhibidor")
+    avisar_a = models.ForeignKey(Persona, on_delete=models.SET_NULL, null=True, related_name="+")
+    trato = models.CharField(max_length=10, blank=True)
+    congregacion = models.CharField(max_length=120, blank=True)
+    nota = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        default_permissions = ()
 
 
 class TrabajoTerritorial(models.Model):

@@ -14,6 +14,7 @@ from . import panel
 from . import mapa
 from . import editor_reuniones
 from . import editor_predicacion
+from . import editor_exhibidores
 from . import editor_manzanas
 from . import editor_limites
 from . import importar_guia
@@ -36,6 +37,9 @@ urlpatterns = [
     path("api/editores/reuniones/previsualizar/", editor_reuniones.previsualizar),
     path("api/editores/reuniones/<int:pk>/", editor_reuniones.detalle),
     path("api/editores/predicacion/", editor_predicacion.editor),
+    path("api/editores/exhibidores/", editor_exhibidores.lista),
+    path("api/editores/exhibidores/contactos/", editor_exhibidores.contactos),
+    path("api/editores/exhibidores/<int:pk>/", editor_exhibidores.guardar),
     path("api/editores/manzanas/", editor_manzanas.editor),
     path("api/editores/limites/", editor_limites.editor),
     path("api/panel/", panel.tareas, name="panel_tareas"),

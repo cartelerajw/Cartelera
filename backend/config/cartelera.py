@@ -120,7 +120,7 @@ def exhibidores(request):
     start, end = periodo(request)
     qs = (
         TurnoExhibidor.objects.select_related("lugar")
-        .prefetch_related("participantes")
+        .prefetch_related("participantes", "seguimientos__sustituto")
         .exclude(estado="borrador")
         .filter(fecha__range=(start, end))
     )
@@ -395,10 +395,13 @@ def datos_ficha(request, obj, *, personal):
                          "campanias": campanias_del_periodo(request.user, start, end)} if personal else {},
             ).data,
             "exhibidores": ExhibidorSerializer(
-                obj.turnos_exhibidor.exclude(estado="borrador")
+                TurnoExhibidor.objects.exclude(estado="borrador")
+                .filter(Q(participantes=obj) | Q(seguimientos__sustituto=obj))
+                .exclude(seguimientos__in=obj.seguimientoexhibidor_set.filter(ausente=True))
+                .distinct()
                 .filter(fecha__range=(start, end))
                 .select_related("lugar")
-                .prefetch_related("participantes"),
+                .prefetch_related("participantes", "seguimientos__sustituto"),
                 many=True,
             ).data,
             "asignaciones": [

@@ -1,7 +1,7 @@
 from .admin_privacidad import PrivacidadAdmin
 from config.admin_integridad import IntegridadAdmin
 from django.contrib import admin
-from .forms import TrabajoForm, SalidaForm
+from .forms import TrabajoForm, SalidaForm, TurnoExhibidorForm
 from .telefonos import manzanas_autorizadas
 from .models import TelefonoManzana
 from .models import Campania
@@ -146,6 +146,7 @@ class SalidaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
 
 @admin.register(TurnoExhibidor)
 class TurnoExhibidorAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
+    form = TurnoExhibidorForm
     list_display = ["fecha", "inicio", "fin", "lugar", "estado"]
     list_filter = ["estado", "lugar"]
     search_fields = ["lugar__nombre", "participantes__nombre"]

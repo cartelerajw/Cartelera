@@ -168,6 +168,10 @@ export interface Registro {
   fin?: string;
   modalidad?: string;
   lugar?: string | null;
+  lugar_id?: number;
+  especial?: string;
+  cupo?: number;
+  lluvia?: boolean;
   direccion?: string;
   conductor?: string;
   auxiliar?: string | null;

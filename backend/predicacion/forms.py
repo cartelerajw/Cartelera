@@ -2,7 +2,36 @@
 
 from django import forms
 from congregacion.models import ListaHabilitados
-from .models import TrabajoTerritorial, Salida
+from .models import TrabajoTerritorial, Salida, TurnoExhibidor
+
+
+class TurnoExhibidorForm(forms.ModelForm):
+    class Meta:
+        model = TurnoExhibidor
+        fields = "__all__"
+
+    def clean(self):
+        datos = super().clean()
+        if not self.instance.pk:
+            return datos
+        cambios = self.instance.seguimientos.all()
+        if "participantes" in datos:
+            personas = [p.pk for p in datos["participantes"]]
+            if cambios.exclude(persona_id__in=personas).exists() or cambios.filter(sustituto_id__in=personas).exists():
+                self.add_error("participantes", "Antes de quitar a alguien o asignar a su sustituto, revisá el seguimiento en Coordinar.")
+        if self.se_mueve() and cambios.filter(asistencia__isnull=False).exists():
+            raise forms.ValidationError("No se puede mover un turno con asistencia registrada.")
+        return datos
+
+    def se_mueve(self):
+        return bool(set(self.changed_data) & {"fecha", "inicio", "fin", "lugar"})
+
+    def _save_m2m(self):
+        super()._save_m2m()
+        if self.se_mueve():
+            self.instance.seguimientos.update(avisado=False, avisado_lluvia=False)
+        elif "lluvia" in self.changed_data:
+            self.instance.seguimientos.update(avisado_lluvia=False)
 
 
 def habilitados_predicacion():
