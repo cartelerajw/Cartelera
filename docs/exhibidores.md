@@ -17,14 +17,15 @@
 - En un turno publicado, **Coordinar → No va** permite dejar un lugar libre o elegir un sustituto solo para esa fecha. Confirmá los cambios que se verán en la cartelera. La asignación original se conserva. **Editar** permite cambiar la lista base, lugar, horario, evento o estado.
 - A partir del día del turno, registrá **Fue** o **No fue** para la persona prevista. Revisá las asistencias y los avisos antes de quitar un titular. Un turno con asistencia registrada no se puede mover mientras mantenga ese registro.
 - **Disponibilidad** prepara un texto editable con las vacantes de la selección. Considera coincidencias parciales del mismo día, punto y evento. Para el recuento público se distinguen nombres, por lo que dos personas homónimas pueden requerir revisión manual.
-- En **Hermanos** se usan las fichas activas. Un cambio de teléfono también modifica la ficha de Personas. El trato, la vía de aviso, la congregación de procedencia y la nota son datos internos. Para cambiar nombres usá **Administración → Personas**.
+- En **Administración → Personas** elegí la congregación o buscá en **Todas las congregaciones** antes de crear una ficha. En **Información privada** podés editar teléfono, trato, vía de aviso y nota según tus permisos. Los turnos permiten seleccionar participantes activos de cualquier congregación de este directorio.
+- Si falta una congregación, entrá en **Administración → Otras congregaciones → Agregar congregación**. Guardá el nombre y elegí **Ver personas**. Al usar **Agregar persona** desde esa lista queda seleccionada su congregación. Para vincular una ficha existente buscala en **Todas las congregaciones** y editá su campo **Congregación**.
 - En **Avisos** elegí un día o todos y ajustá el texto de la tanda. Podés usar `{nombre}`, `{fecha}`, `{horario}`, `{punto}`, `{companeros}` y alternativas como `{hermanito|hermanita}`. El texto editado dura mientras tengas abierta esa vista. La marca **Ya avisé** queda guardada por participante y turno.
 - **Aviso de lluvia** se activa manualmente en **Coordinar**. Es visible en la cartelera y tiene su propia lista de avisos. Desactivarlo reinicia esas marcas. Para suspender el turno usá el estado de cancelación.
 - **Copiar** permite usar el canal habitual. Abrir WhatsApp comparte el texto y, si corresponde, el número de destino con ese servicio. Comprobá el destinatario y enviá personalmente. Para números móviles uruguayos en formato 09 se completa el prefijo 598. Conviene guardar el número internacional completo. No hay envíos automáticos.
 
 ## Instalación y permisos
 
-Antes de activar el código, aplicar `predicacion.0012_coordinacion_exhibidores` en cada [sede](cartelera-compartida.md). No se requiere importar datos de otra aplicación. Los turnos existentes conservan sus asignaciones originales.
+Antes de activar el código, aplicar `predicacion.0012_coordinacion_exhibidores` y `congregacion.0008_directorio_congregaciones` en cada [sede](cartelera-compartida.md). Los turnos existentes conservan sus asignaciones originales.
 
 La coordinación requiere permiso para ver y cambiar turnos y consultar personas y lugares. La agenda requiere además cambiar personas. Dar de alta fichas y lugares requiere el permiso específico de alta. Los cambios de coordinación usan la versión recibida y quedan registrados en la auditoría de Django. La consulta pública muestra nombres previstos, puntos, fechas, horarios, notas públicas, evento, cupo y aviso de lluvia. La asistencia y los datos internos de contacto quedan fuera de esa respuesta.
 

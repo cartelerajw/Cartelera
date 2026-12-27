@@ -2,6 +2,14 @@
 
 El modo compartido es opcional. Una instalación de Django sirve el mismo frontend y una única base PostgreSQL. Cada dirección tiene sus propios programas, anuncios, archivos, grupos, mapa, fichas, usuarios, sesiones, permisos y auditoría. El esquema PostgreSQL `public` conserva la instalación principal. El nombre del esquema no indica que su contenido sea visible al público.
 
+## Registrar una congregación en el directorio
+
+**Administración → Otras congregaciones** registra procedencias dentro de la sede actual. Cada entrada tiene un UUID independiente del nombre y cada ficha conserva su propio UUID. La sede propia toma su nombre de la configuración y se representa con `Persona.procedencia` vacía. La selección de la sede propia incluye fichas sin grupo. Los grupos de publicadores siguen definidos por sus integrantes.
+
+La migración `congregacion.0008` lee la procedencia original de los contactos de exhibidores en el esquema que se está migrando. Agrupa nombres ignorando mayúsculas y espacios repetidos. Conserva las diferencias de acentuación para revisión. Deja en la sede propia las fichas sin procedencia indicada, las que indican la propia sede y las que tienen cuenta, traslado, pertenencia o responsabilidad de grupo activa. El texto original permanece en `ContactoExhibidor.congregacion` como antecedente. Las consultas usan la relación nueva. Revisar procedencias incompletas o contradictorias antes de incorporar fichas a otra sede.
+
+Registrar o renombrar una entrada no crea esquemas, cuentas, grupos ni permisos. Para abrir una cartelera independiente se sigue el procedimiento de abajo. El directorio permite identificar al conjunto candidato por UUID para una futura incorporación autorizada. El alta de sede sigue vacía. No hay copia automática de fichas, teléfonos, avisos ni historial entre sedes.
+
 ## Preparar una segunda congregación
 
 Ensayar primero en una base descartable. En una instalación real, verificar el respaldo recuperable de toda la base y aprobar por separado la migración, los dominios y la apertura de cada sede.
