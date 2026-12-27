@@ -123,7 +123,7 @@
     .programa, .filtros, .vacio, .barra-editor, .edicion-contextual, .panel-formulario,
     .hoja-preparacion, .historial-asignaciones, .saltar, .tarjeta, .servicio,
     .hoja-vida, .hoja-encabezado, .hoja-revision, .hoja-banda,
-    .mapa-controles, .mapa-ficha, .mapa-editor-lateral, .mapa-accesibilidad .preferencias
+    .mapa-controles, .mapa-ficha, .mapa-aviso, .mapa-editor-lateral, .mapa-accesibilidad .preferencias
   ) {
     background: var(--superficie-oscura);
     color: var(--texto-oscuro);

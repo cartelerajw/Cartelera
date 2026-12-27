@@ -7,6 +7,7 @@ import { Sistema } from "../components/Sistema";
 import { Consulta } from "../components/Consulta";
 import { Panel } from "../components/Panel";
 import { Portada } from "../components/Portada";
+import { IconoMapa, NavegacionMapa } from "../components/NavegacionMapa";
 import { antesDeNavegar } from "../lib/useCambiosPendientes";
 function seccionActual(): Seccion {
   const value = window.location.hash.slice(1).split("?")[0];
@@ -128,6 +129,33 @@ export function App() {
     </main>
   );
   const mapa = seccion === "territorios";
+  const cuenta = esDemostracionPages ? (
+    <strong className="aviso-demostracion">Demostración · Datos ficticios</strong>
+  ) : (
+    <div className="acciones no-imprimir">
+      {sesion?.autenticado && <a href="#mi-ficha">{mapa && <IconoMapa tipo="cuenta" />}Mi ficha</a>}
+      {sesion?.usuario?.es_personal && <a href="/panel/">{mapa && <IconoMapa tipo="panel" />}Administración</a>}
+      {sesion?.autenticado ? (
+        <form method="post" action="/cuenta/salir/">
+          <input
+            type="hidden"
+            name="csrfmiddlewaretoken"
+            value={leerTokenCsrf()}
+          />
+          <button className="enlace-boton" type="submit">
+            {mapa && <IconoMapa tipo="salir" />}Cerrar sesión
+          </button>
+        </form>
+      ) : (
+        <a
+          className="acceso-discreto"
+          href={`/cuenta/ingresar/?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`}
+        >
+          {mapa && <IconoMapa tipo="cuenta" />}Iniciar sesión
+        </a>
+      )}
+    </div>
+  );
   const preferencias = (
     <div className="preferencias no-imprimir">
       <button
@@ -177,39 +205,11 @@ export function App() {
             {perfil.nombre}<small>Cartelera Digital</small>
           </span>
         </a>
-        {esDemostracionPages ? (
-          <strong className="aviso-demostracion">Demostración · Datos ficticios</strong>
-        ) : (
-          <div className="acciones no-imprimir">
-            {sesion?.autenticado && <a href="#mi-ficha">Mi ficha</a>}
-            {sesion?.usuario?.es_personal && <a href="/panel/">Administración</a>}
-            {sesion?.autenticado ? (
-              <form method="post" action="/cuenta/salir/">
-                <input
-                  type="hidden"
-                  name="csrfmiddlewaretoken"
-                  value={leerTokenCsrf()}
-                />
-                <button className="enlace-boton" type="submit">
-                  Cerrar sesión
-                </button>
-              </form>
-            ) : (
-              <a
-                className="acceso-discreto"
-                href={`/cuenta/ingresar/?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`}
-              >
-                Iniciar sesión
-              </a>
-            )}
-          </div>
-        )}
-        {mapa && (
-          <details className="mapa-accesibilidad">
-            <summary>Accesibilidad</summary>
-            {preferencias}
-          </details>
-        )}
+        {mapa ? (
+          <NavegacionMapa preferencias={preferencias} autenticado={!!sesion?.autenticado}>
+            {cuenta}
+          </NavegacionMapa>
+        ) : cuenta}
       </header>
       {!mapa && preferencias}
       {errorSesion && sesion?.autenticado && (
