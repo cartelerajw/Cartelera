@@ -4,6 +4,7 @@ async page => {
   const sesion = await page.evaluate(async () => (await (await fetch("/api/sesion/")).json()).usuario?.nombre);
   if (sesion !== "prueba_turnos") throw Error("Sesión de prueba requerida");
   const boton = name => page.getByRole("button", { name, exact: true });
+  const opciones = page.locator("summary").filter({ hasText: "Vistas y filtros" });
   page.setDefaultTimeout(4500);
   const campo = name => ["Sustituto", "Asistencia del sustituto", "Trato", "Avisar a través de", "Repetir"].includes(name)
     ? page.getByRole("combobox", { name, exact: true }) : page.getByLabel(name, {exact:true});
@@ -15,6 +16,15 @@ async page => {
     }
   };
   await page.goto("http://127.0.0.1:62439/#exhibidores");
+  await opciones.waitFor();
+  if (await boton("Por punto").isVisible()) throw Error("La barra debe iniciar plegada");
+  await opciones.press("Enter");
+  const buscar = page.getByRole("searchbox", { name: "Buscar turnos" });
+  await buscar.fill("Punto de prueba");
+  await opciones.click();
+  if (await buscar.isVisible() || !(await opciones.innerText()).includes("(1)")) throw Error("Filtro oculto sin indicador");
+  await opciones.click();
+  if (await buscar.inputValue() !== "Punto de prueba") throw Error("Se perdió la búsqueda");
   await boton("Por punto").click();
   await page.locator("summary").filter({hasText:"Punto de prueba"}).click();
   await boton("Coordinar").first().click();
@@ -53,6 +63,7 @@ async page => {
   await boton("Guardar cambios").click();
   await page.getByText("Cambios guardados.").waitFor();
   await page.goto("http://127.0.0.1:62439/#exhibidores");
+  await opciones.click();
   await boton("Avisos").click();
   await boton("Aviso de lluvia").click();
   await page.getByText(/Avisar a través de Ensayo 02/).waitFor();
@@ -60,6 +71,7 @@ async page => {
   await page.getByText("1 de 1 avisados").waitFor();
   await cabe();
   await page.reload();
+  await opciones.click();
   await boton("Avisos").click();
   await boton("Aviso de lluvia").click();
   await page.getByText("1 de 1 avisados").waitFor();
@@ -87,6 +99,7 @@ async page => {
   await boton("Volver a esta sección").click();
   await page.context().clearCookies();
   await page.reload();
+  await opciones.click();
   await boton("Especial").click();
   await page.getByText("0 de 24 plazas asignadas").waitFor();
   if (await boton("Avisos").count() || await boton("Coordinar").count() || await boton("Hermanos").count()) throw Error("Controles privados");

@@ -81,6 +81,15 @@
   margin: 0;
 }
 .ex-arreglos .acciones { flex-wrap: wrap; }
+.ex-opciones > summary {
+  width: fit-content;
+  cursor: pointer;
+  padding-block: .4rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.ex-opciones > summary span { font-weight: 400; }
+.ex-opciones[open] > summary { margin-bottom: .4rem; }
 .ex-barra {
   display: flex;
   flex-wrap: wrap;
@@ -114,7 +123,7 @@
 .ex-busqueda :is(input, select) { width: 100%; font-weight: 400; }
 .ex-busqueda input::placeholder { color: currentColor; opacity: .72; }
 @media (pointer: coarse) {
-  .ex-barra :is(.boton, input, select) { min-height: 2.75rem; }
+  .ex-opciones > summary, .ex-barra :is(.boton, input, select) { min-height: 2.75rem; }
   .ex-busqueda :is(input, select) { font-size: 1rem; }
 }
 @media (max-width: 35rem) {

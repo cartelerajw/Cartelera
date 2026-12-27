@@ -122,6 +122,7 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
     } finally { bloquear(false); }
   }
   const especial = vista === "Especial";
+  const filtrosActivos = [texto.trim(), dia].filter(Boolean).length;
   const secciones = ["Por horario", "Por punto", "Especial", ...(privado ? ["Avisos"] : [])];
   const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const base = registros.filter(r => vista === "Por horario" || vista === "Avisos" || !!r.especial === especial);
@@ -133,24 +134,29 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
     else fallar("El turno cambió. Actualizá los datos.");
   } : undefined };
   return <section className="ex-arreglos">
-    <div className="ex-barra no-imprimir">
-      <nav className="acciones" aria-label="Vistas de exhibidores">
-        {secciones.map(v => <button key={v} className={"boton" + (v === vista ? "" : " secundario")} aria-pressed={vista === v}
-          onClick={() => { ver(v); buscar(""); elegirDia(""); avisar(""); }}>{v}</button>)}
-      </nav>
-      <div className="ex-busqueda">
-        <label>Buscar turnos<input type="search" value={texto} placeholder="Punto o nombre" onChange={e => buscar(e.target.value)} /></label>
-        <label>Día<select value={dia} onChange={e => elegirDia(e.target.value)}>
-          <option value="">Todos los días</option>
-          {[...new Set(base.map(t => t.fecha!))].sort().map(d =>
-            <option key={d} value={d}>{diaCorto.format(new Date(d))}</option>)}
-        </select></label>
+    <details className="ex-opciones no-imprimir">
+      <summary>
+        Vistas y filtros{filtrosActivos > 0 && ` (${filtrosActivos})`} · <span>{vista}</span>
+      </summary>
+      <div className="ex-barra">
+        <nav className="acciones" aria-label="Vistas de exhibidores">
+          {secciones.map(v => <button key={v} className={"boton" + (v === vista ? "" : " secundario")} aria-pressed={vista === v}
+            onClick={() => { ver(v); buscar(""); elegirDia(""); avisar(""); }}>{v}</button>)}
+        </nav>
+        <div className="ex-busqueda">
+          <label>Buscar turnos<input type="search" value={texto} placeholder="Punto o nombre" onChange={e => buscar(e.target.value)} /></label>
+          <label>Día<select value={dia} onChange={e => elegirDia(e.target.value)}>
+            <option value="">Todos los días</option>
+            {[...new Set(base.map(t => t.fecha!))].sort().map(d =>
+              <option key={d} value={d}>{diaCorto.format(new Date(d))}</option>)}
+          </select></label>
+        </div>
+        {especial && crear && <button className="boton" aria-label="+ Nuevo evento especial" onClick={() => crear({
+          fecha: dia || fechaLocal(), inicio: "", fin: "", especial: "", cupo: 4,
+        })}>+ Nuevo evento</button>}
+        {privado && <button className="boton secundario" onClick={() => mostrarLibres(true)}>Disponibilidad</button>}
       </div>
-      {especial && crear && <button className="boton" aria-label="+ Nuevo evento especial" onClick={() => crear({
-        fecha: dia || fechaLocal(), inicio: "", fin: "", especial: "", cupo: 4,
-      })}>+ Nuevo evento</button>}
-      {privado && <button className="boton secundario" onClick={() => mostrarLibres(true)}>Disponibilidad</button>}
-    </div>
+    </details>
     {aviso && <p role="status" className="ayuda">{aviso}</p>}
     {(error || (consultarAgenda && errorAgenda)) && <p role="alert">{error || errorAgenda}{" "}
       <button className="enlace-boton" onClick={() => recargar(n => n + 1)}>Actualizar datos</button></p>}

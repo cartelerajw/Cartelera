@@ -1,5 +1,7 @@
 # Arreglos de exhibidores
 
+Abrí **Vistas y filtros** para cambiar de vista, buscar turnos o elegir un día. Al plegar la barra se mantienen la búsqueda y la fecha. El número entre paréntesis indica cuántos filtros siguen activos.
+
 ## Preparar los turnos
 
 1. En **Exhibidores → Nuevo turno**, elegí fecha, hora de inicio y fin.
