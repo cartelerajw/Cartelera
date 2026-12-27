@@ -15,6 +15,7 @@ import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
 import { NuevoTurno, type Horario } from "./Exhibidores";
 import { ListaTurnos, filtrosIniciales, cargarTurnos } from "./ListaTurnos";
+import { ImportarPlanilla } from "./ImportarPlanilla";
 import { TrasladoManzanas } from "./TrasladoManzanas";
 import { EditorLimites } from "./EditorLimites";
 import { InicioAdministracion } from "./InicioAdministracion";
@@ -933,6 +934,10 @@ export function Panel({
       {tarea && (contexto ? <h2>{tarea.titulo}</h2> : (
         <h1 id="titulo-tarea-administracion" tabIndex={-1}>{tarea.titulo}</h1>
       ))}
+      {!contexto && permisos?.administracion && tarea?.crear && !edicion && !seleccionBorradores.length &&
+        (tarea.id === "exhibidores" || tarea.id === "salidas") &&
+        <ImportarPlanilla seccion={tarea.id === "salidas" ? "predicacion" : "exhibidores"}
+          actualizar={() => { setRevision(r => r + 1); onGuardado?.(); }} />}
       {tarea?.id === "congregaciones" && (
         <p className="ayuda">Registrá la congregación de origen de los participantes de exhibidores. Cada entrada agrupa sus fichas en este directorio. Crear una entrada no activa otra cartelera ni comparte contactos.</p>
       )}

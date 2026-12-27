@@ -16,6 +16,7 @@ import type { Pagina, Permisos, Seccion, Registro } from "../lib/cartelera";
 import { Programa } from "./Programa";
 import type { Horario } from "./Exhibidores";
 import { CarteleraExhibidores } from "./ArreglosExhibidores";
+import { ImportarPlanilla } from "./ImportarPlanilla";
 import { MapaTerritorios } from "./MapaTerritorios";
 import { FichaPersonal } from "./FichaPersonal";
 import { FichasGrupo } from "./FichasGrupo";
@@ -363,6 +364,9 @@ export function Consulta({
                     : tareaPagina === "exhibidores" ? "Nuevo turno" : "Agregar"}
               </button>
             )}
+            {permisos?.administracion && puedeCrear &&
+              (seccion === "entre-semana" || seccion === "reunion-publica" || seccion === "predicacion" || seccion === "exhibidores") &&
+              <ImportarPlanilla key={seccion} seccion={seccion} actualizar={() => setRevision(r => r + 1)} />}
             {puedeEditar && tareaPagina && ["anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"].includes(tareaPagina) && (
               <button
                 type="button"

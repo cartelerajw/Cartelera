@@ -68,9 +68,11 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
     return palabras.every(palabra => contenido.includes(palabra));
   }
 
+  const palabrasCSV = "importar csv excel planilla plantilla carga masiva";
   const editores = programas.filter(({ tarea, titulo, detalle, claves }) =>
     (permisos?.edicion?.[tarea] || permisos?.creacion?.[tarea]) &&
-    coincide(`${titulo} ${detalle} ${claves} preparar editar programa borradores`),
+    coincide(`${titulo} ${detalle} ${claves} preparar editar programa borradores ` +
+      (tarea !== "limpieza" && permisos?.administracion && permisos.creacion?.[tarea] ? palabrasCSV : "")),
   );
   const accesos: Acceso[] = tareas
     .map(tarea => ({ id: tarea.id, titulo: tarea.titulo, tarea }));
@@ -83,6 +85,7 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
     const opciones = [a.titulo, claves[a.id], "ver consultar"];
     if ("tarea" in a) {
       if (a.tarea.crear) opciones.push("crear agregar");
+      if (a.id === "exhibidores" && a.tarea.crear && permisos?.administracion) opciones.push(palabrasCSV);
       if (a.tarea.editar) opciones.push("editar modificar cambiar");
     }
     return coincide(opciones.join(" "));

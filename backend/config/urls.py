@@ -11,6 +11,7 @@ from congregacion.traslados import gestionar
 from . import views
 from . import cartelera
 from . import panel
+from . import planillas
 from . import mapa
 from . import editor_reuniones
 from . import editor_predicacion
@@ -43,6 +44,7 @@ urlpatterns = [
     path("api/editores/manzanas/", editor_manzanas.editor),
     path("api/editores/limites/", editor_limites.editor),
     path("api/panel/", panel.tareas, name="panel_tareas"),
+    path("api/planillas/<str:seccion>/", planillas.importar, name="importar_planilla"),
     path("api/panel/exhibidores/editar-lote/", editor_exhibidores.editar_lote),
     path("api/panel/personas/nombramiento/", panel.asignar_nombramiento, name="panel_asignar_nombramiento"),
     path("api/panel/anuncios/importar-pdf/", panel.importar_pdf_anuncio, name="panel_importar_pdf_anuncio"),

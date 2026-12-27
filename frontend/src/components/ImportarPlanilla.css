@@ -1,0 +1,31 @@
+.importar-csv {
+  text-align: left;
+  font-size: .95rem;
+  overflow-wrap: anywhere;
+}
+.importar-csv h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
+.importar-csv p { margin: .6rem 0; }
+.importar-csv input { width: 100%; }
+.importar-csv .acciones { margin-top: 1rem; justify-content: flex-end; }
+.tabla-csv {
+  overflow: auto;
+  max-height: 33dvh;
+  border: 1px solid var(--borde-oscuro, #ccd5dc);
+  border-radius: .45rem;
+}
+.tabla-csv table { border-collapse: collapse; width: 100%; }
+.tabla-csv :is(th, td) {
+  padding: .35rem .55rem;
+  border-bottom: 1px solid var(--borde-oscuro, #ccd5dc);
+  white-space: nowrap;
+}
+.tabla-csv th {
+  background: var(--superficie-oscura, #eff4f8);
+  position: sticky;
+}
+.tabla-csv thead th { top: 0; z-index: 1; }
+.tabla-csv tbody th { left: 0; }
+@media (max-width: 35rem) {
+  .historial-asignaciones.importar-csv { padding: .85rem; }
+  .importar-csv .acciones button { flex: auto; }
+}

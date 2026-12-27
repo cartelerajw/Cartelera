@@ -19,6 +19,7 @@ No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse 
 
 ## Documentación
 
+- [Crear borradores en masa desde Excel o CSV](docs/planillas.md).
 - [Demostración de consulta en GitHub Pages](docs/github-pages.md).
 - [Preparación operativa: diagnóstico real, matrices privadas y decisiones pendientes](docs/preparacion-operativa/README.md).
 - [Cierre integral local — pruebas del 18–19/11/2026, manual y aceptación pendiente](docs/cierre-operativo/README.md).

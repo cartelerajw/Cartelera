@@ -360,7 +360,19 @@ def guardar(request, pk=None):
             },
             status=409,
         )
-    serializer = Entrada(data=request.data)
+    procesar_programa(request.user, request.data, obj)
+    return Response(documento(obj, request.user), status=200 if pk else 201)
+
+
+def procesar_programa(user, entrada, obj=None, *, solo_validar=False):
+    """El editor y la importación toman el bloqueo una vez por transacción."""
+    if obj is None:
+        if entrada.get("accion") != "borrador":
+            raise ValidationError("La planilla solo admite borradores.")
+        comprobar_campo_privado(user, entrada)
+        obj = Reunion()
+    pk = obj.pk
+    serializer = Entrada(data=entrada)
     serializer.is_valid(raise_exception=True)
     datos = serializer.validated_data
     accion = datos.pop("accion")
@@ -370,7 +382,7 @@ def guardar(request, pk=None):
     apoyos = datos.pop("apoyos")
     if obj.pk and datos["tipo"] != obj.tipo:
         raise ValidationError("No se puede cambiar el tipo del programa existente.")
-    if not permitido(request.user, Reunion, "change" if pk else "add"):
+    if not permitido(user, Reunion, "change" if pk else "add"):
         raise PermissionDenied("No puedes guardar este programa.")
     if obj.estado == "publicado" and accion not in ("corregir", "retirar", "cancelar"):
         raise ValidationError(
@@ -379,15 +391,15 @@ def guardar(request, pk=None):
     if accion == "corregir" and (not pk or obj.estado != "publicado"):
         raise ValidationError("Solo se corrige un programa publicado.")
     if accion in ("retirar", "cancelar"):
-        if not pk or not request.user.has_perm("reuniones.retirar_programa"):
+        if not pk or not user.has_perm("reuniones.retirar_programa"):
             raise PermissionDenied(
                 "No tienes permiso para retirar o cancelar programas."
             )
         # Estas acciones no deben guardar accidentalmente cambios pendientes.
         obj.estado = "borrador" if accion == "retirar" else "cancelado"
         obj.save(update_fields=["estado"])
-        auditar(request.user, obj, CHANGE)
-        return Response(documento(obj, request.user))
+        auditar(user, obj, CHANGE)
+        return
     if obj.estado == "cancelado":
         raise ValidationError(
             "Retira explícitamente la cancelación a borrador antes de editar."
@@ -424,7 +436,7 @@ def guardar(request, pk=None):
             raise ValidationError(
                 "No se pueden quitar componentes publicados. Retira explícitamente a borrador primero."
             )
-        if not request.user.has_perm("reuniones.quitar_componentes_borrador"):
+        if not user.has_perm("reuniones.quitar_componentes_borrador"):
             raise PermissionDenied(
                 "No tienes permiso para quitar componentes del borrador."
             )
@@ -475,7 +487,7 @@ def guardar(request, pk=None):
             raise ValidationError("Selecciona una persona activa para apoyo.")
     for model in (Parte, Asignacion, Apoyo):
         if not all(
-            permitido(request.user, model, action) for action in ("add", "change")
+            permitido(user, model, action) for action in ("add", "change")
         ):
             raise PermissionDenied(
                 "Faltan permisos para guardar actividades y asignaciones."
@@ -484,16 +496,18 @@ def guardar(request, pk=None):
         setattr(obj, key, value)
     obj.estado = "publicado" if accion in ("publicar", "corregir") else "borrador"
     obj.full_clean()
+    if solo_validar:
+        return
     obj.save()
     # Desplazar temporalmente evita colisiones de orden al intercambiar posiciones.
     offset = max([p.orden for p in anteriores.values()] + [len(partes)]) + 1
     for i, p in enumerate(anteriores.values()):
         Parte.objects.filter(pk=p.pk).update(orden=offset + i)
     for ident in puestos_quitados:
-        auditar(request.user, puestos[ident], DELETION)
+        auditar(user, puestos[ident], DELETION)
         puestos[ident].delete()
     for ident in quitados:
-        auditar(request.user, anteriores[ident], DELETION)
+        auditar(user, anteriores[ident], DELETION)
         anteriores[ident].delete()
     for i, p in enumerate(partes):
         asignaciones = p.pop("asignaciones")
@@ -504,9 +518,10 @@ def guardar(request, pk=None):
         parte.orden = i + 1
         parte.full_clean()
         parte.save()
-        auditar(request.user, parte, CHANGE if ident else ADDITION)
+        auditar(user, parte, CHANGE if ident else ADDITION)
         # Vaciar primero permite intercambiar personas sin violar unicidad.
-        Asignacion.objects.filter(parte=parte).update(persona=None)
+        if ident:
+            Asignacion.objects.filter(parte=parte).update(persona=None)
         for a in asignaciones:
             ident = a.pop("id", None)
             puesto = puestos.get(ident) or Asignacion(parte=parte)
@@ -516,15 +531,14 @@ def guardar(request, pk=None):
             puesto.requerido = a["requerido"]
             puesto.full_clean()
             puesto.save()
-            auditar_clasificacion(request.user, puesto, requerido_anterior)
-            auditar(request.user, puesto, CHANGE if ident else ADDITION)
+            auditar_clasificacion(user, puesto, requerido_anterior)
+            auditar(user, puesto, CHANGE if ident else ADDITION)
     for funcion in apoyo_quitado:
-        auditar(request.user, viejos_apoyos[funcion], DELETION)
+        auditar(user, viejos_apoyos[funcion], DELETION)
         viejos_apoyos[funcion].delete()
     for a in apoyos:
         apoyo, creado = Apoyo.objects.update_or_create(
             reunion=obj, funcion=a["funcion"], defaults={"persona": a["persona"]}
         )
-        auditar(request.user, apoyo, ADDITION if creado else CHANGE)
-    auditar(request.user, obj, CHANGE if pk else ADDITION)
-    return Response(documento(obj, request.user), status=200 if pk else 201)
+        auditar(user, apoyo, ADDITION if creado else CHANGE)
+    auditar(user, obj, CHANGE if pk else ADDITION)
