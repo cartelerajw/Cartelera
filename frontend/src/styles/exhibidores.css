@@ -109,3 +109,126 @@
   .horario-exhibidores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .horario-exhibidores label:first-child { grid-column: 1 / -1; }
 }
+
+.gestion-turnos {
+  --turno-borde: var(--borde-oscuro, #d8dfe6);
+  --turno-fondo: var(--superficie-oscura, #fff);
+  font-size: .94rem;
+  text-align: left;
+}
+.filtros-turnos, .barra-turnos, .grupo-turnos h3, .fila-turno {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem .8rem;
+  align-items: center;
+}
+.filtros-turnos, .grupo-turnos, .seleccion-turnos {
+  padding: .75rem;
+  min-width: 0;
+  margin: 0 0 .8rem;
+  border: 1px solid var(--turno-borde);
+  border-radius: .75rem;
+  background: var(--turno-fondo);
+}
+.filtros-turnos { align-items: end; }
+.filtros-turnos label {
+  display: grid;
+  flex: 1 1 8rem;
+  min-width: 0;
+  gap: .2rem;
+  font-weight: 600;
+  font-size: .85rem;
+}
+.filtros-turnos label:nth-of-type(3) { flex-basis: 14rem; }
+.buscar-turnos input { width: min(100%, 21rem); min-width: 0; }
+.buscar-turnos input::placeholder { color: inherit; opacity: .8; }
+.grupo-turnos h3 label { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.grupo-turnos h3 label:has(input) { cursor: pointer; }
+.grupo-turnos h3 input { flex-shrink: 0; }
+.filtros-turnos :is(input, select), .editar-turnos :is(input:not([type=checkbox]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.barra-turnos { margin-bottom: .75rem; }
+.barra-turnos label, .editar-turnos .campo-lote > label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.barra-turnos #panel-crear-registro { margin-left: auto; }
+.gestion-turnos .boton { padding: .4rem .75rem; font-size: .9rem; }
+.seleccion-turnos {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: .45rem;
+  font-weight: 600;
+}
+.gestion-turnos input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+  cursor: pointer;
+  scroll-margin-top: 8rem;
+}
+.grupo-turnos { padding: 0; }
+.grupo-turnos h3 {
+  font-size: 1rem;
+  padding: .7rem .8rem;
+  margin: 0;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.fila-turno {
+  display: grid;
+  grid-template-columns: 1.2rem 8rem minmax(0, 1fr) minmax(0, 1.3fr) 6rem 4rem;
+  border-top: 1px solid var(--turno-borde);
+  padding: .4rem .8rem;
+  overflow-wrap: anywhere;
+}
+.fila-turno[data-seleccion="true"] {
+  background: color-mix(in srgb, var(--enlace-oscuro, #2465a0) 12%, transparent);
+  box-shadow: inset 3px 0 var(--enlace-oscuro, #2465a0);
+}
+.gestion-turnos .fila-turno small {
+  display: block;
+  color: inherit;
+  font-size: .82rem;
+}
+.fila-turno .nota-turno { grid-column: 2 / -1; white-space: pre-line; }
+.gestion-turnos .fila-turno .admin-lapiz {
+  color: var(--enlace-oscuro, #164f78);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.gestion-turnos .fila-turno .admin-lapiz:hover:not(:disabled) { background: var(--turno-fondo); }
+.editar-turnos.historial-asignaciones { width: min(40rem, calc(100% - 1rem)); padding: 1rem; }
+.editar-turnos h2 { margin: 0; }
+.editar-turnos .campo-lote {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: center;
+  gap: .4rem;
+  padding-block: .35rem;
+  min-height: 2.7rem;
+  border-top: 1px solid var(--turno-borde);
+}
+.editar-turnos ol { overflow: auto; max-height: 28dvh; }
+.editar-turnos li { overflow-wrap: anywhere; }
+@media (max-width: 54rem) {
+  .fila-turno { grid-template-columns: 1.25rem minmax(0, 1fr) auto; gap: .3rem .55rem; padding: .7rem; }
+  .fila-turno > div:not(:first-of-type) { grid-column: 2 / -1; }
+  .fila-turno > span:nth-child(5) { grid-column: 2; grid-row: 4; }
+  .fila-turno > button { grid-column: 3; grid-row: 1; }
+  .barra-turnos #panel-crear-registro { margin-left: 0; }
+  .barra-turnos > label { flex: 1 1 9rem; }
+  .barra-turnos select { width: 100%; }
+  .filtros-turnos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filtros-turnos label:nth-of-type(3) { grid-column: 1 / -1; }
+  .filtros-turnos :is(input, select) { padding-inline: .25rem; }
+}
+@media (max-height: 36rem), (max-width: 36rem) {
+  .seleccion-turnos { position: static; }
+}

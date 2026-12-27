@@ -6,11 +6,20 @@
 2. Elegí **Solo esta fecha**, **Cada semana**, **Todos los días** o **Elegir otras fechas**. Por ejemplo, para los martes de enero de 2027 indicá el 5 de enero, **Cada semana** y el 31 de enero como final. Revisá las fechas antes de guardar. Se preparan los días 5, 12, 19 y 26.
 3. Agregá puntos con **Agregar ubicación**. En cada punto podés elegir distintas personas. Usá **Otro horario** si todo se repite con el mismo equipo en otra franja.
 4. Revisá el total y guardá los borradores. Dos puntos en cuatro martes dan ocho borradores independientes. Para equipos diferentes dejá vacantes y completá cada turno después o armá tandas separadas.
-5. En **Ver borradores**, editá lo pendiente y seleccioná los arreglos que quieras publicar. Revisá y confirmá. La repetición termina en la fecha elegida. Cada arreglo se modifica por separado.
+5. En **Ver borradores**, editá lo pendiente y seleccioná los arreglos que quieras publicar. Revisá y confirmá. La repetición termina en la fecha elegida. Cada arreglo conserva su propia fecha y se puede editar solo o en conjunto.
 
 **Por horario** reúne los puntos simultáneos. **Por punto** agrupa los turnos habituales de cada día y ubicación. Abrí una tarjeta para editar, copiar el resumen de los turnos visibles o repetir sus horarios con una nueva fecha. La copia propone una semana después, conserva el primer cupo y deja libres las plazas.
 
 **Especial → Nuevo evento especial** permite preparar varias fechas, puntos y horarios. El nombre público agrupa los turnos del evento en el período consultado. Para distinguir dos ediciones usá nombres diferentes. Para cambiar los puntos o franjas de un día, agregá otra tanda desde el evento. Se proponen cuatro personas por punto para eventos y dos para turnos habituales. El cupo sirve para calcular vacantes y no bloquea la publicación.
+
+## Editar varios turnos
+
+1. Abrí **Administración → Turnos de exhibidores** o **Exhibidores → Ver borradores**. Podés buscar por nombre, lugar, horario, evento o nota pública. En **Filtros y orden** combiná fechas, lugar, estado, vacantes y tipo. Los resultados incluyen todas las páginas.
+2. Agrupá por fecha, horario, lugar, evento o estado, o elegí **Sin agrupar**. El orden elegido se aplica dentro de cada grupo. Cambiar el orden conserva la selección. Cambiar un filtro la limpia.
+3. Marcá turnos individuales, la cabecera de un grupo o la casilla junto al total. Los cancelados se editan individualmente.
+4. Elegí **Editar seleccionados**. Marcá solo los campos que querés cambiar. Podés agregar o quitar una persona del equipo titular sin reemplazar a los demás. La lista de turnos publicados muestra a los participantes previstos tras las sustituciones. Para modificar un reemplazo usá **Coordinar**.
+5. En **Revisar cambios**, comprobá los valores y la lista de turnos. Cambiar la fecha coloca a todos en el mismo día. Dejar vacío un texto marcado lo borra. Revisá los turnos simultáneos si agregás una persona.
+6. Confirmá para guardar hasta 500 turnos juntos. Los publicados cambian de inmediato y los borradores siguen en borrador. Si un turno cambió desde que abriste la lista, tiene un seguimiento incompatible o el cambio genera un duplicado, se rechaza el lote completo. Para publicar seleccioná solo borradores, hasta 50 por vez.
 
 ## Coordinar
 

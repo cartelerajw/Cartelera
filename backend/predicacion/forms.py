@@ -5,6 +5,14 @@ from congregacion.models import ListaHabilitados
 from .models import TrabajoTerritorial, Salida, TurnoExhibidor
 
 
+def validar_seguimientos(turno, personas, mover):
+    for cambio in turno.seguimientos.all():
+        if personas is not None and (cambio.persona_id not in personas or cambio.sustituto_id in personas):
+            raise forms.ValidationError({"participantes": "Antes de quitar a alguien o asignar a su sustituto, revisá el seguimiento en Coordinar."})
+        if mover and cambio.asistencia is not None:
+            raise forms.ValidationError("No se puede mover un turno con asistencia registrada.")
+
+
 class TurnoExhibidorForm(forms.ModelForm):
     class Meta:
         model = TurnoExhibidor
@@ -14,13 +22,8 @@ class TurnoExhibidorForm(forms.ModelForm):
         datos = super().clean()
         if not self.instance.pk:
             return datos
-        cambios = self.instance.seguimientos.all()
-        if "participantes" in datos:
-            personas = [p.pk for p in datos["participantes"]]
-            if cambios.exclude(persona_id__in=personas).exists() or cambios.filter(sustituto_id__in=personas).exists():
-                self.add_error("participantes", "Antes de quitar a alguien o asignar a su sustituto, revisá el seguimiento en Coordinar.")
-        if self.se_mueve() and cambios.filter(asistencia__isnull=False).exists():
-            raise forms.ValidationError("No se puede mover un turno con asistencia registrada.")
+        personas = {p.pk for p in datos["participantes"]} if "participantes" in datos else None
+        validar_seguimientos(self.instance, personas, self.se_mueve())
         return datos
 
     def se_mueve(self):

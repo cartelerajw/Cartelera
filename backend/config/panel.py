@@ -823,8 +823,18 @@ def lista(request, nombre):
             raise ValueError
     except ValueError:
         raise ValidationError("La página debe ser un número positivo.") from None
-    pager = Paginator(qs, 50)
+    vista_turnos = config[0] is TurnoExhibidor and request.query_params.get("vista") == "turnos"
+    incluir_equipo = vista_turnos and permitido(request.user, TurnoExhibidor, "change")
+    if incluir_equipo:
+        qs = qs.prefetch_related("seguimientos__sustituto")
+    pager = Paginator(qs, 250 if vista_turnos else 50)
     page = pager.get_page(numero)
+    registros = []
+    for obj in page:
+        fila = registro(obj, config, request.user, incluir_version_publicacion=True)
+        if incluir_equipo and obj.estado == "publicado":
+            fila["previstos"] = [p.pk for p in obj.previstos()]
+        registros.append(fila)
     return Response(
         {
             "campos": campos,
@@ -832,10 +842,7 @@ def lista(request, nombre):
             "total": pager.count,
             "pagina": page.number,
             "hay_mas": page.has_next(),
-            "registros": [
-                registro(obj, config, request.user, incluir_version_publicacion=True)
-                for obj in page
-            ],
+            "registros": registros,
             **({"grupos_limpieza": [
                 datos_grupo(grupo)
                 for grupo in Grupo.objects.select_related("superintendente", "auxiliar")

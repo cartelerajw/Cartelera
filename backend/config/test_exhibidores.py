@@ -2,6 +2,7 @@ from datetime import time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.contrib.admin.models import LogEntry
 from django.test import Client, TestCase
 from django.utils import timezone
 
@@ -32,6 +33,89 @@ class PruebasCoordinacion(TestCase):
     def detalle(self):
         return self.client.get(self.ruta).json()["turnos"][0]
 
+    def seleccion(self):
+        registros = self.client.get("/api/panel/exhibidores/?vista=turnos").json()["registros"]
+        return [{"id": r["id"], "version": r["version"]} for r in registros]
+
+    def lote(self, cambios, confirmar=True, filas=None):
+        return self.client.post("/api/panel/exhibidores/editar-lote/", {
+            "turnos": self.seleccion() if filas is None else filas, "cambios": cambios,
+            "confirmar_publicados": confirmar,
+        }, content_type="application/json")
+
+    def otro(self):
+        return TurnoExhibidor.objects.create(fecha=self.hoy, inicio=time(11), fin=time(12), lugar=self.turno.lugar)
+
+    def test_lote_separado_de_publicacion(self):
+        otro = self.otro()
+        filas = self.seleccion()
+        self.assertEqual(self.lote({"cupo": 3}, confirmar=False).status_code, 400)
+        self.assertEqual(self.lote({"estado": "publicado"}).status_code, 400)
+        self.assertEqual(self.lote({"lluvia": True}, filas=filas + filas).status_code, 400)
+        self.assertEqual(self.lote({"cupo": 3, "agregar": self.b.pk, "lluvia": True}).json(), {"editados": 2})
+        self.assertEqual(LogEntry.objects.filter(user=self.editor).count(), 2)
+        self.assertEqual(self.lote({"cupo": 4}, filas=filas).status_code, 409)
+        self.turno.refresh_from_db()
+        otro.refresh_from_db()
+        self.assertEqual((self.turno.estado, otro.estado), ("publicado", "borrador"))
+        self.assertTrue(self.turno.lluvia and otro.lluvia)
+        self.assertEqual((self.turno.cupo, otro.cupo), (3, 3))
+        self.assertCountEqual(self.turno.participantes.all(), [self.a, self.b])
+        self.assertEqual(self.lote({"quitar": self.b.pk}).json(), {"editados": 2})
+        self.assertEqual(self.lote({"quitar": self.b.pk}).json(), {"editados": 0})
+        self.assertEqual(self.lote({"cupo": 0}).status_code, 400)
+
+    def test_lote_no_pisa_otros_turnos_ni_seguimientos(self):
+        otro = self.otro()
+        self.assertEqual(self.lote({"inicio": "14:00", "fin": "15:00"}).status_code, 400)
+        self.assertEqual(self.lote({"inicio": "11:00", "fin": "12:00"}, filas=self.seleccion()[1:]).status_code, 400)
+        self.assertEqual(self.lote({"inicio": "11:30"}).status_code, 400)
+        otro.participantes.add(self.b)
+        filas = self.seleccion()
+        seguimiento = otro.seguimientos.create(persona=self.b, asistencia=True, avisado=True, avisado_lluvia=True)
+        self.assertEqual(self.lote({"lluvia": True}, filas=filas).status_code, 409)
+        self.assertEqual(self.lote({"notas": "prueba", "quitar": self.b.pk}).status_code, 400)
+        self.assertEqual(self.lote({"fecha": str(self.hoy + timedelta(days=2))}).status_code, 400)
+        self.turno.refresh_from_db()
+        self.assertEqual((self.turno.inicio, self.turno.fecha, self.turno.notas), (time(9), self.hoy, ""))
+        self.assertEqual(LogEntry.objects.count(), 0)
+        self.assertEqual(self.lote({"lluvia": True}).status_code, 200)
+        seguimiento.refresh_from_db()
+        self.assertTrue(seguimiento.avisado)
+        self.assertFalse(seguimiento.avisado_lluvia)
+
+    def test_lote_permisos_y_csrf(self):
+        filas = self.seleccion()
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.editor)
+        self.assertEqual(cliente.post("/api/panel/exhibidores/editar-lote/", {}, content_type="application/json").status_code, 403)
+        self.editor.user_permissions.remove(Permission.objects.get(codename="change_turnoexhibidor"))
+        self.assertEqual(self.lote({"lluvia": True}, filas=filas).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.lote({"lluvia": True}, filas=filas).status_code, 403)
+
+    def test_lote_mas_de_una_pagina_y_destino_activo(self):
+        TurnoExhibidor.objects.bulk_create([
+            TurnoExhibidor(fecha=self.hoy + timedelta(days=n), inicio=time(9), fin=time(10), lugar=self.turno.lugar)
+            for n in range(1, 121)
+        ])
+        filas = self.seleccion()
+        self.assertEqual(len(filas), 121)
+        self.assertEqual(len(self.client.get("/api/panel/exhibidores/").json()["registros"]), 50)
+        lugar = Lugar.objects.create(nombre="Punto de prueba", activo=False)
+        self.assertEqual(self.lote({"lugar": lugar.pk}, filas=filas).status_code, 400)
+        lugar.activo = True
+        lugar.save()
+        respuesta = self.lote({"lugar": str(lugar.pk), "inicio": "08:00", "cupo": "3",
+                               "especial": "Prueba", "notas": "Nueva ubicación"}, filas=filas)
+        self.assertEqual(respuesta.json(), {"editados": 121})
+        self.assertEqual(TurnoExhibidor.objects.filter(lugar=lugar, inicio=time(8), cupo=3, especial="Prueba").count(), 121)
+        self.assertEqual(LogEntry.objects.count(), 121)
+        self.turno.estado = "cancelado"
+        self.turno.save(update_fields=["estado"])
+        self.assertEqual(self.lote({"cupo": 4}).status_code, 400)
+        self.assertFalse(TurnoExhibidor.objects.filter(cupo=4).exists())
+
     def guardar(self, datos, url=None):
         return self.client.put(url or self.url, datos, content_type="application/json",
                                HTTP_IF_MATCH=datos["version"])
@@ -41,6 +125,9 @@ class PruebasCoordinacion(TestCase):
         datos["filas"][0].update(ausente=True, sustituto=self.b.pk, avisado=True, asistencia=False)
         respuesta = self.guardar(datos)
         self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        fila = self.client.get("/api/panel/exhibidores/?vista=turnos").json()["registros"][0]
+        self.assertEqual(fila["previstos"], [self.b.pk])
+        self.assertEqual(fila["datos"]["participantes"], [self.a.pk])
         self.assertEqual(self.guardar(datos).status_code, 409)
         self.assertIs(self.detalle()["filas"][0]["asistencia"], False)
         self.assertEqual(self.client.get("/api/mi-ficha/").json()["exhibidores"], [])

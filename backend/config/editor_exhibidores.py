@@ -2,6 +2,7 @@
 import json
 
 from django.contrib.admin.models import CHANGE, LogEntry
+from django.core.exceptions import ValidationError as ErrorDjango
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -14,11 +15,118 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from congregacion.models import Persona
-from predicacion.models import ContactoExhibidor, SeguimientoExhibidor, TurnoExhibidor
+from predicacion.forms import validar_seguimientos
+from predicacion.models import ContactoExhibidor, Lugar, SeguimientoExhibidor, TurnoExhibidor
 from .cartelera import comprobar_acceso_fichas, periodo
-from .panel import bloquear_edicion, modulo
+from .panel import bloquear_edicion, modulo, registro
 from .instancia import actual as sede_actual
 from .serializers import ExhibidorSerializer
+
+
+class CambiosTurnos(serializers.ModelSerializer):
+    lugar = serializers.PrimaryKeyRelatedField(queryset=Lugar.objects.filter(activo=True))
+    agregar = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.filter(activo=True))
+    quitar = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.all())
+
+    class Meta:
+        model = TurnoExhibidor
+        fields = ("fecha", "inicio", "fin", "lugar", "especial", "cupo", "lluvia", "notas", "agregar", "quitar")
+
+
+def comprobar_destinos(turnos):
+    """Comparar el resultado final del lote con los turnos que quedan fuera."""
+    ocupados = set(TurnoExhibidor.objects.filter(
+        fecha__in={t.fecha for t in turnos}, lugar_id__in={t.lugar_id for t in turnos},
+    ).exclude(pk__in=[t.pk for t in turnos]).exclude(estado="cancelado")
+        .values_list("fecha", "inicio", "fin", "lugar_id"))
+    for turno in turnos:
+        clave = (turno.fecha, turno.inicio, turno.fin, turno.lugar_id)
+        if clave in ocupados:
+            raise ValidationError(f"Se repetiría el turno «{turno}». Revisá el lugar y el horario.")
+        ocupados.add(clave)
+
+
+@never_cache
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def editar_lote(request):
+    config = modulo(request, "exhibidores", "change")
+    datos = request.data if isinstance(request.data, dict) else {}
+    filas, cambios = datos.get("turnos"), datos.get("cambios")
+    if not isinstance(filas, list) or not 1 <= len(filas) <= 500:
+        raise ValidationError("Seleccioná entre 1 y 500 turnos.")
+    versiones = {}
+    for fila in filas:
+        if (not isinstance(fila, dict) or type(fila.get("id")) is not int or not 0 < fila["id"] < 2**63
+                or fila["id"] in versiones or not isinstance(fila.get("version"), str)):
+            raise ValidationError("Hay turnos repetidos o sin identificar.")
+        versiones[fila["id"]] = fila["version"]
+    if (not isinstance(cambios, dict) or not cambios or set(cambios) - set(CambiosTurnos.Meta.fields)
+            or ("agregar" in cambios and "quitar" in cambios)):
+        raise ValidationError("Elegí los campos que querés modificar. El estado se cambia por separado.")
+
+    bloquear_edicion(TurnoExhibidor)
+    entrada = CambiosTurnos(data=cambios, partial=True)
+    entrada.is_valid(raise_exception=True)
+    valores = dict(entrada.validated_data)
+    agregar = valores.pop("agregar", None)
+    quitar = valores.pop("quitar", None)
+    turnos = list(TurnoExhibidor.objects.select_for_update(of=("self",)).filter(pk__in=versiones)
+                  .select_related("lugar").prefetch_related("participantes", "seguimientos").order_by("pk"))
+    if len(turnos) != len(filas):
+        return Response({"detail": "Falta un turno. Actualizá la lista."}, status=409)
+    movidos, lluvia, altas, bajas, editados = [], [], [], [], []
+    for turno in turnos:
+        if registro(turno, config, request.user)["version"] != versiones[turno.pk]:
+            return Response({"detail": f"«{turno}» cambió. Actualizá la lista."}, status=409)
+        if turno.estado == "cancelado":
+            raise ValidationError("Los turnos cancelados se editan individualmente.")
+        if turno.estado == "publicado" and datos.get("confirmar_publicados") is not True:
+            raise ValidationError("Confirmá los cambios que quedarán visibles en la cartelera.")
+        distintos = {k for k, v in valores.items() if getattr(turno, k) != v}
+        mover = bool(distintos & {"fecha", "inicio", "fin", "lugar"})
+        equipo = {p.pk for p in turno.participantes.all()}
+        anterior = equipo.copy()
+        if agregar and agregar.pk not in equipo:
+            equipo.add(agregar.pk)
+            altas.append(TurnoExhibidor.participantes.through(turnoexhibidor_id=turno.pk, persona_id=agregar.pk))
+        if quitar and quitar.pk in equipo:
+            equipo.remove(quitar.pk)
+            bajas.append(turno.pk)
+        if not distintos and anterior == equipo:
+            continue
+        titulo = str(turno)
+        for campo in distintos:
+            setattr(turno, campo, valores[campo])
+        try:
+            turno.clean()
+            validar_seguimientos(turno, equipo, mover)
+        except ErrorDjango as exc:
+            raise ValidationError(f"«{titulo}» — {' '.join(exc.messages)}") from exc
+        editados.append(turno)
+        if mover:
+            movidos.append(turno.pk)
+        elif "lluvia" in distintos:
+            lluvia.append(turno.pk)
+
+    if movidos:
+        comprobar_destinos(turnos)
+        SeguimientoExhibidor.objects.filter(turno_id__in=movidos).update(avisado=False, avisado_lluvia=False)
+    if lluvia:
+        SeguimientoExhibidor.objects.filter(turno_id__in=lluvia).update(avisado_lluvia=False)
+    if valores:
+        TurnoExhibidor.objects.bulk_update(editados, list(valores))
+    if altas:
+        TurnoExhibidor.participantes.through.objects.bulk_create(altas)
+    if bajas:
+        TurnoExhibidor.participantes.through.objects.filter(turnoexhibidor_id__in=bajas, persona_id=quitar.pk).delete()
+    if editados:
+        LogEntry.objects.log_actions(
+            user_id=request.user.pk, queryset=editados, action_flag=CHANGE,
+            change_message="Edición de turnos en lote. Campos: " + ", ".join(sorted(cambios)),
+        )
+    return Response({"editados": len(editados)})
 
 
 def version(datos):

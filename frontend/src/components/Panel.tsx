@@ -14,6 +14,7 @@ import type { Permisos } from "../lib/cartelera";
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
 import { NuevoTurno, type Horario } from "./Exhibidores";
+import { ListaTurnos, filtrosIniciales, cargarTurnos } from "./ListaTurnos";
 import { TrasladoManzanas } from "./TrasladoManzanas";
 import { EditorLimites } from "./EditorLimites";
 import { InicioAdministracion } from "./InicioAdministracion";
@@ -41,7 +42,7 @@ interface Campo {
   ayuda: string;
   opciones: OpcionPanel[] | null;
 }
-interface Registro {
+export interface Registro {
   id: number;
   titulo: string;
   contexto: string;
@@ -49,10 +50,11 @@ interface Registro {
   version: string;
   pdf_nombre?: string;
   version_publicacion?: string;
+  previstos?: number[];
   trasladada?: boolean;
   base?: string;
 }
-interface Lista {
+export interface Lista {
   campos: Campo[];
   iniciales: Valores;
   registros: Registro[];
@@ -112,6 +114,8 @@ export function Panel({
   const [buscar, setBuscar] = useState("");
   const [filtro, setFiltro] = useState("");
   const [ordenPersonas, setOrdenPersonas] = useState("nombre");
+  const [filtrosTurnos, setFiltrosTurnos] = useState(filtrosIniciales);
+  const vistaTurnos = tarea?.id === "exhibidores" && !contexto?.registro && !contexto?.nuevo;
   const [origen, setOrigen] = useState("local");
   const personas = tarea?.id === "personas";
   const directorio = tareas?.find(t => t.id === "congregaciones");
@@ -222,7 +226,9 @@ export function Panel({
     if (contexto?.soloBorradores) query.set("estado", "borrador");
     if (contexto?.soloBajas) query.set("estado", "cancelado");
     if (contexto?.tipo) query.set("tipo", contexto.tipo);
-    void obtener<Lista>(`/api/panel/${tarea.id}/?${query}`, controller.signal)
+    const carga = vistaTurnos ? cargarTurnos(query, controller.signal)
+      : obtener<Lista>(`/api/panel/${tarea.id}/?${query}`, controller.signal);
+    void carga
       .then((r) => {
         if (controller.signal.aborted) return;
         setLista(r);
@@ -247,7 +253,7 @@ export function Panel({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [tarea, pagina, filtro, ordenPersonas, origen, revision, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
+  }, [tarea, pagina, filtro, ordenPersonas, origen, revision, vistaTurnos, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
   const cambiado = Boolean(
     edicion &&
       lista &&
@@ -285,6 +291,7 @@ export function Panel({
       setPagina(1);
       setFiltro("");
       setOrdenPersonas("nombre");
+      setFiltrosTurnos(filtrosIniciales);
       setOrigen("local");
       setFichas([]);
       setBuscar("");
@@ -556,6 +563,7 @@ export function Panel({
     const opciones = (nombre: string) => lista.campos.find(c => c.nombre === nombre)?.opciones?.filter(o => !o.inactiva) ?? [];
     function volverLista() {
       setEdicion(null);
+      setFiltrosTurnos(filtrosIniciales);
       setPagina(1);
       setBuscar("");
       setFiltro("");
@@ -950,7 +958,24 @@ export function Panel({
           <TrasladoManzanas onGuardado={onGuardado} />
         </>}
       {tarea && !lista && !error && <p role="status">Cargando registros…</p>}
-      {tarea && (lista || personas) && edicion !== "nuevo" && (
+      {vistaTurnos && tarea && lista && edicion !== "nuevo" && (
+        <ListaTurnos lista={lista} filtros={filtrosTurnos} filtrar={setFiltrosTurnos}
+          soloBorradores={!!contexto?.soloBorradores}
+          seleccion={seleccionBorradores} seleccionar={setSeleccionBorradores}
+          crear={tarea.crear ? () => (onEditarBorrador ?? abrir)("nuevo") : undefined}
+          editar={tarea.editar ? onEditarBorrador ?? abrir : undefined}
+          editando={edicion?.id} bloqueado={guardando || !!edicion}
+          publicar={() => confirmarPublicacion("lote")}
+          terminar={texto => {
+            setMensaje(texto);
+            setRevision(r => r + 1);
+            if (texto) onGuardado?.();
+            devolverFocoEdicion("#panel-resultado", "#titulo-tarea-administracion");
+          }}>
+          {formularioEdicion}
+        </ListaTurnos>
+      )}
+      {!vistaTurnos && tarea && (lista || personas) && edicion !== "nuevo" && (
           <div className={personas ? "acciones controles-personas" : "acciones"}>
             <form
               className="acciones"
@@ -1029,7 +1054,7 @@ export function Panel({
             )}
           </div>
       )}
-      {tarea && lista && edicion !== "nuevo" && (
+      {!vistaTurnos && tarea && lista && edicion !== "nuevo" && (
         <>
           {personas ? (
             <div className="resumen-personas">
