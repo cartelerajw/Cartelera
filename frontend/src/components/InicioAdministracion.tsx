@@ -68,7 +68,7 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
     return palabras.every(palabra => contenido.includes(palabra));
   }
 
-  const palabrasCSV = "importar csv excel planilla plantilla carga masiva";
+  const palabrasCSV = "importar csv excel xlsx planilla plantilla carga masiva";
   const editores = programas.filter(({ tarea, titulo, detalle, claves }) =>
     (permisos?.edicion?.[tarea] || permisos?.creacion?.[tarea]) &&
     coincide(`${titulo} ${detalle} ${claves} preparar editar programa borradores ` +

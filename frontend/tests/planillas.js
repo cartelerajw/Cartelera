@@ -1,5 +1,5 @@
 // Usar exclusivamente con el servidor descartable y las fichas ficticias del ensayo CSV.
-async page => {
+async (page, librosDePrueba = {}) => {
   const origen = new URL(page.url()).origin;
   if (new URL(origen).hostname !== "127.0.0.1") throw Error("Solo ensayo local");
   const sesion = await page.evaluate(async () => (await (await fetch("/api/sesion/")).json()).usuario);
@@ -15,11 +15,23 @@ async page => {
   ];
   for (const [seccion, filas] of casos) {
     await page.goto(origen + "/#" + seccion);
-    const boton = page.getByRole("button", {name:"Importar CSV", exact:true});
+    const boton = page.getByRole("button", {name:"Importar planilla", exact:true});
     await boton.click();
     const dialogo = page.getByRole("dialog");
+    const excel = page.waitForEvent("download");
+    await dialogo.getByText("Descargar plantilla de Excel (.xlsx)").click();
+    const libro = await excel;
+    if (libro.suggestedFilename() !== "plantilla-" + seccion + ".xlsx") throw Error("Plantilla Excel errónea");
+    const partes = [];
+    for await (const bytes of await libro.createReadStream()) partes.push(bytes);
+    await dialogo.locator("input").setInputFiles({
+      name:libro.suggestedFilename(), mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer:Buffer.concat(partes),
+    });
+    await dialogo.getByRole("alert").getByText(/Completá al menos una fila/).waitFor();
+    await dialogo.locator("summary").click();
     const descarga = page.waitForEvent("download");
-    await dialogo.getByText("Descargar plantilla para Excel").click();
+    await dialogo.getByText("plantilla CSV", {exact:true}).click();
     const archivo = await descarga;
     if (archivo.suggestedFilename() !== "plantilla-" + seccion + ".csv") throw Error("Plantilla errónea");
     let cabecera = "";
@@ -30,15 +42,18 @@ async page => {
     const cargar = texto => dialogo.locator("input").setInputFiles({
       name:"carga.csv", mimeType:"text/csv", buffer:Buffer.from(texto)
     });
+    const cargarPlanilla = () => librosDePrueba[seccion]
+      ? dialogo.locator("input").setInputFiles(librosDePrueba[seccion])
+      : cargar(contenido);
     await cargar("fecha;estado\n10/01/2027;publicado");
     await dialogo.getByRole("alert").waitFor();
     if (await dialogo.getByRole("button",{name:/Crear/}).count()) throw Error("Aceptó formato incorrecto");
-    await cargar(contenido);
+    await cargarPlanilla();
     await dialogo.locator("tbody tr").last().waitFor();
     if (await dialogo.locator("tbody tr").count() !== filas.length) throw Error("Vista previa incompleta");
     await dialogo.getByText("Cancelar").click();
     await boton.click();
-    await cargar(contenido);
+    await cargarPlanilla();
     const guardar = dialogo.getByRole("button",{name:seccion === "exhibidores" ? "Crear 2 borradores" : "Crear 1 borrador"});
     await guardar.waitFor();
     for (const width of [1280,390,320]) {
@@ -49,7 +64,7 @@ async page => {
     await dialogo.getByText(/No se publicó nada/).waitFor();
     await dialogo.getByText("Listo").click();
     await boton.click();
-    await cargar(contenido);
+    await cargarPlanilla();
     await dialogo.getByRole("alert").waitFor();
     await page.keyboard.press("Escape");
     await page.setViewportSize({width:1280,height:844});

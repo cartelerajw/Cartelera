@@ -6,12 +6,12 @@ import "./ImportarPlanilla.css";
 const guias = {
   "entre-semana": {
     nombre: "Vida y Ministerio",
-    ayuda: "Una fila por actividad. Repetí fecha y hora de inicio de la reunión en cada fila. Se conserva el orden. Podés dejar personas y minutos pendientes. Para un segundo puesto completá rol_2 y persona_2.",
-    ejemplo: "En tipo podés usar cancion, oracion, introduccion, expositiva, preguntas_respuestas, lectura, demostracion, estudio, aviso, conclusion, informativa u otra. También podés dejarlo vacío.",
+    ayuda: "Una fila por actividad. Repetí la fecha y hora inicial de la reunión. Se conserva el orden de las filas.",
+    ejemplo: "Elegí el tipo en la lista de Excel o dejalo pendiente. Si hay un segundo puesto, completá Rol 2 y Persona 2.",
   },
   "reunion-publica": {
     nombre: "Reunión Pública",
-    ayuda: "Una fila por reunión. Para un orador de la congregación usá orador. Para un visitante usá solo orador_invitado y su congregación.",
+    ayuda: "Una fila por reunión. Para un orador local usá Orador. Para un visitante completá Orador invitado y Congregación.",
     ejemplo: "Escribí el número del cántico. Podés completar los participantes pendientes desde el borrador.",
   },
   predicacion: {
@@ -78,20 +78,25 @@ export function ImportarPlanilla({ seccion, actualizar }: {
   }
 
   return <>
-    <button type="button" className="boton secundario" onClick={abrir}>Importar CSV</button>
+    <button type="button" className="boton secundario" onClick={abrir}>Importar planilla</button>
     {createPortal(<dialog ref={ventana} className="historial-asignaciones importar-csv no-imprimir"
       aria-labelledby="titulo-importar-csv" onCancel={e => { if (ocupado) e.preventDefault(); }}
       onClose={() => { if (creados) actualizar(); }}>
-      <h2 id="titulo-importar-csv">Importar CSV · {guia.nombre}</h2>
+      <h2 id="titulo-importar-csv">Importar planilla · {guia.nombre}</h2>
       <div hidden={!!creados}>
-        <a href={ruta} download>Descargar plantilla para Excel</a>
+        <a href={ruta} download>Descargar plantilla de Excel (.xlsx)</a>
         <p>{guia.ayuda}</p>
         <p>{guia.ejemplo}</p>
-        <p>Usá nombres del catálogo, fechas como 25/01/2027 y horas como 09:30.
-          Guardá en CSV UTF-8 con coma o punto y coma. Hasta 200 filas y 512 KB.
-          Evitá datos privados.</p>
+        <details>
+          <summary>Cómo usar tu propio diseño de Excel</summary>
+          <p>Conservá la hoja <strong>Datos</strong> y todos los encabezados de la plantilla en una
+            de las primeras 20 filas. Podés reordenar las columnas, cambiar el formato y agregar hojas.
+            Solo se leen las filas debajo de esos encabezados, incluso las ocultas. Pegá valores sin fórmulas.</p>
+          <p>También podés usar la <a href={ruta + "?formato=csv"} download>plantilla CSV</a> en UTF-8 con coma o punto y coma.</p>
+        </details>
+        <p>Usá nombres del catálogo y evitá datos privados. Hasta 200 filas y 512 KB.</p>
         <label>Elegí la planilla para revisarla
-          <input ref={campo} disabled={ocupado} type="file" accept=".csv,text/csv"
+          <input ref={campo} disabled={ocupado} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={e => {
               const archivo = e.target.files?.[0];
               if (archivo) void enviar(archivo);

@@ -1,5 +1,6 @@
 import csv
 import io
+from datetime import date, time
 from unittest.mock import patch
 
 from django.contrib.admin.models import LogEntry
@@ -8,6 +9,7 @@ from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import Client, TestCase
+from openpyxl import load_workbook
 
 from congregacion.models import Persona
 from predicacion.models import Lugar, Salida, Territorio, TurnoExhibidor
@@ -45,7 +47,7 @@ class PlanillasTests(TestCase):
 
     def test_plantillas_permisos_csrf(self):
         for nombre, encabezado in COLUMNAS.items():
-            respuesta = self.client.get(f"/api/planillas/{nombre}/")
+            respuesta = self.client.get(f"/api/planillas/{nombre}/?formato=csv")
             self.assertEqual(respuesta.content.decode("utf-8-sig").strip(), encabezado.replace(" ", ";"))
         self.assertEqual(self.client.get("/api/planillas/personas/").status_code, 400)
         url = "/api/planillas/exhibidores/"
@@ -63,6 +65,68 @@ class PlanillasTests(TestCase):
         otro.save()
         self.assertEqual(self.enviar("predicacion", [self.salida]).status_code, 403)
         self.assertEqual(self.enviar("exhibidores", [self.turno]).status_code, 200)
+
+    def enviar_excel(self, modulo, archivo, revision=None):
+        return self.client.post(f"/api/planillas/{modulo}/", {
+            "archivo": SimpleUploadedFile("planilla.xlsx", archivo),
+            "accion": "crear" if revision else "revisar",
+            "revision": revision or "",
+        })
+
+    def plantilla(self, modulo):
+        descarga = self.client.get(f"/api/planillas/{modulo}/")
+        self.assertEqual(descarga.status_code, 200)
+        self.assertIn(f'plantilla-{modulo}.xlsx', descarga["Content-Disposition"])
+        return load_workbook(io.BytesIO(descarga.content))
+
+    def test_plantillas_excel_con_fechas_y_horas_nativas(self):
+        for modulo, valores in {
+            "predicacion": ["Presencial", None, "Esquina de prueba"],
+            "exhibidores": [time(11, 30), "Punto 1", "Persona Prueba"],
+            "entre-semana": ["Apertura", "Canción", "Canción 1 y oración"],
+            "reunion-publica": ["Persona Prueba", 15, "Título"],
+        }.items():
+            with self.subTest(modulo=modulo):
+                libro = self.plantilla(modulo)
+                hoja = libro["Datos"]
+                self.assertEqual(hoja.freeze_panes, "C9")
+                for col, dato in enumerate([date(2027, 1, 5), time(9, 30), *valores], 2):
+                    hoja.cell(11, col, dato)
+                archivo = io.BytesIO()
+                libro.save(archivo)
+                previa = self.enviar_excel(modulo, archivo.getvalue())
+                self.assertEqual(previa.status_code, 200, previa.content)
+                self.assertEqual(previa.json()["filas"][0][:3], [11, "05/01/2027", "09:30"])
+                alta = self.enviar_excel(modulo, archivo.getvalue(), previa.json()["revision"])
+                self.assertEqual(alta.status_code, 201, alta.content)
+        self.assertEqual(Salida.objects.get().estado, "borrador")
+        self.assertEqual(TurnoExhibidor.objects.get().participantes.get(), self.persona)
+        self.assertEqual(Reunion.objects.filter(estado="borrador").count(), 2)
+
+    def test_excel_personalizado_y_errores(self):
+        libro = self.plantilla("predicacion")
+        libro.create_sheet("Instrucciones", 0)["A1"] = "No importar"
+        datos = libro["Datos"]
+        datos.insert_rows(1, 2)
+        datos["B10"], datos["D10"] = "Modalidad", "Fecha"
+        datos["B13"], datos["C13"], datos["D13"] = "Telefónica", "10:00", "12/01/2027"
+
+        def revisar():
+            archivo = io.BytesIO()
+            libro.save(archivo)
+            return self.enviar_excel("predicacion", archivo.getvalue())
+
+        self.assertEqual(revisar().json()["filas"][0][:4], [13, "12/01/2027", "10:00", "Telefónica"])
+        datos["C13"] = "=1/2"
+        self.assertIn("C13", revisar().json()[0])
+        datos["C13"] = "10:45"
+        self.assertIn("Fila 13", revisar().json()["errores"][0])
+        datos["B10"] = "Fecha"
+        self.assertIn("encabezados", revisar().json()[0])
+        datos.title = "Otra"
+        self.assertIn("Datos", revisar().json()[0])
+        self.assertEqual(self.enviar_excel("predicacion", b"falso").status_code, 400)
+        self.assertFalse(Salida.objects.exists())
 
     def test_turnos_paralelos_participantes_y_duplicados(self):
         Lugar.objects.create(nombre="Otro punto")

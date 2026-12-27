@@ -1,14 +1,25 @@
 # Crear borradores en masa desde Excel
 
-Para usar **Importar CSV** necesitás una cuenta de Administración con permiso para crear en la sección y consultar sus catálogos. La carga se realiza en la congregación donde iniciaste sesión.
+Para usar **Importar planilla** necesitás una cuenta de Administración con permiso para crear en la sección y consultar sus catálogos. La carga se realiza en la congregación donde iniciaste sesión.
 
-1. Abrí Vida y Ministerio, Reunión Pública, Predicación o Exhibidores. También podés buscar «CSV» en Administración.
-2. Elegí **Importar CSV** y **Descargar plantilla para Excel**. Usá una plantilla distinta para cada sección.
-3. Abrila en Excel. Si todo aparece en una columna, usá **Datos → Desde texto/CSV**, elegí UTF-8 y seleccioná punto y coma. Conservá el encabezado, su orden y las columnas vacías.
-4. Completá las filas y guardá como **CSV UTF-8**. Se acepta coma o punto y coma. Cada archivo admite hasta 200 filas de datos y 512 KB.
-5. Elegí el archivo en Cartelera. Revisá la tabla y la cantidad de borradores. Si hay errores, corregí las filas indicadas en Excel, guardá y elegí el archivo corregido. El encabezado cuenta como fila 1.
+1. Abrí Vida y Ministerio, Reunión Pública, Predicación o Exhibidores. También podés buscar «Excel» en Administración.
+2. Elegí **Importar planilla** y **Descargar plantilla de Excel (.xlsx)**. Usá una plantilla distinta para cada sección.
+3. Completá la hoja **Datos** desde la fila 9. La plantilla trae formatos para las fechas y las horas, y listas para tipo de actividad, modalidad o lluvia según corresponda.
+4. Guardá directamente el archivo **.xlsx**. Cada archivo admite hasta 200 filas de datos y 512 KB.
+5. Elegí el archivo en Cartelera. Revisá la tabla y la cantidad de borradores. Si hay errores, corregí las filas indicadas en Excel, guardá y elegí el archivo corregido.
 6. Elegí **Crear … borradores** para guardar el lote o **Cancelar** para salir sin guardar. Si pasan más de 30 minutos, volvé a seleccionar el archivo.
 7. Revisá los borradores en su sección. Completá las asignaciones pendientes y usá el procedimiento habitual de publicación.
+
+## Cómo crear tu propio diseño
+
+Guardá una copia vacía para reutilizarla. Podés cambiar el título, los colores y anchos, reordenar columnas completas, agregar listas desplegables e incluir otras hojas. Para armar un libro desde cero, copiá la fila de encabezados de la plantilla correspondiente.
+
+- La hoja **Datos** debe estar visible. Ubicá todos los encabezados en una sola fila entre la 1 y la 20. Conservá sus nombres y evitá columnas repetidas o adicionales. La lectura admite cambios de mayúsculas y tildes.
+- Debajo de los encabezados colocá únicamente datos, dentro de las primeras 1000 filas. Las filas vacías se omiten. Las ocultas o filtradas se importan. Los números de la revisión corresponden a los de Excel.
+- Si armás el programa con fórmulas en otra hoja, usá **Pegado especial → Valores** en Datos. Evitá incluir información privada en todo el archivo. La aplicación recibe el libro completo aunque solo importe esa hoja.
+- Para cambiar la plantilla que se ofrece a todos, el proyecto incluye los cuatro archivos vacíos en `backend/config/plantillas/`. Reemplazá el de la sección conservando su nombre y comprobá la descarga e importación antes de distribuirlo. Subir un archivo desde la pantalla de importación solo prepara borradores.
+
+Si ya tenés un **CSV UTF-8**, podés seguir usándolo con el orden de columnas original y coma o punto y coma. La descarga CSV queda disponible en **Cómo usar tu propio diseño de Excel**.
 
 ## Cómo completar cada archivo
 
@@ -20,11 +31,11 @@ Una fila por actividad. Repetí la fecha y la **hora inicial de la reunión** en
 
 - Completá sección, tipo, tema, referencia y minutos según corresponda. Podés dejar el tipo pendiente o usar, por ejemplo, `lectura`, `demostracion` o `expositiva`.
 - Si escribís «Canción 37 y oración» en el tema y dejás los minutos vacíos, se asignan 5 minutos. Las palabras de apertura o cierre van en otra fila.
-- Usá `rol` y `persona` para el primer puesto y `rol_2` y `persona_2` para el segundo. Para reservar un puesto sin asignarlo, escribí solo el rol. Podés agregar más puestos en el editor.
+- Usá **Rol** y **Persona** para el primer puesto y **Rol 2** y **Persona 2** para el segundo. Para reservar un puesto sin asignarlo, escribí solo el rol. Podés agregar más puestos en el editor.
 
 ### Reunión Pública
 
-Una fila por reunión. Indicá fecha y hora. Podés incluir presidente, número de cántico, título del discurso, congregación, conductor y lector. Usá `orador` para una ficha local u `orador_invitado` para un visitante sin ficha. Elegí solo una opción.
+Una fila por reunión. Indicá fecha y hora. Podés incluir presidente, número de cántico, título del discurso, congregación, conductor y lector. Usá **Orador** para una ficha local u **Orador invitado** para un visitante sin ficha. Elegí solo una opción.
 
 ### Predicación
 

@@ -6,6 +6,7 @@ import json
 import re
 from collections import defaultdict
 from datetime import datetime
+from pathlib import Path
 
 from django.contrib.admin.models import ADDITION, LogEntry
 from django.core import signing
@@ -25,6 +26,7 @@ from reuniones.models import Parte, Reunion
 from reuniones.publicacion import mensajes_revision
 from . import editor_reuniones, panel
 from .instancia import actual
+from .planillas_excel import leer_excel
 
 COLUMNAS = {
     "entre-semana": "fecha hora seccion tipo tema referencia minutos rol persona rol_2 persona_2",
@@ -57,8 +59,11 @@ def acceso(request, seccion):
 
 
 def leer(archivo, columnas):
-    if not archivo.name.lower().endswith(".csv") or archivo.size > 512 * 1024:
-        raise ValidationError("Elegí un archivo CSV de hasta 512 KB.")
+    nombre = archivo.name.lower()
+    if archivo.size > 512 * 1024 or not nombre.endswith((".xlsx", ".csv")):
+        raise ValidationError("Elegí un archivo de Excel (.xlsx) o CSV de hasta 512 KB.")
+    if nombre.endswith(".xlsx"):
+        return leer_excel(archivo, columnas, MAX_FILAS)
     try:
         texto = archivo.read().decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -237,7 +242,7 @@ def preparar_formulario(config, datos, user):
 
 
 def errores_actividades(detalle, filas):
-    """Asocia índices de actividad del programa con filas originales del CSV."""
+    """Asocia índices de actividad del programa con filas originales de la planilla."""
     if not isinstance(detalle, dict) or set(detalle) != {"partes"}:
         return []
     partes = detalle["partes"]
@@ -319,6 +324,16 @@ def importar(request, seccion):
     config = acceso(request, seccion)
     columnas = COLUMNAS[seccion].split()
     if request.method == "GET":
+        if request.query_params.get("formato", "xlsx") == "xlsx":
+            plantilla = Path(__file__).with_name("plantillas") / f"plantilla-{seccion}.xlsx"
+            respuesta = HttpResponse(
+                plantilla.read_bytes(),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            respuesta["Content-Disposition"] = f'attachment; filename="{plantilla.name}"'
+            return respuesta
+        if request.query_params.get("formato") != "csv":
+            raise ValidationError("Formato de plantilla desconocido.")
         respuesta = HttpResponse(content_type="text/csv; charset=utf-8")
         respuesta["Content-Disposition"] = f'attachment; filename="plantilla-{seccion}.csv"'
         respuesta.write("\ufeff")
@@ -355,7 +370,7 @@ def importar(request, seccion):
                 creados = [form.save() for form in formularios]
                 LogEntry.objects.log_actions(
                     user_id=request.user.pk, queryset=creados, action_flag=ADDITION,
-                    change_message="Borrador creado desde una planilla CSV.",
+                    change_message="Borrador creado desde una planilla.",
                 )
     except ErrorModelo as exc:
         raise ValidationError({"errores": exc.messages}) from None
