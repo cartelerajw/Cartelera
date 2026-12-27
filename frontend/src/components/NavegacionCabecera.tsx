@@ -8,7 +8,7 @@ const trazos = {
   acceso: "M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M3 8l9 2 9-2 M12 10v4m-4 8 4-8 4 8",
 };
 
-export function IconoMapa({ tipo }: { tipo: keyof typeof trazos }) {
+export function IconoCabecera({ tipo }: { tipo: keyof typeof trazos }) {
   return (
     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
       stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
@@ -17,7 +17,8 @@ export function IconoMapa({ tipo }: { tipo: keyof typeof trazos }) {
   );
 }
 
-export function NavegacionMapa({ children, preferencias, autenticado }: {
+export function NavegacionCabecera({ children, preferencias, autenticado, mapa }: {
+  mapa: boolean;
   children: ReactNode;
   preferencias: ReactNode;
   autenticado: boolean;
@@ -45,7 +46,7 @@ export function NavegacionMapa({ children, preferencias, autenticado }: {
 
   return (
     <>
-      <span className="mapa-titulo" aria-hidden="true"><IconoMapa tipo="mapa" />Territorios</span>
+      {mapa && <span className="mapa-titulo" aria-hidden="true"><IconoCabecera tipo="mapa" />Territorios</span>}
       <nav className="mapa-navegacion no-imprimir" ref={nav} aria-label="Cuenta y accesibilidad"
         onKeyDown={e => {
           if (e.key !== "Escape") return;
@@ -57,13 +58,13 @@ export function NavegacionMapa({ children, preferencias, autenticado }: {
         }}>
         {compacta && autenticado ? (
           <details name="cabecera-mapa" className="mapa-cuenta">
-            <summary><IconoMapa tipo="cuenta" />Cuenta</summary>
+            <summary><IconoCabecera tipo="cuenta" />Cuenta</summary>
             {children}
           </details>
         ) : children}
         <details name="cabecera-mapa" className="mapa-accesibilidad">
           <summary aria-label="Accesibilidad" title="Accesibilidad">
-            <IconoMapa tipo="acceso" /><span>Accesibilidad</span>
+            <IconoCabecera tipo="acceso" /><span>Accesibilidad</span>
           </summary>
           {preferencias}
         </details>

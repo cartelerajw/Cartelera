@@ -7,7 +7,7 @@ import { Sistema } from "../components/Sistema";
 import { Consulta } from "../components/Consulta";
 import { Panel } from "../components/Panel";
 import { Portada } from "../components/Portada";
-import { IconoMapa, NavegacionMapa } from "../components/NavegacionMapa";
+import { IconoCabecera, NavegacionCabecera } from "../components/NavegacionCabecera";
 import { antesDeNavegar } from "../lib/useCambiosPendientes";
 function seccionActual(): Seccion {
   const value = window.location.hash.slice(1).split("?")[0];
@@ -133,8 +133,8 @@ export function App() {
     <strong className="aviso-demostracion">Demostración · Datos ficticios</strong>
   ) : (
     <div className="acciones no-imprimir">
-      {sesion?.autenticado && <a href="#mi-ficha">{mapa && <IconoMapa tipo="cuenta" />}Mi ficha</a>}
-      {sesion?.usuario?.es_personal && <a href="/panel/">{mapa && <IconoMapa tipo="panel" />}Administración</a>}
+      {sesion?.autenticado && <a href="#mi-ficha"><IconoCabecera tipo="cuenta" />Mi ficha</a>}
+      {sesion?.usuario?.es_personal && <a href="/panel/"><IconoCabecera tipo="panel" />Administración</a>}
       {sesion?.autenticado ? (
         <form method="post" action="/cuenta/salir/">
           <input
@@ -143,7 +143,7 @@ export function App() {
             value={leerTokenCsrf()}
           />
           <button className="enlace-boton" type="submit">
-            {mapa && <IconoMapa tipo="salir" />}Cerrar sesión
+            <IconoCabecera tipo="salir" />Cerrar sesión
           </button>
         </form>
       ) : (
@@ -151,7 +151,7 @@ export function App() {
           className="acceso-discreto"
           href={`/cuenta/ingresar/?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`}
         >
-          {mapa && <IconoMapa tipo="cuenta" />}Iniciar sesión
+          <IconoCabecera tipo="cuenta" />Iniciar sesión
         </a>
       )}
     </div>
@@ -205,13 +205,10 @@ export function App() {
             {perfil.nombre}<small>Cartelera Digital</small>
           </span>
         </a>
-        {mapa ? (
-          <NavegacionMapa preferencias={preferencias} autenticado={!!sesion?.autenticado}>
-            {cuenta}
-          </NavegacionMapa>
-        ) : cuenta}
+        <NavegacionCabecera key={seccion} mapa={mapa} preferencias={preferencias} autenticado={!!sesion?.autenticado}>
+          {cuenta}
+        </NavegacionCabecera>
       </header>
-      {!mapa && preferencias}
       {errorSesion && sesion?.autenticado && (
         <p className="aviso error" role="alert">
           {errorSesion}

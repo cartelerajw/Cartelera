@@ -1,5 +1,5 @@
 import { ProgramasProximos } from "./ProgramasProximos";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   endpoints,
   esDemostracionPages,
@@ -32,6 +32,10 @@ const nombresMeses = [
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 
+const formatoBreve = new Intl.DateTimeFormat("es-UY", {
+  timeZone: "UTC", day: "numeric", month: "numeric", year: "numeric",
+});
+
 export function Consulta({
   seccion,
   permisos,
@@ -46,6 +50,7 @@ export function Consulta({
   const domingo = sumarDias(lunes, 6);
   const inicioConsulta = esRotacion ? sumarDias(lunes, seccion === "agasajo" ? -28 : -14) : hoy;
   const finConsulta = esRotacion ? sumarDias(domingo, 14) : sumarDias(hoy, 42);
+  const filtroFechas = useRef<HTMLDetailsElement>(null);
   const [desde, setDesde] = useState(inicioConsulta);
   const [hasta, setHasta] = useState(finConsulta);
   const [periodo, setPeriodo] = useState({
@@ -90,6 +95,7 @@ export function Consulta({
     territorios: "territorios",
   };
   const tareaPagina = tareas[seccion];
+  const gestionarPersonas = seccion === "grupos" && permisos?.edicion?.personas;
   const integraMiembros = seccion === "grupos" && permisos?.edicion?.grupos &&
     permisos.edicion.integrantes && permisos.creacion?.integrantes;
   const puedeEditar = Boolean(tareaPagina && permisos?.edicion?.[tareaPagina]);
@@ -191,6 +197,10 @@ export function Consulta({
     setAnioElegido(d.slice(0, 4));
     setErrorFechas("");
     setPagina(1);
+    if (filtroFechas.current?.open) {
+      filtroFechas.current.open = false;
+      filtroFechas.current.querySelector("summary")?.focus();
+    }
   }
   function consultarMes() {
     if (!/^[1-9]\d{3}$/.test(anioElegido) || Number(anioElegido) > 9998) {
@@ -291,16 +301,20 @@ export function Consulta({
         )}
       </section>
     );
+  const recuento = datos && datos.total > 0 && seccion !== "responsabilidades" && seccion !== "exhibidores" && (
+    <p className="ayuda recuento">
+      {datos.total} {datos.total === 1 ? "registro" : "registros"}
+      {datos.total > 50 && ` · Página ${datos.pagina}`}
+    </p>
+  );
   return (
     <section
       className={`consulta consulta-${seccion}`}
       aria-labelledby="titulo-seccion"
     >
-      <a href="#inicio" className="volver no-imprimir">
-        ← Volver a la cartelera
-      </a>
       <header className="encabezado-seccion">
-        <div>
+        <a href="#inicio" className="volver no-imprimir">← Volver a la cartelera</a>
+        <div className="titulo-consulta">
           <h1 id="titulo-seccion">{descriptor.titulo}</h1>
           <p>{descriptor.descripcion}</p>
         </div>
@@ -312,93 +326,101 @@ export function Consulta({
               <button
                 className="boton secundario"
                 onClick={() => window.print()}
+                title="Imprimir" aria-label="Imprimir"
               >
-                Imprimir
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/>
+                </svg>
+                <span>Imprimir</span>
               </button>
               {!esDemostracionPages && seccion === "predicacion" && (
                 <a
                   className="boton"
+                  title="Descargar PDF" aria-label="Descargar PDF"
                   href={`/api/salidas/pdf/?desde=${periodo.desde}&hasta=${periodo.hasta}`}
                 >
-                  Descargar PDF
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+                  </svg>
+                  <span>Descargar PDF</span>
                 </a>
               )}
             </div>
           )}
-      </header>
-      {!edicion && (puedeCrear || puedeEditar) && (
-        <div
-          className="acciones edicion-en-pagina no-imprimir"
-          role="group"
-          aria-label="Edición de esta sección"
-        >
-          {puedeCrear && (
-            <button id={tareaPagina === "reuniones" ? "nuevo-programa-cartelera" : undefined}
-              className="boton secundario" onClick={() => editar()}>
-              {tareaPagina === "reuniones"
-                ? "Nuevo programa"
-                : tareaPagina === "salidas"
-                  ? "Preparar semana"
-                  : tareaPagina === "exhibidores" ? "Nuevo turno" : "Agregar"}
-            </button>
-          )}
-          {puedeEditar && tareaPagina && ["anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"].includes(tareaPagina) && (
-            <button
-              type="button"
-              id="ver-borradores-cartelera"
-              className="boton secundario"
-              onClick={() => setEdicion({
-                tarea: tareaPagina,
-                soloBorradores: true,
-                tipo: paginaDeReuniones ? tipoPagina : undefined,
-              })}
-            >
-              Ver borradores
-            </button>
-          )}
-          {puedeEditar && seccion === "anuncios" && (
-            <button type="button" id="ver-bajas-anuncios" className="boton secundario"
-              onClick={() => setEdicion({ tarea: "anuncios", soloBajas: true })}>
-              Ver bajas
-            </button>
-          )}
-          {puedeCrear && paginaDeReuniones && (
-            <button type="button" id="usar-programa-base-cartelera" className="boton secundario"
-              onClick={() => setEdicion({ tarea: "reuniones", tipo: tipoPagina, elegirBase: true })}>
-              Usar programa anterior como base
-            </button>
-          )}
-          {puedeEditar &&
-            ["reuniones", "salidas"].includes(tareaPagina || "") && (
-              <button
-                className="enlace-boton"
-                onClick={() =>
-                  setEdicion({
-                    tarea: tareaPagina!,
-                    tipo: tipoPagina,
-                    fecha: periodo.desde,
-                  })
-                }
-              >
-                {tareaPagina === "salidas"
-                  ? "Editar semana"
-                  : "Buscar programas"}
+        {!edicion && (puedeCrear || puedeEditar || gestionarPersonas) && (
+          <div
+            className="acciones edicion-en-pagina no-imprimir"
+            role="group"
+            aria-label="Edición de esta sección"
+          >
+            {puedeCrear && (
+              <button id={tareaPagina === "reuniones" ? "nuevo-programa-cartelera" : undefined}
+                className="boton secundario" onClick={() => editar()}>
+                {tareaPagina === "reuniones"
+                  ? "Nuevo programa"
+                  : tareaPagina === "salidas"
+                    ? "Preparar semana"
+                    : tareaPagina === "exhibidores" ? "Nuevo turno" : "Agregar"}
               </button>
             )}
-        </div>
-      )}
+            {puedeEditar && tareaPagina && ["anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"].includes(tareaPagina) && (
+              <button
+                type="button"
+                id="ver-borradores-cartelera"
+                className="boton secundario"
+                onClick={() => setEdicion({
+                  tarea: tareaPagina,
+                  soloBorradores: true,
+                  tipo: paginaDeReuniones ? tipoPagina : undefined,
+                })}
+              >
+                Ver borradores
+              </button>
+            )}
+            {puedeEditar && seccion === "anuncios" && (
+              <button type="button" id="ver-bajas-anuncios" className="boton secundario"
+                onClick={() => setEdicion({ tarea: "anuncios", soloBajas: true })}>
+                Ver bajas
+              </button>
+            )}
+            {puedeCrear && paginaDeReuniones && (
+              <button type="button" id="usar-programa-base-cartelera" className="boton secundario"
+                onClick={() => setEdicion({ tarea: "reuniones", tipo: tipoPagina, elegirBase: true })}>
+                Usar programa anterior como base
+              </button>
+            )}
+            {puedeEditar &&
+              ["reuniones", "salidas"].includes(tareaPagina || "") && (
+                <button
+                  className="enlace-boton"
+                  onClick={() =>
+                    setEdicion({
+                      tarea: tareaPagina!,
+                      tipo: tipoPagina,
+                      fecha: periodo.desde,
+                    })
+                  }
+                >
+                  {tareaPagina === "salidas"
+                    ? "Editar semana"
+                    : "Buscar programas"}
+                </button>
+              )}
+            {gestionarPersonas && (
+              <button
+                className="enlace-boton no-imprimir"
+                onClick={() => setEdicion({ tarea: "personas" })}
+              >
+                Gestionar personas
+              </button>
+            )}
+          </div>
+        )}
+      </header>
       {!edicion && puedeEditar && paginaDeReuniones && (
         <ProgramasProximos key={seccion} tipo={tipoPagina} revision={revision}
           busqueda={busquedaProgramas} cambiarBusqueda={setBusquedaProgramas}
           editar={id => setEdicion({ tarea: "reuniones", tipo: tipoPagina, registro: id, desdeListado: true })} />
-      )}
-      {!edicion && seccion === "grupos" && permisos?.edicion?.personas && (
-        <button
-          className="enlace-boton no-imprimir"
-          onClick={() => setEdicion({ tarea: "personas" })}
-        >
-          Gestionar personas
-        </button>
       )}
       {edicion && (
         <div className="edicion-en-cartelera">
@@ -448,92 +470,90 @@ export function Consulta({
         </p>
       )}
       {calendario && !edicion && (
-        <div className="filtros no-imprimir">
-          <form className="selector-mes" onSubmit={(e) => { e.preventDefault(); consultarMes(); }}>
-            <label>
-              Mes
-              <select value={mesElegido} onChange={(e) => setMesElegido(e.target.value)}>
-                {nombresMeses.map((nombre, i) => (
-                  <option value={String(i + 1).padStart(2, "0")} key={nombre}>{nombre}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Año
-              <input type="text" inputMode="numeric" size={4} maxLength={4}
-                value={anioElegido} onChange={(e) => setAnioElegido(e.target.value)} />
-            </label>
-            <button type="submit" className="enlace-boton">Consultar mes</button>
-          </form>
-          <div className="acciones acciones-fechas">
-            <button className="enlace-boton" onClick={() => mes(-1)}>
-              Mes anterior
-            </button>
-            {["entre-semana", "reunion-publica", "apoyo"].includes(seccion) && (
-              <button className="enlace-boton" onClick={() => void siguienteReunion()}>
-                Siguiente reunión
-              </button>
-            )}
-          </div>
-          <details className="fechas-personalizadas">
-            <summary>Más fechas</summary>
-            <div className="acciones fechas-secundarias">
-              <button
-                className="enlace-boton"
-                onClick={() => filtrar(hoy, hoy)}
+        <div className="barra-periodo">
+          <details className="fechas-consulta" ref={filtroFechas}>
+            <summary>
+              <svg className="no-imprimir" aria-hidden="true" viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M7 3v4m10-4v4M3 10h18"/>
+              </svg>
+              <span className="periodo">
+                <span className="periodo-completo">
+                  {fechaLegible(periodo.desde)}
+                  {periodo.desde !== periodo.hasta && ` — ${fechaLegible(periodo.hasta)}`}
+                </span>
+                <span className="periodo-breve">
+                  {formatoBreve.format(new Date(periodo.desde))}
+                  {periodo.desde !== periodo.hasta && ` – ${formatoBreve.format(new Date(periodo.hasta))}`}
+                </span>
+              </span>
+              <span className="mas-fechas no-imprimir">Más fechas</span>
+            </summary>
+            <div className="filtros no-imprimir">
+              <div className="acciones acciones-fechas">
+                <button className="enlace-boton" onClick={() => filtrar(hoy, hoy)}>Hoy</button>
+                <button className="enlace-boton" onClick={() => filtrar(hoy, sumarDias(hoy, 6))}>Próximos 7 días</button>
+                <button className="enlace-boton" onClick={() => mes(-1)}>Mes anterior</button>
+                <button className="enlace-boton" onClick={() => mes(1)}>Mes siguiente</button>
+              </div>
+              <form className="selector-mes" onSubmit={(e) => { e.preventDefault(); consultarMes(); }}>
+                <label>
+                  Mes
+                  <select value={mesElegido} onChange={(e) => setMesElegido(e.target.value)}>
+                    {nombresMeses.map((nombre, i) => (
+                      <option value={String(i + 1).padStart(2, "0")} key={nombre}>{nombre}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Año
+                  <input type="text" inputMode="numeric" size={4} maxLength={4}
+                    value={anioElegido} onChange={(e) => setAnioElegido(e.target.value)} />
+                </label>
+                <button type="submit" className="enlace-boton">Consultar mes</button>
+              </form>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (desde > hasta) {
+                    setErrorFechas("La fecha «Hasta» debe ser igual o posterior a «Desde».");
+                    return;
+                  }
+                  filtrar(desde, hasta);
+                }}
               >
-                Hoy
-              </button>
-              <button
-                className="enlace-boton"
-                onClick={() => filtrar(hoy, sumarDias(hoy, 6))}
-              >
-                Próximos 7 días
-              </button>
-              <button className="enlace-boton" onClick={() => mes(1)}>
-                Mes siguiente
-              </button>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (desde > hasta) {
-                  setErrorFechas("La fecha «Hasta» debe ser igual o posterior a «Desde».");
-                  return;
-                }
-                filtrar(desde, hasta);
-              }}
-            >
-              <label>
-                Desde
+                <label>
+                  Desde
                   <input
-                  type="date"
-                  value={desde}
-                  onChange={(e) => setDesde(e.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                Hasta
-                <input
-                  type="date"
-                  value={hasta}
-                  onChange={(e) => setHasta(e.target.value)}
-                  required
-                />
-              </label>
-              <button className="boton" type="submit">
-                Consultar
-              </button>
-            </form>
+                    type="date"
+                    value={desde}
+                    onChange={(e) => setDesde(e.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  Hasta
+                  <input
+                    type="date"
+                    value={hasta}
+                    onChange={(e) => setHasta(e.target.value)}
+                    required
+                  />
+                </label>
+                <button className="boton" type="submit">
+                  Consultar
+                </button>
+              </form>
+              {errorFechas && <p className="aviso error error-filtro-fechas" role="alert">{errorFechas}</p>}
+            </div>
           </details>
-          {errorFechas && <p className="aviso error error-filtro-fechas" role="alert">{errorFechas}</p>}
+          {["entre-semana", "reunion-publica", "apoyo"].includes(seccion) && (
+            <button className="enlace-boton no-imprimir" onClick={() => void siguienteReunion()}>
+              Siguiente reunión
+            </button>
+          )}
+          {recuento}
         </div>
-      )}
-      {calendario && !edicion && (
-        <p className="periodo">
-          {fechaLegible(periodo.desde)} — {fechaLegible(periodo.hasta)}
-        </p>
       )}
       {!edicion &&
         (seccion === "mi-ficha" ? (
@@ -555,10 +575,7 @@ export function Consulta({
             {datos && (
               <>
                 {rotacionActual && <p className="rotacion-actual">Esta semana le toca al <strong>{rotacionActual.grupo}</strong></p>}
-                {seccion !== "responsabilidades" && seccion !== "exhibidores" && <p className="ayuda">
-                  {datos.total} {datos.total === 1 ? "registro" : "registros"}
-                  {datos.total > 50 && ` · Página ${datos.pagina}`}
-                </p>}
+                {!calendario && recuento}
                 {datos.resultados.length === 0 && seccion !== "exhibidores" ? (
                   seccion === "predicacion" || seccion === "limpieza" ? (
                     <UltimoProgramaPublicado key={periodo.desde}

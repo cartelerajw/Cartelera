@@ -1002,11 +1002,6 @@ footer {
 .consulta .encabezado-seccion .acciones {
   justify-content: center;
 }
-.consulta > .volver {
-  display: inline-block;
-  margin: 0 0 1rem;
-  font-size: 0.85rem;
-}
 .consulta .boton {
   background: var(--acento);
   border-color: var(--acento);
@@ -1022,9 +1017,6 @@ footer {
   padding: 1rem;
   border-radius: 0.8rem;
 }
-.consulta .fechas-personalizadas {
-  margin-bottom: 0.8rem;
-}
 .selector-mes {
   display: flex;
   align-items: center;
@@ -1033,14 +1025,6 @@ footer {
   font-size: 0.85rem;
   font-weight: 650;
   margin-bottom: 0.85rem;
-}
-.consulta .fechas-personalizadas summary {
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.consulta .fechas-personalizadas form {
-  margin: 1rem 0;
 }
 .consulta .filtros > .acciones {
   gap: 0.5rem;
@@ -1264,16 +1248,10 @@ footer {
 .consulta .encabezado-seccion { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; background: transparent; padding: .75rem 0; margin: .25rem 0; gap: .5rem; }
 .consulta .encabezado-seccion h1 { margin: 0; }
 .consulta .encabezado-seccion p { margin: .4rem 0 0; font-size: .875rem; }
-.consulta > .volver { min-height: 2.75rem; display: inline-flex; align-items: center; margin-bottom: .25rem; }
 .consulta .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem; }
 .consulta .selector-mes { display: flex; align-items: flex-end; margin: 0; font-size: .875rem; }
 .selector-mes input { width: 5.5rem; }
 .error-filtro-fechas { order: 3; flex-basis: 100%; margin: 0; }
-.consulta .filtros > .acciones { order: 1; }
-.consulta .fechas-personalizadas { order: 2; margin: 0; }
-.consulta .fechas-personalizadas[open] { flex-basis: 100%; }
-.consulta .fechas-personalizadas summary { min-height: 2.75rem; padding: .6rem .3rem; font-size: .875rem; }
-.consulta .fechas-secundarias { margin: .5rem 0; }
 .consulta .filtros .enlace-boton { min-height: 2.75rem; font-size: .875rem; }
 .consulta .periodo { font-size: .875rem; margin: .75rem 0; }
 :is(.programa-entre-semana, .programa-reunion-publica) { padding: 0; overflow: hidden; }

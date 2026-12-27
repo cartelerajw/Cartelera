@@ -118,12 +118,14 @@ async base => {
     await page.setViewportSize({ width: 320, height: 680 });
     const letra = page.getByRole('button', { name: 'Letra grande' });
     const contraste = page.getByRole('button', { name: 'Alto contraste' });
+    await page.locator('summary[aria-label="Accesibilidad"]').click();
     await letra.click();
     await contraste.click();
     comprobar('Las herramientas caben a 320 píxeles con letra grande y alto contraste',
       await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
     await contraste.click();
     await letra.click();
+    await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 390, height: 844 });
 
     await mas.press('Enter');
