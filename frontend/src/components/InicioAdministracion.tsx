@@ -5,7 +5,7 @@ import { imagenes } from "./Portada";
 import { EditorLimites } from "./EditorLimites";
 
 const programas = [
-  { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio", detalle: "Partes y participantes", claves: "entre semana guia importar" },
+  { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio", detalle: "Partes y participantes", claves: "entre semana" },
   { seccion: "reunion-publica", tarea: "reuniones", titulo: "Reunión Pública", detalle: "Discurso y Atalaya", claves: "domingo fin de semana orador cantico" },
   { seccion: "predicacion", tarea: "salidas", titulo: "Predicación", detalle: "Salidas y conductores", claves: "horarios territorios" },
   { seccion: "limpieza", tarea: "limpieza", titulo: "Limpieza", detalle: "Turnos por grupo", claves: "rotacion semanal" },
@@ -69,9 +69,10 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
   }
 
   const palabrasCSV = "importar csv excel xlsx planilla plantilla carga masiva";
-  const editores = programas.filter(({ tarea, titulo, detalle, claves }) =>
+  const editores = programas.filter(({ seccion, tarea, titulo, detalle, claves }) =>
     (permisos?.edicion?.[tarea] || permisos?.creacion?.[tarea]) &&
     coincide(`${titulo} ${detalle} ${claves} preparar editar programa borradores ` +
+      (seccion === "entre-semana" && permisos.creacion?.reuniones ? "importar guia de actividades pdf semanas carga masiva " : "") +
       (tarea !== "limpieza" && permisos?.administracion && permisos.creacion?.[tarea] ? palabrasCSV : "")),
   );
   const accesos: Acceso[] = tareas

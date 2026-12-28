@@ -822,7 +822,7 @@ export function EditorReunion({
                   : `${puestosNecesarios.length} puestos necesarios sin asignar`}</span>
               </div>
             )}
-            {!preview && masOpciones && (
+            {!preview && (masOpciones || (tipo === "entre_semana" && doc.estado !== "cancelado" && puestosPendientes.length > 0)) && (
               <button
                 className="enlace-boton"
                 disabled={puestosPendientes.length === 0}

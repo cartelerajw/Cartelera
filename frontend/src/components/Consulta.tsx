@@ -17,6 +17,7 @@ import { Programa } from "./Programa";
 import type { Horario } from "./Exhibidores";
 import { CarteleraExhibidores } from "./ArreglosExhibidores";
 import { ImportarPlanilla } from "./ImportarPlanilla";
+import { ImportarSemanasGuia } from "./ImportarSemanasGuia";
 import { MapaTerritorios } from "./MapaTerritorios";
 import { FichaPersonal } from "./FichaPersonal";
 import { FichasGrupo } from "./FichasGrupo";
@@ -363,6 +364,10 @@ export function Consulta({
                     ? "Preparar semana"
                     : tareaPagina === "exhibidores" ? "Nuevo turno" : "Agregar"}
               </button>
+            )}
+            {seccion === "entre-semana" && puedeCrear && (
+              <ImportarSemanasGuia actualizar={() => setRevision(r => r + 1)}
+                editar={puedeEditar ? id => setEdicion({ tarea: "reuniones", tipo: "entre_semana", registro: id }) : undefined} />
             )}
             {permisos?.administracion && puedeCrear &&
               (seccion === "entre-semana" || seccion === "reunion-publica" || seccion === "predicacion" || seccion === "exhibidores") &&

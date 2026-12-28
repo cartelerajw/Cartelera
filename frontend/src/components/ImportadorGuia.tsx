@@ -1,54 +1,74 @@
 import { useEffect, useRef, useState } from "react";
-import { leerTokenCsrf } from "../lib/api";
-import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../lib/guia";
+import { anioGuia, enviarGuia } from "../lib/guia";
 import { fechaLegible, fechaLocal, perfil, sumarDias } from "../lib/cartelera";
 import type { Documento } from "./EditorReunion";
 
-type Semana = {
+export type Semana = {
   inicio: string; fin: string; referencia: string; paginas: number[];
   partes: Documento["partes"]; advertencias: string[];
   existentes: { id: number; fecha: string; titulo: string; estado: string }[];
 };
-type Resultado = { semanas: Semana[]; advertencias: string[] };
+type Resultado = { semanas: Semana[]; advertencias: string[]; revision: string };
 
-export function ImportadorGuia({ onPreparado }: { onPreparado: (doc: Documento) => void }) {
+export function useGuia() {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [anio, setAnio] = useState(fechaLocal().slice(0, 4));
   const [resultado, setResultado] = useState<Resultado | null>(null);
-  const [indice, setIndice] = useState(0);
-  const [fecha, setFecha] = useState("");
-  const [hora, setHora] = useState(perfil.entre_semana);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const solicitud = useRef<AbortController | null>(null);
   useEffect(() => () => solicitud.current?.abort(), []);
+  const puedeAnalizar = !!archivo && /^\d{4}$/.test(anio) && Number(anio) >= 2000 && Number(anio) <= 2100;
+  function reiniciar() {
+    setResultado(null);
+    setError("");
+  }
+  async function analizar() {
+    if (!archivo || !puedeAnalizar) return;
+    const controller = new AbortController();
+    solicitud.current?.abort(); solicitud.current = controller;
+    setOcupado(true); reiniciar();
+    try {
+      const datos = await enviarGuia<Resultado>(archivo, anio, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!datos.semanas.length) throw new Error("No se reconocieron semanas.");
+      setResultado(datos);
+      return datos.semanas[0];
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e instanceof Error && !(e instanceof TypeError)
+        ? e.message : "No se pudo analizar la Guía. Revisá tu conexión y volvé a intentarlo.");
+    } finally {
+      if (!controller.signal.aborted) setOcupado(false);
+    }
+  }
+  const campos = <>
+    <label>Guía en PDF (hasta 10 MB)
+      <input type="file" accept="application/pdf,.pdf" onChange={(e) => {
+        const nuevo = e.target.files?.[0] ?? null;
+        setArchivo(nuevo);
+        const detectado = nuevo && anioGuia(nuevo.name);
+        if (detectado) setAnio(detectado);
+        reiniciar();
+      }} />
+    </label>
+    <label>Año de la Guía
+      <input type="number" min="2000" max="2100" value={anio} onChange={(e) => {
+        setAnio(e.target.value); reiniciar();
+      }} />
+    </label>
+  </>;
+  return { archivo, anio, resultado, ocupado, error, campos, analizar, puedeAnalizar, reiniciar };
+}
+
+export function ImportadorGuia({ onPreparado }: { onPreparado: (doc: Documento) => void }) {
+  const { resultado, ocupado, error, campos, analizar, puedeAnalizar } = useGuia();
+  const [indice, setIndice] = useState(0);
+  const [fecha, setFecha] = useState("");
+  const [hora, setHora] = useState(perfil.entre_semana);
   const semana = resultado?.semanas[indice];
   function elegir(s: Semana, posicion: number) {
     setIndice(posicion);
     setFecha(s.existentes.length === 1 ? s.existentes[0].fecha : sumarDias(s.inicio, 4));
-  }
-  async function analizar() {
-    if (!archivo) return;
-    if (archivo.size > MAX_PDF_BYTES) {
-      setError(ERROR_TAMANO_GUIA); setResultado(null); return;
-    }
-    const controller = new AbortController();
-    solicitud.current?.abort(); solicitud.current = controller;
-    setOcupado(true); setError(""); setResultado(null);
-    const formulario = new FormData(); formulario.set("archivo", archivo); formulario.set("anio", anio);
-    try {
-      const respuesta = await fetch("/api/editores/reuniones/guia/", {
-        method: "POST", credentials: "same-origin", signal: controller.signal,
-        headers: { "X-CSRFToken": leerTokenCsrf() }, body: formulario,
-      });
-      const datos = await leerRespuestaGuia<Resultado>(respuesta);
-      if (!datos.semanas.length) throw new Error("No se reconocieron semanas.");
-      setResultado(datos); elegir(datos.semanas[0], 0);
-    } catch (e) {
-      if (!controller.signal.aborted) setError((e as Error).message);
-    } finally {
-      if (!controller.signal.aborted) setOcupado(false);
-    }
   }
   function preparar() {
     if (!semana || !fecha || !hora || fecha < semana.inicio || fecha > semana.fin) return;
@@ -67,17 +87,11 @@ export function ImportadorGuia({ onPreparado }: { onPreparado: (doc: Documento) 
       <p>Sube la Guía en español, revisa las semanas y elige una para preparar.
         Nadie se asignará automáticamente. El programa se guarda después desde el editor.</p>
       <fieldset disabled={ocupado}>
-        <label>Guía en PDF (hasta 10 MB)
-          <input type="file" accept="application/pdf,.pdf" onChange={(e) => {
-            setArchivo(e.target.files?.[0] || null); setResultado(null); setError("");
-          }} />
-        </label>
-        <label>Año de las semanas de la Guía
-          <input type="number" min="2000" max="2100" value={anio} onChange={(e) => {
-            setAnio(e.target.value); setResultado(null);
-          }} />
-        </label>
-        <button type="button" disabled={!archivo} onClick={() => void analizar()}>Analizar Guía</button>
+        {campos}
+        <button type="button" disabled={!puedeAnalizar} onClick={async () => {
+          const primera = await analizar();
+          if (primera) elegir(primera, 0);
+        }}>Analizar Guía</button>
         {resultado && semana && (
           <>
             <p role="status">{resultado.semanas.length} semanas reconocidas. Aún no se guardó ningún programa.</p>

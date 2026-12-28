@@ -41,7 +41,7 @@ No basta con que la página abra: PostgreSQL, sesiones y CSRF deben comprobarse 
 
 - [Validación funcional de Vida y Ministerio: resultados, riesgos y decisiones](docs/validacion-vida-y-ministerio.md).
 
-- [Precargar Vida y Ministerio desde la Guía PDF](docs/importar-guia.md).
+- [Crear borradores de Vida y Ministerio por semana desde la Guía en PDF](docs/importar-guia.md).
 
 - [Editores integrados, predicación telefónica y campañas](docs/editores-integrados.md).
 

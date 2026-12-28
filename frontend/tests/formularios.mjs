@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorFormulario, comprobarRespuestaEdicion, mensajeErrorEdicion, leerTokenCsrf } from "../src/lib/api.ts";
-import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, leerRespuestaGuia } from "../src/lib/guia.ts";
+import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, anioGuia, enviarGuia, leerRespuestaGuia } from "../src/lib/guia.ts";
 import { tramosDeSeccion, colorSeccion } from "../src/lib/presentacionReunion.ts";
 import { firmaFormulario, firmaReunion, firmaSalidas, horaComparable } from "../src/lib/cambiosEdicion.ts";
 import { obtener } from "../src/lib/cartelera.ts";
@@ -211,4 +211,45 @@ test("la Guía conserva errores JSON y no interpreta HTML como JSON", async () =
     { status: 502, headers: { "content-type": "text/html" } })), /Comprueba la conexión/);
   assert.deepEqual(await leerRespuestaGuia(new Response('{"semanas":[]}',
     { headers: { "content-type": "application/json" } })), { semanas: [] });
+});
+
+test("el año sugerido reconoce una edición en español y sus copias, sin adivinar fechas", () => {
+  assert.equal(anioGuia("mwb_S_202703.pdf"), "2027");
+  assert.equal(anioGuia("MWB_s_202612 (1).PDF"), "2026");
+  for (const nombre of ["enero 2027.pdf", "mwb_S_202700.pdf", "mwb_S_202713.pdf", "mwb_S_20270305.pdf"])
+    assert.equal(anioGuia(nombre), undefined);
+});
+
+test("la Guía separa el análisis de la creación y envía solo las semanas confirmadas", async () => {
+  const anterior = globalThis.document;
+  const peticion = globalThis.fetch;
+  const signal = new AbortController().signal;
+  const pdf = new File(["%PDF-ficticio"], "mwb_S_202703.pdf", { type: "application/pdf" });
+  const seleccion = [{ inicio: "2027-03-01", fecha: "2027-03-05", hora: "19:30" }];
+  const revision = "revision-ficticia";
+  const solicitudes = [];
+  try {
+    globalThis.document = { cookie: "csrftoken=ficticio" };
+    globalThis.fetch = async (ruta, opciones) => {
+      assert.equal(ruta, "/api/editores/reuniones/guia/");
+      assert.equal(opciones.method, "POST");
+      assert.equal(opciones.headers["X-CSRFToken"], "ficticio");
+      assert.equal(opciones.signal, signal);
+      solicitudes.push(Object.fromEntries(opciones.body));
+      return Response.json({ revision });
+    };
+    await assert.rejects(enviarGuia({ size: MAX_PDF_BYTES + 1 }, "2027", signal), { message: ERROR_TAMANO_GUIA });
+    assert.equal(solicitudes.length, 0);
+    await enviarGuia(pdf, "2027", signal);
+    assert.deepEqual(solicitudes[0], { archivo: pdf, anio: "2027" });
+    await enviarGuia(pdf, "2027", signal, { revision, seleccion, minutosIntermedia: "" });
+    const lote = { archivo: pdf, anio: "2027", accion: "crear", revision, seleccion: JSON.stringify(seleccion) };
+    assert.deepEqual(solicitudes[1], lote);
+    await enviarGuia(pdf, "2027", signal, { revision, seleccion, minutosIntermedia: "3" });
+    assert.deepEqual(solicitudes[2], { ...lote, minutos_intermedia: "3" });
+  } finally {
+    globalThis.fetch = peticion;
+    if (anterior === undefined) delete globalThis.document;
+    else globalThis.document = anterior;
+  }
 });

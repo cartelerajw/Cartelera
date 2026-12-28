@@ -28,7 +28,7 @@ from .panel import permitido, bloquear_edicion
 class Estricto(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise ValidationError("El formulario contiene campos no permitidos.")
+            raise ValidationError({"non_field_errors": ["El formulario contiene campos no permitidos."]})
         return super().to_internal_value(data)
 
 

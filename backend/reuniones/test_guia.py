@@ -1,6 +1,10 @@
 from datetime import date
+from io import BytesIO
+
 from django.test import SimpleTestCase
-from .guia import analizar_paginas, leer_pdf, detalle_sin_separadores
+from reportlab.pdfgen.canvas import Canvas
+
+from .guia import analizar_paginas, leer_pdf, detalle_sin_separadores, limpiar
 
 
 def pagina(inicio="2-8 DE NOVIEMBRE | TEXTO 49, 50"):
@@ -55,6 +59,79 @@ class GuiaTests(SimpleTestCase):
         corte = texto.index("NUESTRA VIDA")
         result = analizar_paginas([texto[:corte], texto[corte:]], 2026)
         self.assertEqual(result["semanas"][0]["paginas"], [1, 2])
+
+    def test_continuacion_en_contraportada_tras_otras_semanas_y_cabecera_desplazada(self):
+        texto = pagina("12-18 DE ABRIL | TEXTO 35, 36")
+        cabecera, apertura, tesoros, resto = texto.split("\n", 3)
+        comienzo, final = resto.split("NUESTRA VIDA")
+        paginas = [
+            comienzo + "Continúa en la página 4.\n" + "\n".join([cabecera, apertura, tesoros, "1"]),
+            pagina("19-25 DE ABRIL | TEXTO 37"),
+            pagina("26 DE ABRIL A 2 DE MAYO | TEXTO 38, 39"),
+            "Créditos de portada\n12-18 DE ABRIL 4\nNUESTRA VIDA" + final,
+        ]
+        resultado = analizar_paginas(paginas, 2027)
+        primera, segunda, tercera = resultado["semanas"]
+        self.assertEqual(primera["paginas"], [1, 4])
+        self.assertEqual(segunda["paginas"], [2])
+        self.assertEqual(tercera["fin"], "2027-05-02")
+        self.assertEqual(primera["partes"], analizar_paginas([texto], 2027)["semanas"][0]["partes"])
+        self.assertEqual(resultado["advertencias"], [])
+        for destino in ("19-25 DE ABRIL 4", "26 DE ABRIL A 2 DE MAYO"):
+            with self.subTest(destino=destino), self.assertRaisesMessage(ValueError, "no coincide"):
+                analizar_paginas([*paginas[:3], destino + "\nNUESTRA VIDA" + final], 2027)
+        with self.assertRaisesMessage(ValueError, "continuación"):
+            analizar_paginas(paginas[:3], 2027)
+
+    def test_salto_sin_programa_avisa_y_no_inventa_otra_semana(self):
+        resultado = analizar_paginas([
+            pagina("15-21 DE MARZO | TEXTO 3"),
+            "Lectura complementaria\nLUNES 22 DE MARZO\nUna referencia",
+            pagina("29 DE MARZO A 4 DE ABRIL | TEXTO 4"),
+        ], 2027)
+        self.assertEqual([s["inicio"] for s in resultado["semanas"]], ["2027-03-15", "2027-03-29"])
+        self.assertIn("Del 22/03/2027 al 28/03/2027", resultado["advertencias"][-1])
+
+    def test_discurso_demostracion_y_analisis_se_distinguen_por_las_instrucciones(self):
+        for detalle, tipo, puestos in (
+            ("Discurso a cargo del presidente de la\nreunión.", "expositiva", ["Presidente"]),
+            ("Discurso. Ejemplo.", "expositiva", ["Estudiante"]),
+            ("Escenificación. Ejemplo.", "demostracion", ["Estudiante", "Ayudante"]),
+            ("Análisis con el\nauditorio.", "preguntas_respuestas", ["Encargado"]),
+        ):
+            with self.subTest(detalle=detalle):
+                texto = pagina().replace("Una escenificación ficticia.", detalle)
+                semana = analizar_paginas([texto], 2026)["semanas"][0]
+                p = next(p for p in semana["partes"] if p["titulo"].startswith("3."))
+                self.assertEqual(p["tipo_actividad"], tipo)
+                self.assertEqual([a["rol"] for a in p["asignaciones"]], puestos)
+
+    def test_no_pierde_espacios_ante_una_palabra_acentuada(self):
+        self.assertEqual(limpiar("Canci ´\nón para los ´\nángeles y por ´\nél"), "Canción para los ángeles y por él")
+        self.assertEqual(limpiar("¿C ´\nmmo? ¿Qu ´\ne?"), "¿Cómo? ¿Qué?")
+
+    def test_pie_de_imagen_a_la_izquierda_no_se_agrega_a_la_ultima_demostracion(self):
+        pdf = BytesIO()
+        lienzo = Canvas(pdf, pagesize=(700, 800))
+        lineas = pagina().splitlines()
+        for i, linea in enumerate(lineas[:3]):
+            lienzo.drawString(30, 760 - 20 * i, linea)
+        for i, linea in enumerate(lineas[3:7]):
+            lienzo.drawString(30, 540 - 20 * i, linea)
+        for i, linea in enumerate(lineas[7:10]):
+            lienzo.drawString(380, 710 - 20 * i, linea)
+        lienzo.drawString(30, 600, "Pie de imagen sobre la primera actividad.")
+        lienzo.showPage()
+        for i, linea in enumerate(lineas[10:]):
+            lienzo.drawString(30, 760 - 20 * i, linea)
+        lienzo.save()
+        semana = leer_pdf(pdf.getvalue(), 2026)["semanas"][0]
+        demo = next(p for p in semana["partes"] if p["tipo_actividad"] == "demostracion")
+        self.assertEqual(demo["texto"], "Una escenificación ficticia.")
+
+    def test_semana_sin_fecha_no_se_omite_como_material_complementario(self):
+        with self.assertRaisesMessage(ValueError, "fecha"):
+            analizar_paginas([pagina(), pagina("FECHA ILEGIBLE")], 2026)
 
     def test_encabezado_y_apertura_al_final_del_texto_no_contaminan_el_estudio(self):
         lineas = pagina().splitlines()
