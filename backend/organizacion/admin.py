@@ -1,17 +1,18 @@
 from config.admin_integridad import IntegridadAdmin
+from config.publicacion import PublicacionAdmin
 from django.contrib import admin
 from .models import Agasajo, Limpieza, Responsabilidad
 
 
 @admin.register(Agasajo)
-class AgasajoAdmin(IntegridadAdmin, admin.ModelAdmin):
+class AgasajoAdmin(PublicacionAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["fecha", "grupo", "estado"]
     list_filter = ["estado", "grupo"]
     autocomplete_fields = ["grupo"]
 
 
 @admin.register(Limpieza)
-class LimpiezaAdmin(IntegridadAdmin, admin.ModelAdmin):
+class LimpiezaAdmin(PublicacionAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_display = ["inicio", "fin", "grupo", "estado"]
     list_filter = ["estado", "grupo"]
     search_fields = ["grupo__nombre"]

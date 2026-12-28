@@ -15,6 +15,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.utils.crypto import salted_hmac
 from .pdf import pdf_legible
+from .publicacion import exigir_publicacion, puede_publicar
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -28,7 +29,7 @@ from reuniones.models import RequisitoPuesto
 from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from uuid import uuid4
 from organizacion.rotacion import datos_grupo
-from predicacion.forms import TrabajoForm, SalidaForm, TurnoExhibidorForm
+from predicacion.forms import LugarForm, TrabajoForm, SalidaForm, TurnoExhibidorForm
 from predicacion.models import Campania, ContactoExhibidor
 from predicacion.models import (
     Lugar,
@@ -50,7 +51,7 @@ from predicacion.privacidad import (
 )
 from django.core.exceptions import ValidationError as ErrorDjango
 
-# Campos explícitos. Cuentas/permisos y geometrías avanzadas permanecen en Admin.
+# Campos explícitos. Las cuentas y los permisos se gestionan en config.accesos.
 MODULOS = {
     "campanias": (
         Campania,
@@ -183,7 +184,7 @@ MODULOS = {
         Lugar,
         "Territorios y lugares",
         "Lugares de encuentro",
-        "nombre activo direccion enlace",
+        "nombre uso activo direccion enlace",
         "nombre",
     ),
     "territorios": (
@@ -368,6 +369,8 @@ def formulario(config, instance=None, data=None, user=None, *, solo_valores=Fals
     base = (
         ListaHabilitadosForm
         if model is ListaHabilitados
+        else LugarForm
+        if model is Lugar
         else TrabajoForm
         if model is TrabajoTerritorial
         else SalidaForm
@@ -398,12 +401,10 @@ def formulario(config, instance=None, data=None, user=None, *, solo_valores=Fals
     if model is TurnoExhibidor and data is not None:
         if instance is None:
             form.fields["participantes"].queryset = Persona.objects.filter(activo=True)
-            form.fields["lugar"].queryset = Lugar.objects.filter(activo=True)
         else:
             form.fields["participantes"].queryset = Persona.objects.filter(
                 Q(activo=True) | Q(pk__in=instance.participantes.values("pk"))
             )
-            form.fields["lugar"].queryset = Lugar.objects.filter(Q(activo=True) | Q(pk=instance.lugar_id))
     if not solo_valores and model in (Persona, RequisitoPuesto):
         campo = "nombramiento" if model is Persona else "requisito"
         form.fields[campo] = campo_nombramiento(
@@ -474,6 +475,7 @@ def descripcion(form, user):
                 {"valor": str(value), "etiqueta": str(label),
                  **({"inactiva": True} if value in getattr(field, "inactivos", ()) else {})}
                 for value, label in field.choices
+                if name != "estado" or value == "borrador" or puede_publicar(user, type(form.instance))
             ]
             tipo = "select"
         elif isinstance(field, forms.NullBooleanField):
@@ -559,6 +561,8 @@ def registro(obj, config, user=None, incluir_version_publicacion=False):
         "datos": datos,
         "version": version,
         **({"trasladada": obj.trasladada} if isinstance(obj, Persona) else {}),
+        **({"cuenta_vinculada": bool(obj.usuario_id)}
+           if isinstance(obj, Persona) and user and user.is_superuser else {}),
         **({"base": dict(Persona.Nombramiento.choices).get(obj.codigo)} if isinstance(obj, TipoNombramiento) else {}),
         **({"pdf_nombre": obj.pdf_nombre} if isinstance(obj, Anuncio) else {}),
         **({"version_publicacion": version_publicacion(obj)} if incluir_version_publicacion and isinstance(obj, Reunion) and obj.estado == "borrador" else {}),
@@ -666,9 +670,15 @@ def crear_turno(request, config):
             if lugar or not isinstance(nombre, str) or not nombre.strip():
                 raise ValidationError(f"Escribí el nombre de la ubicación {numero}.")
             nombre = nombre.strip()
-            if Lugar.objects.filter(nombre__iexact=nombre).exists():
-                raise ValidationError(f"«{nombre}» ya existe. Seleccionalo en la lista de lugares.")
-            alta = modelform_factory(Lugar, fields=["nombre"])(data={"nombre": nombre})
+            coincidencias = Lugar.objects.filter(nombre__iexact=nombre).exclude(uso=Lugar.Uso.PREDICACION)
+            if coincidencias.exists():
+                raise ValidationError(
+                    f"«{nombre}» ya existe. Elegilo de la lista o revisá su uso y estado en "
+                    "Administración → Lugares de Exhibidores."
+                )
+            alta = modelform_factory(Lugar, fields=["nombre", "uso"])(
+                data={"nombre": nombre, "uso": Lugar.Uso.EXHIBIDORES}
+            )
             if not alta.is_valid():
                 raise ValidationError(alta.errors)
             lugar = alta.save().pk
@@ -751,7 +761,8 @@ def lista(request, nombre):
                 return guardar(request, config, base=base)
         if config[0] is TurnoExhibidor and isinstance(request.data, dict) and "ubicaciones" in request.data:
             return crear_turno(request, config)
-        if config[0] in (Persona, Congregacion, TipoNombramiento, RequisitoPuesto, ListaHabilitados, Grupo, Integrante):
+        if config[0] in (Persona, Congregacion, TipoNombramiento, RequisitoPuesto, ListaHabilitados,
+                         Grupo, Integrante, Lugar, Salida, TurnoExhibidor):
             with transaction.atomic():
                 bloquear_edicion(config[0])
                 return guardar(request, config)
@@ -760,6 +771,17 @@ def lista(request, nombre):
     form = formulario(config, user=request.user)
     campos = descripcion(form, request.user)
     qs = config[0].objects.all()
+    if config[0] is Lugar:
+        uso = request.query_params.get("uso", "")
+        if uso in (Lugar.Uso.PREDICACION, Lugar.Uso.EXHIBIDORES):
+            qs = qs.filter(uso__in=(uso, Lugar.Uso.AMBOS))
+        elif uso in (Lugar.Uso.AMBOS, Lugar.Uso.PENDIENTE):
+            qs = qs.filter(uso=uso)
+        elif uso:
+            raise ValidationError("Seleccioná un uso válido para los lugares.")
+        form.initial["uso"] = "" if uso == Lugar.Uso.PENDIENTE else uso
+    if config[0] is Salida:
+        qs = qs.select_related("lugar")
     if config[0] is TurnoExhibidor:
         qs = qs.select_related("lugar").prefetch_related("participantes", "seguimientos")
     if config[0] is Manzana:
@@ -829,6 +851,14 @@ def lista(request, nombre):
         qs = qs.prefetch_related("seguimientos__sustituto")
     pager = Paginator(qs, 250 if vista_turnos else 50)
     page = pager.get_page(numero)
+    if config[0] in (Salida, TurnoExhibidor):
+        # Solo la fila que ya lo usaba puede conservar un punto fuera del catálogo.
+        opciones = next(c["opciones"] for c in campos if c["nombre"] == "lugar")
+        conocidos = {o["valor"] for o in opciones}
+        for obj in page:
+            if obj.lugar_id and str(obj.lugar_id) not in conocidos:
+                opciones.append({"valor": str(obj.lugar_id), "etiqueta": obj.lugar.nombre, "inactiva": True})
+                conocidos.add(str(obj.lugar_id))
     registros = []
     for obj in page:
         fila = registro(obj, config, request.user, incluir_version_publicacion=True)
@@ -958,6 +988,7 @@ def publicar_borradores(request, nombre):
         raise ValidationError("Esta sección no admite publicación por lote.")
     config = modulo(request, nombre, "change")
     modelo = config[0]
+    exigir_publicacion(request.user, modelo)
     seleccion = request.data.get("borradores", request.data.get("anuncios")) if isinstance(request.data, dict) else None
     if not isinstance(seleccion, list) or not 1 <= len(seleccion) <= 50:
         raise ValidationError("Selecciona entre 1 y 50 borradores.")
@@ -1029,6 +1060,8 @@ def publicar_borradores(request, nombre):
 
 def guardar(request, config, instance=None, base=None):
     comprobar_predicacion(request.user, request.data, config[0])
+    # ModelForm.is_valid() muta la instancia, conservar el estado original.
+    estado_previo = getattr(instance, "estado", "borrador")
     requerido_anterior = (
         instance.requerido if isinstance(instance, Asignacion) else None
     )
@@ -1193,6 +1226,10 @@ def guardar(request, config, instance=None, base=None):
             errores["tipo"] = ["El programa base debe ser del mismo tipo de reunión."]
         if errores:
             return Response({"errores": errores}, status=400)
+    if "estado" in form.cleaned_data and (
+        estado_previo != "borrador" or form.cleaned_data["estado"] != "borrador"
+    ):
+        exigir_publicacion(request.user, config[0])
     with transaction.atomic():
         bloquear_edicion(config[0])
         if (

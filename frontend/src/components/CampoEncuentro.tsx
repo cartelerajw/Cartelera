@@ -36,7 +36,7 @@ export function CampoEncuentro({ salida, lugares, numero, cambiar }: {
       >
         <option value="">Elegir lugar guardado…</option>
         {salida.lugar !== null && !lugares.some(lugar => lugar.id === salida.lugar) && (
-          <option value={salida.lugar}>Lugar guardado inactivo</option>
+          <option value={salida.lugar}>Lugar anterior · solo para esta salida</option>
         )}
         {lugares.map(lugar => (
           <option key={lugar.id} value={lugar.id}>

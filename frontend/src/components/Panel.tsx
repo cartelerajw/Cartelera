@@ -31,8 +31,17 @@ export interface Tarea {
   crear: boolean;
   editar: boolean;
   reutilizar: boolean;
+  usoInicial?: "predicacion" | "exhibidores";
 }
 const tareasPublicables = new Set(["anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"]);
+const usosLugar = [
+  ["predicacion", "Predicación"], ["exhibidores", "Exhibidores"], ["ambos", "Compartidos"],
+  ["pendiente", "Por clasificar"], ["", "Todos"],
+] as const;
+
+function etiquetaUsoLugar(uso: Valor) {
+  return uso === "ambos" ? "Ambas actividades" : usosLugar.find(([codigo]) => codigo === uso)?.[1] ?? "Por clasificar";
+}
 
 interface Campo {
   nombre: string;
@@ -53,6 +62,7 @@ export interface Registro {
   version_publicacion?: string;
   previstos?: number[];
   trasladada?: boolean;
+  cuenta_vinculada?: boolean;
   base?: string;
 }
 export interface Lista {
@@ -110,11 +120,13 @@ export function Panel({
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [revisionTareas, setRevisionTareas] = useState(0);
   const [tarea, setTarea] = useState<Tarea | null>(null);
+  const puedePublicar = !tarea || permisos?.publicacion?.[tarea.id] !== false;
   const [lista, setLista] = useState<Lista | null>(null);
   const [pagina, setPagina] = useState(1);
   const [buscar, setBuscar] = useState("");
   const [filtro, setFiltro] = useState("");
   const [ordenPersonas, setOrdenPersonas] = useState("nombre");
+  const [usoLugar, setUsoLugar] = useState("");
   const [filtrosTurnos, setFiltrosTurnos] = useState(filtrosIniciales);
   const vistaTurnos = tarea?.id === "exhibidores" && !contexto?.registro && !contexto?.nuevo;
   const [origen, setOrigen] = useState("local");
@@ -222,6 +234,7 @@ export function Panel({
       query.set("orden", ordenPersonas);
       if (!contexto) query.set("congregacion", origen);
     }
+    if (tarea.id === "lugares" && usoLugar) query.set("uso", usoLugar);
     if (contexto?.registro) query.set("registro", String(contexto.registro));
     if (contexto?.grupo) query.set("grupo", String(contexto.grupo));
     if (contexto?.soloBorradores) query.set("estado", "borrador");
@@ -242,7 +255,9 @@ export function Panel({
             const registro = r.registros.find(
               (v) => v.id === contexto.registro,
             );
-            if (registro) {
+            if (registro && !puedePublicar && registro.datos.estado !== "borrador") {
+              setError("Tu cuenta solo puede editar borradores de esta sección.");
+            } else if (registro) {
               setEdicion(registro);
               setValores(registro.datos);
               setFirmaInicial(firmaFormulario(registro.datos, r.campos));
@@ -254,7 +269,7 @@ export function Panel({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [tarea, pagina, filtro, ordenPersonas, origen, revision, vistaTurnos, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
+  }, [tarea, pagina, filtro, ordenPersonas, origen, usoLugar, revision, vistaTurnos, puedePublicar, contexto?.registro, contexto?.nuevo, contexto?.soloBorradores, contexto?.soloBajas, contexto?.tipo]);
   const cambiado = Boolean(
     edicion &&
       lista &&
@@ -292,6 +307,7 @@ export function Panel({
       setPagina(1);
       setFiltro("");
       setOrdenPersonas("nombre");
+      setUsoLugar(destino?.usoInicial ?? "");
       setFiltrosTurnos(filtrosIniciales);
       setOrigen("local");
       setFichas([]);
@@ -300,7 +316,8 @@ export function Panel({
       setError("");
     }
     devolverFocoEdicion(
-      destino ? "#titulo-tarea-administracion" : `#acceso-panel-${tarea?.id}`,
+      destino ? "#titulo-tarea-administracion" :
+        tarea?.usoInicial ? `#acceso-panel-lugares-${tarea.usoInicial}` : `#acceso-panel-${tarea?.id}`,
       "#buscar-tarea",
     );
   }
@@ -318,7 +335,8 @@ export function Panel({
   function abrir(registro: Registro | "nuevo") {
     if (!lista || !descartar()) return;
     setEdicion(registro);
-    const iniciales = registro === "nuevo" ? lista.iniciales : registro.datos;
+    const datos = registro === "nuevo" ? lista.iniciales : registro.datos;
+    const iniciales = tarea?.id === "lugares" && datos.uso === "pendiente" ? { ...datos, uso: "" } : datos;
     setValores(iniciales);
     setFirmaInicial(firmaFormulario(iniciales, lista.campos));
     setErrores({});
@@ -335,6 +353,7 @@ export function Panel({
       const datos = await obtener<Lista>(`/api/panel/limpieza/?registro=${id}`);
       const existente = datos.registros.find((registro) => registro.id === id);
       if (!existente) throw new Error("La asignación ya no está disponible. Vuelve a consultar la semana.");
+      if (!puedePublicar && existente.datos.estado !== "borrador") throw new Error("Tu cuenta solo puede editar borradores de limpieza.");
       setLista(datos);
       setEdicion(existente);
       setValores(existente.datos);
@@ -369,6 +388,8 @@ export function Panel({
       if (campo in nuevos) nuevos[campo] = "";
     }
     if ("territorios" in nuevos) nuevos.territorios = [];
+    if (lista?.campos.find(c => c.nombre === "lugar")?.opciones?.some(o =>
+      o.inactiva && o.valor === String(nuevos.lugar))) nuevos.lugar = "";
     if ("titulo" in nuevos) nuevos.titulo = "Programa por preparar";
     setBase(registro);
     setEdicion("nuevo");
@@ -388,7 +409,7 @@ export function Panel({
     }
     setValores((v) => ({ ...v, [nombre]: valor }));
   }
-  const admiteLote = Boolean(tarea?.editar && tareasPublicables.has(tarea.id));
+  const admiteLote = Boolean(puedePublicar && tarea?.editar && tareasPublicables.has(tarea.id));
   const seleccionados = admiteLote
     ? lista?.registros.filter((r) => r.datos.estado === "borrador" && seleccionBorradores.includes(r.id)) ?? []
     : [];
@@ -528,6 +549,7 @@ export function Panel({
       }
       setMensaje(
         baja ? "Anuncio dado de baja."
+        : tarea.id === "lugares" ? `Lugar guardado · ${etiquetaUsoLugar(valores.uso)}.`
         : base
           ? "Nuevo borrador creado. Revisa temas, partes y asignaciones antes de publicarlo."
           : estado === "publicado"
@@ -570,7 +592,7 @@ export function Panel({
       setFiltro("");
       setRevision(r => r + 1);
     }
-    return <NuevoTurno horario={contexto?.horario}
+    return <NuevoTurno horario={contexto?.horario} puedePublicar={puedePublicar}
       personas={opciones("participantes")} lugares={opciones("lugar")}
       puedeCrearLugar={!!tareas?.some(t => t.id === "lugares" && t.crear)}
       volver={contexto?.nuevo && onCerrar ? onCerrar : volverLista}
@@ -583,7 +605,8 @@ export function Panel({
         className="panel-formulario"
         onSubmit={(e) => {
           e.preventDefault();
-          if (tareasPublicables.has(tarea.id) && valores.estado === "publicado")
+          if (!puedePublicar) void guardar("borrador");
+          else if (tareasPublicables.has(tarea.id) && valores.estado === "publicado")
             confirmarPublicacion("individual");
           else void guardar();
         }}
@@ -598,6 +621,9 @@ export function Panel({
         {tarea.id === "nombramientos" && edicion !== "nuevo" && edicion.base && (
           <p className="aviso">Este nombramiento conserva las reglas de «{edicion.base}» aunque cambies su nombre.
             Para una función distinta, creá un nombramiento nuevo.</p>
+        )}
+        {tarea.id === "lugares" && edicion !== "nuevo" && edicion.datos.uso === "pendiente" && (
+          <p className="aviso">Este lugar está por clasificar. Elegí en qué actividad se usará antes de guardar.</p>
         )}
         {tarea?.id === "limpieza" && (
           <div role="status">
@@ -618,7 +644,7 @@ export function Panel({
               <button
                 key={existente.id}
                 type="button"
-                disabled={guardando}
+                disabled={guardando || (!puedePublicar && existente.estado !== "borrador")}
                 onClick={() => void abrirSemanaExistente(existente.id)}
               >
                 Abrir semana guardada {fechaLegible(existente.inicio)} ({existente.estado})
@@ -717,7 +743,7 @@ export function Panel({
             </div>
           )}
           {lista.campos
-            .filter((c) => !c.privado && (tarea.id !== "anuncios" || c.nombre !== "estado"))
+            .filter((c) => !c.privado && (c.nombre !== "estado" || (tarea.id !== "anuncios" && puedePublicar)))
             .map((campo) => campo.nombre === "miembros" ? (
               <IntegrantesGrupo
                 key={campo.nombre}
@@ -773,9 +799,9 @@ export function Panel({
           <div className="acciones">
             <button className="boton" type="submit">
               {abriendoSemana ? "Abriendo…" : guardando ? "Guardando…" :
-                tarea.id === "grupos" ? "Guardar grupo" : "Guardar cambios"}
+                !puedePublicar ? "Guardar borrador" : tarea.id === "grupos" ? "Guardar grupo" : "Guardar cambios"}
             </button>
-            {lista.campos.some((c) => c.nombre === "estado") && (
+            {puedePublicar && lista.campos.some((c) => c.nombre === "estado") && (
               <>
                 {(tarea.id !== "anuncios" || valores.estado === "borrador") && <button
                   className="boton secundario"
@@ -805,7 +831,7 @@ export function Panel({
                 </button>
               </>
             )}
-            {tarea.id === "anuncios" && edicion !== "nuevo" && edicion.datos.estado === "publicado" && (
+            {puedePublicar && tarea.id === "anuncios" && edicion !== "nuevo" && edicion.datos.estado === "publicado" && (
               <button className="boton secundario" type="button" onClick={() => confirmarPublicacion("baja")}>
                 Dar de baja
               </button>
@@ -865,7 +891,7 @@ export function Panel({
       id={`panel-tarea-${tarea?.id || "inicio"}`}
       className={`panel-trabajo admin-figma no-imprimir ${contexto ? "edicion-contextual" : ""}`}
     >
-      {tarea && tareasPublicables.has(tarea.id) && (
+      {tarea && puedePublicar && tareasPublicables.has(tarea.id) && (
         <dialog ref={dialogoPublicacion} className="historial-asignaciones anuncio-visor" aria-labelledby="titulo-confirmacion-panel">
           <h2 id="titulo-confirmacion-panel">{confirmacionPublicacion === "baja" ? "Confirmar baja" : "Confirmar publicación"}</h2>
           <p>{confirmacionPublicacion === "baja"
@@ -934,6 +960,24 @@ export function Panel({
       {tarea && (contexto ? <h2>{tarea.titulo}</h2> : (
         <h1 id="titulo-tarea-administracion" tabIndex={-1}>{tarea.titulo}</h1>
       ))}
+      {tarea?.id === "lugares" && <>
+        <div className="filtros-lugares" role="group" aria-label="Filtrar por uso">
+          {usosLugar.map(([codigo, titulo]) => (
+            <button type="button" key={codigo} aria-pressed={usoLugar === codigo}
+              disabled={!!edicion} onClick={() => {
+                setUsoLugar(codigo);
+                setPagina(1);
+                setMensaje("");
+              }}>{titulo}</button>
+          ))}
+        </div>
+        <p className="ayuda">
+          {usoLugar === "pendiente"
+            ? "Estos lugares no estarán disponibles en nuevas salidas o turnos hasta que les asignes un uso."
+            : "Los lugares compartidos aparecen tanto en Predicación como en Exhibidores."}{" "}
+          Cambiar el uso conserva las salidas y los turnos anteriores.
+        </p>
+      </>}
       {!contexto && permisos?.administracion && tarea?.crear && !edicion && !seleccionBorradores.length &&
         (tarea.id === "exhibidores" || tarea.id === "salidas") &&
         <ImportarPlanilla seccion={tarea.id === "salidas" ? "predicacion" : "exhibidores"}
@@ -970,7 +1014,7 @@ export function Panel({
           crear={tarea.crear ? () => (onEditarBorrador ?? abrir)("nuevo") : undefined}
           editar={tarea.editar ? onEditarBorrador ?? abrir : undefined}
           editando={edicion?.id} bloqueado={guardando || !!edicion}
-          publicar={() => confirmarPublicacion("lote")}
+          publicar={puedePublicar ? () => confirmarPublicacion("lote") : undefined}
           terminar={texto => {
             setMensaje(texto);
             setRevision(r => r + 1);
@@ -1095,6 +1139,7 @@ export function Panel({
           )}
           {personas ? (
             <ListaPersonas lista={lista} edicion={edicion} bloqueada={guardando || !!edicion}
+                accesos={!contexto && permisos?.accesos}
               fichas={fichas} seleccionar={nombramientos ? (r, marcada) => {
                 setMensaje("");
                 setFichas(actuales => marcada
@@ -1110,7 +1155,9 @@ export function Panel({
               <RenglonAdministrativo
                 key={r.id}
                 id={`registro-panel-${tarea.id}-${r.id}`}
-                titulo={tarea.id === "nombramientos" ? (
+                titulo={tarea.id === "lugares" ? (
+                  <>{r.titulo} <small className="uso-lugar" data-uso={r.datos.uso}>{etiquetaUsoLugar(r.datos.uso)}</small></>
+                ) : tarea.id === "nombramientos" ? (
                   <>{r.titulo} <small>{r.datos.activo ? "Activo" : "Inactivo"}</small></>
                 ) : admiteLote && r.datos.estado === "borrador" ? (
                   <label className="borrador-seleccion">
@@ -1125,7 +1172,7 @@ export function Panel({
                 ) : r.titulo}
                 editando={edicion !== null && edicion.id === r.id}
                 acciones={
-                  tarea.editar && (tarea.id === "anuncios" || tarea.id === "nombramientos" ? (
+                  tarea.editar && (puedePublicar || r.datos.estado === "borrador") && (tarea.id === "anuncios" || tarea.id === "nombramientos" ? (
                     <button className="boton secundario admin-lapiz editar-anuncio" type="button"
                       aria-label={`Editar ${r.titulo}`} disabled={guardando || !!edicion}
                       onClick={() => onEditarBorrador ? onEditarBorrador(r) : abrir(r)}>Editar</button>
@@ -1143,10 +1190,10 @@ export function Panel({
                     Ver personas de {r.titulo}
                   </button> : tarea.id === "nombramientos" ? null :
                   <>
-                    <p className="ayuda">{r.contexto}</p>
+                    {r.contexto && <p className="ayuda">{r.contexto}</p>}
                     <dl className="admin-valores">
                       {lista.campos
-                        .filter((c) => !c.privado)
+                        .filter((c) => !c.privado && (tarea.id !== "lugares" || c.nombre !== "uso"))
                         .map((c) => (
                           <div key={c.nombre}>
                             <dt>{c.etiqueta}</dt>
@@ -1198,7 +1245,8 @@ export function Panel({
   );
 }
 
-function ListaPersonas({ lista, edicion, bloqueada, editar, children, fichas, seleccionar }: {
+function ListaPersonas({ lista, edicion, bloqueada, editar, children, fichas, seleccionar, accesos }: {
+  accesos?: boolean;
   lista: Lista;
   edicion: Registro | null;
   bloqueada: boolean;
@@ -1258,6 +1306,10 @@ function ListaPersonas({ lista, edicion, bloqueada, editar, children, fichas, se
                     {editar && <td className="persona-acciones">
                       <button type="button" className="admin-lapiz" aria-label={`Editar ${r.titulo}`}
                         disabled={bloqueada || !!fichas.length} onClick={() => editar(r)}>Editar</button>
+                      {accesos && !r.trasladada && !r.datos.procedencia && !bloqueada && !fichas.length &&
+                        (r.datos.activo || r.cuenta_vinculada) &&
+                        <a className="vinculo-cuenta" href={`/panel/?accesos=usuarios&persona=${r.id}`}
+                          aria-label={`Gestionar cuenta de ${r.titulo}`}>Cuenta</a>}
                     </td>}
                   </>
                 )}

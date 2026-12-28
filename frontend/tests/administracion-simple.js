@@ -48,7 +48,9 @@ async base => {
     const page = await context.newPage();
     await page.route('**/api/**', async route => {
       const request = route.request();
-      const ruta = new URL(request.url()).pathname;
+      const url = new URL(request.url());
+      const ruta = url.pathname;
+      const uso = url.searchParams.get('uso');
       if (request.method() !== 'GET') {
         escrituras.push(`${request.method()} ${ruta}`);
         await route.fulfill({ status: 405, json: {} });
@@ -80,6 +82,13 @@ async base => {
             datos: { nombre: 'Persona FICTICIA', nombramiento: '' } }],
         },
         '/api/panel/grupos/': { campos: [], iniciales: {}, pagina: 1, total: 0, hay_mas: false, registros: [] },
+        '/api/panel/lugares/': {
+          campos: [{ nombre: 'uso', etiqueta: 'Uso', tipo: 'select', obligatorio: true, privado: false, ayuda: '',
+            opciones: [{ valor: 'predicacion', etiqueta: 'Predicación' }, { valor: 'exhibidores', etiqueta: 'Exhibidores' },
+              { valor: 'ambos', etiqueta: 'Ambas actividades' }] }],
+          iniciales: { uso: uso === 'pendiente' ? '' : uso }, pagina: 1, total: 1, hay_mas: false,
+          registros: [{ id: 4, titulo: 'Lugar ' + uso, contexto: '', version: 'v1', datos: { uso } }],
+        },
       };
       await route.fulfill(respuestas[ruta] ? { json: respuestas[ruta] } : { status: 404, json: {} });
     });
@@ -93,8 +102,9 @@ async base => {
     const boton = nombre => panel.getByRole('button', { name: nombre, exact: true });
     const personas = boton('Personas');
     await personas.waitFor();
-    comprobar('Las cuatro tareas principales están a la vista', (await Promise.all(
-      [personas, boton('Grupos'), boton('Integrantes de grupos'), boton('Lugares de encuentro')]
+    const lugares = ['Lugares de Predicación', 'Lugares de Exhibidores'];
+    comprobar('Las tareas principales y los dos accesos de lugares están a la vista', (await Promise.all(
+      [personas, boton('Grupos'), boton('Integrantes de grupos'), ...lugares.map(boton)]
         .map(control => control.isVisible()),
     )).every(Boolean));
 
@@ -110,7 +120,7 @@ async base => {
     await mas.press('Enter');
     comprobar('El teclado permite acceder al detalle de partes', await boton('Partes del programa').isVisible());
     comprobar('Cada tarea habilitada aparece una sola vez', (await Promise.all(
-      tareas.map(async t => await boton(t.titulo).count() === 1),
+      tareas.flatMap(t => t.id === 'lugares' ? lugares : [t.titulo]).map(async titulo => await boton(titulo).count() === 1),
     )).every(Boolean));
     comprobar('Los turnos se gestionan desde Predicación y mapa', await boton('Turnos de exhibidores').isVisible());
     comprobar('La portada y sus herramientas caben a 390 píxeles',
@@ -133,7 +143,24 @@ async base => {
     await buscar.fill('microfonos');
     comprobar('Busca por sinónimo sin tilde', await boton('Audio, video y acomodadores').isVisible() && !await personas.isVisible());
     await buscar.fill('esquina');
-    comprobar('Encuentra lugares buscando esquina', await boton('Lugares de encuentro').isVisible());
+    comprobar('Encuentra lugares de Predicación buscando esquina', await boton(lugares[0]).isVisible());
+    await boton(lugares[0]).click();
+    await boton('Editar Lugar predicacion').waitFor();
+    comprobar('El acceso a Predicación filtra el catálogo', await boton('Predicación').getAttribute('aria-pressed') === 'true');
+    await boton('Por clasificar').click();
+    await boton('Editar Lugar pendiente').click();
+    const uso = panel.locator('#panel-uso');
+    comprobar('Clasificar requiere elegir un uso válido', await uso.inputValue() === '' &&
+      await uso.evaluate(el => !el.checkValidity() && !Array.from(el.options).some(o => o.value === 'pendiente')));
+    await boton('Cancelar').click();
+    await boton('← Volver a Administración').click();
+    await buscar.fill('lugares exhibidores');
+    await boton(lugares[1]).click();
+    await boton('Editar Lugar exhibidores').waitFor();
+    await boton('Crear nuevo').click();
+    comprobar('El alta toma el uso del acceso a Exhibidores', await uso.inputValue() === 'exhibidores');
+    await boton('Cancelar').click();
+    await boton('← Volver a Administración').click();
     await buscar.fill('editar persona');
     comprobar('Encuentra personas por la acción', await personas.isVisible());
     await buscar.fill('partes');
@@ -193,7 +220,7 @@ async base => {
     await predicacion.waitFor();
     const principales = limitada.getByRole('navigation', { name: 'Tareas de edición', exact: true });
     comprobar('El catálogo limitado ofrece solo las tareas principales que puede editar', (await Promise.all(
-      ['Grupos', 'Integrantes de grupos', 'Lugares de encuentro'].map(async name =>
+      ['Grupos', 'Integrantes de grupos', ...lugares].map(async name =>
         await principales.getByRole('button', { name, exact: true }).count() === 0),
     )).every(Boolean));
     await limitada.locator('summary').filter({ hasText: /^Más herramientas$/ }).press('Enter');

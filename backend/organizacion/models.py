@@ -20,6 +20,7 @@ class Limpieza(models.Model):
         ordering = ["inicio", "pk"]
         verbose_name = "semana de limpieza"
         verbose_name_plural = "limpieza"
+        permissions = [("publicar_limpieza", "Puede publicar y corregir semanas de limpieza")]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(fin__gte=models.F("inicio")),
@@ -69,6 +70,7 @@ class Agasajo(models.Model):
         ordering = ["fecha"]
         verbose_name = "agasajo de oradores"
         verbose_name_plural = "agasajos de oradores"
+        permissions = [("publicar_agasajo", "Puede publicar y corregir agasajos")]
 
     def clean(self):
         if self.fecha and self.fecha.weekday() != 6:
@@ -93,6 +95,7 @@ class Anuncio(models.Model):
         ordering = ["-fecha", "-pk"]
         verbose_name = "anuncio"
         verbose_name_plural = "anuncios"
+        permissions = [("publicar_anuncio", "Puede publicar y corregir anuncios")]
 
     def clean(self):
         if self.fecha and self.visible_hasta and self.visible_hasta < self.fecha:

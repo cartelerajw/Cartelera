@@ -210,6 +210,9 @@ export interface Pagina {
 }
 export interface Permisos {
   administracion?: boolean;
+  accesos?: boolean;
+  publicacion?: Record<string, boolean>;
+  retiro?: Record<string, boolean>;
   traslados?: boolean;
   edicion?: Record<string, boolean>;
   creacion?: Record<string, boolean>;
@@ -224,6 +227,7 @@ export interface Ficha {
   email: string;
   cuenta_vinculada?: boolean;
   puede_vincular_cuenta?: boolean;
+  gestiona_accesos?: boolean;
   grupos: Registro[];
   salidas: Registro[];
   exhibidores: Registro[];

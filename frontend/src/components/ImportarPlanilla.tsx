@@ -16,12 +16,12 @@ const guias = {
   },
   predicacion: {
     nombre: "Predicación",
-    ayuda: "Una fila por salida. En modalidad escribí presencial o telefónica. Para las presenciales elegí un lugar registrado o escribí la esquina en encuentro.",
+    ayuda: "Una fila por salida. En modalidad escribí presencial o telefónica. Para las presenciales elegí un lugar de Predicación o compartido, o escribí la esquina en encuentro.",
     ejemplo: "Usá horas en punto o y media. Separá los códigos de territorios con |, por ejemplo 1 | 2.",
   },
   exhibidores: {
     nombre: "Exhibidores",
-    ayuda: "Una fila por fecha, horario y lugar registrado. Para añadir otro punto simultáneo repetí la fecha y las horas en una fila nueva.",
+    ayuda: "Una fila por fecha, horario y lugar de Exhibidores o compartido. Para añadir otro punto simultáneo repetí la fecha y las horas en una fila nueva.",
     ejemplo: "Separá participantes con | o dejalos pendientes. El cupo predeterminado es 2. Evento y lluvia (sí o no) son opcionales.",
   },
 };

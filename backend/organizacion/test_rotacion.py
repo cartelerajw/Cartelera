@@ -130,6 +130,7 @@ class RotacionTests(TestCase):
         self.assertEqual(viejo.grupo_id, self.grupos[0].pk)
 
     def test_publicacion_explicita_y_catalogo_vigente(self):
+        self.user.user_permissions.add(Permission.objects.get(codename="publicar_limpieza"))
         registro = self.crear().json()["registro"]
         self.assertEqual(self.client.get("/api/limpieza/?desde=2026-11-23&hasta=2026-11-29").json()["total"], 0)
         response = self.client.put(f"/api/panel/limpieza/{registro['id']}/",

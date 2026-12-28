@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { consultarSesion, leerTokenCsrf } from "../lib/api";
 import type { Sesion } from "../lib/api";
 import { configurarCartelera, esDemostracionPages, obtener, perfil, secciones } from "../lib/cartelera";
@@ -9,6 +9,7 @@ import { Panel } from "../components/Panel";
 import { Portada } from "../components/Portada";
 import { IconoCabecera, NavegacionCabecera } from "../components/NavegacionCabecera";
 import { antesDeNavegar } from "../lib/useCambiosPendientes";
+const Accesos = lazy(() => import("../components/Accesos"));
 function seccionActual(): Seccion {
   const value = window.location.hash.slice(1).split("?")[0];
   if (
@@ -225,6 +226,17 @@ export function App() {
           <section>
             <h1>Página no disponible</h1>
             <a href="#inicio">Volver al inicio</a>
+          </section>
+        ) : seccion === "panel" && new URLSearchParams(location.search).has("accesos") ? (
+          !permisos && !errorSesion ? <p role="status">Comprobando permisos…</p> :
+          permisos?.accesos ? (
+            <Suspense fallback={<p role="status">Cargando accesos…</p>}>
+              <Accesos />
+            </Suspense>
+          ) : <section>
+            <h1>Accesos</h1>
+            <p>Esta sección requiere una cuenta de superusuario.</p>
+            <a href="/panel/">Volver a Administración</a>
           </section>
         ) : seccion === "panel" ? (
           <Panel permisos={permisos} />

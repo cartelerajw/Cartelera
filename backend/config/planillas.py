@@ -102,7 +102,9 @@ class Catalogos:
             personas = personas.filter(procedencia=None)
         self.fuentes = {
             "persona": personas.values_list("nombre", "pk"),
-            "lugar": Lugar.objects.filter(activo=True).values_list("nombre", "pk"),
+            "lugar": Lugar.disponibles(
+                Lugar.Uso.EXHIBIDORES if seccion == "exhibidores" else Lugar.Uso.PREDICACION
+            ).values_list("nombre", "pk"),
             "territorio": Territorio.objects.filter(activo=True).values_list("codigo", "pk"),
         }
         self.indices = {}

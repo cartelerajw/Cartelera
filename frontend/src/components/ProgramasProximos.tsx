@@ -3,12 +3,14 @@ import { coincideBusquedaPrograma, fechaLegible, fechaLocal, obtener, sumarDias 
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 
 type Programa = { id: number; fecha: string; titulo: string; estado: string };
-export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, editar }: {
+export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, editar, puedePublicar, puedeRetirar }: {
   tipo: "entre_semana" | "publica";
   revision: number;
   busqueda: string;
   cambiarBusqueda: (valor: string) => void;
   editar: (id: number) => void;
+  puedePublicar: boolean;
+  puedeRetirar: boolean;
 }) {
   const [programas, setProgramas] = useState<Programa[]>([]);
   const [error, setError] = useState("");
@@ -53,6 +55,12 @@ export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, e
     {!cargando && !error && buscando && <p role="status">{visibles.length === 0 ? "No hay programas que coincidan con la búsqueda."
       : visibles.length === 1 ? "1 programa encontrado" : `${visibles.length} programas encontrados`}</p>}
     {!cargando && !error && !buscando && !visibles.length && <p>No hay programas para esta semana o las siguientes. Podés crear uno o buscar en los programas anteriores.</p>}
-    {visibles.map(p => <article key={p.id}><div><strong>{fechaLegible(p.fecha)}</strong><p>{p.titulo} · {p.estado === "borrador" ? "Borrador · aún no visible al público" : p.estado}</p></div><button type="button" onClick={() => editar(p.id)}>Editar</button></article>)}
+    {visibles.map(p => <article key={p.id}>
+      <div><strong>{fechaLegible(p.fecha)}</strong><p>{p.titulo} · {p.estado === "borrador" ? "Borrador · aún no visible al público" : p.estado}</p></div>
+      {(puedePublicar || puedeRetirar || p.estado === "borrador") &&
+        <button type="button" onClick={() => editar(p.id)}>
+          {!puedePublicar && p.estado !== "borrador" ? "Retirar o cancelar" : "Editar"}
+        </button>}
+    </article>)}
   </section>;
 }

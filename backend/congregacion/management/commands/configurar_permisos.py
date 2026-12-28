@@ -4,7 +4,13 @@ from django.db import transaction
 
 
 class Command(BaseCommand):
-    help = "Crea grupos funcionales sin asignar usuarios ni otorgar superusuario."
+    help = "Crea los roles que falten y conserva los permisos personalizados de los demás."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--restablecer", action="store_true",
+            help="Sustituir los permisos de los cinco roles base por sus valores iniciales.",
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -38,7 +44,9 @@ class Command(BaseCommand):
             ],
         }
         for name, models in roles.items():
-            group, _ = Group.objects.get_or_create(name=name)
+            group, creado = Group.objects.get_or_create(name=name)
+            if not creado and not options["restablecer"]:
+                continue
             wanted = set()
             for label in models:
                 app, model = label.split(".")
@@ -63,20 +71,29 @@ class Command(BaseCommand):
                         content_type__app_label=app, codename=f"view_{model}"
                     ).pk
                 )
+            extras = {
+                "Reuniones": ("reuniones", [
+                    "publicar_reunion", "quitar_componentes_borrador", "retirar_programa",
+                ]),
+                "Predicación": ("predicacion", [
+                    "publicar_salida", "publicar_turnoexhibidor", "quitar_salidas_borrador", "retirar_salidas",
+                ]),
+                "Organización": ("organizacion", ["publicar_limpieza"]),
+            }
+            if name in extras:
+                app, codigos = extras[name]
+                wanted.update(
+                    Permission.objects.get(content_type__app_label=app, codename=codigo).pk
+                    for codigo in codigos
+                )
             group.permissions.set(wanted)
-            if name == "Reuniones":
-                group.permissions.add(*Permission.objects.filter(content_type__app_label="reuniones", codename__in=["quitar_componentes_borrador", "retirar_programa"]))
-            if name == "Predicación":
-                group.permissions.add(*Permission.objects.filter(content_type__app_label="predicacion", codename__in=["quitar_salidas_borrador", "retirar_salidas"]))
-        reader, _ = Group.objects.get_or_create(name="Consulta privada")
-        reader.permissions.set(
-            Permission.objects.filter(
-                codename__in=[
-                    "consultar_informacion_privada",
-                    "consultar_acceso_virtual",
-                ]
+        reader, creado = Group.objects.get_or_create(name="Consulta privada")
+        if creado or options["restablecer"]:
+            reader.permissions.set(
+                Permission.objects.filter(
+                    codename__in=["consultar_informacion_privada", "consultar_acceso_virtual"]
+                )
             )
-        )
         self.stdout.write(
             self.style.SUCCESS(
                 "Grupos funcionales configurados. Los editores trabajan en la cartelera; activa «Es personal» solo para encargados con administración."

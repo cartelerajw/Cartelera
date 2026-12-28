@@ -71,7 +71,7 @@ Utiliza las acciones de cada sección para el trabajo habitual. Administración 
 
 1. **Personas:** registra nombres, conserva homónimos como personas distintas y desactiva a quienes ya no están vigentes. Teléfono y correo son privados. No crees cuentas automáticamente para cada persona.
 2. **Grupos:** elige superintendente y auxiliar; añade integrantes. Desactiva una pertenencia anterior en vez de borrarla. Esta lista representa composición actual y pertenencias anteriores conocidas; no inventa fechas de cambios.
-3. **Lugares y territorios:** registra nombre público y dirección/enlace privados por separado. Los códigos de territorio son texto, incluido «Aislado». Las manzanas son puntos identificados por territorio y etiqueta; no son polígonos.
+3. **Lugares y territorios.** Elegí el uso de cada lugar al crearlo. El nombre y la dirección son públicos y el enlace es privado. Los códigos de territorio son texto, incluido «Aislado». Cada manzana se identifica por territorio y etiqueta.
 4. **Salidas y conductores:** completa fecha con año, hora, modalidad, lugar si es presencial, conductor, auxiliar opcional y territorios. Los teléfonos de una salida pueden conservar valores de esa asignación sin sobrescribir la ficha personal. Los editores pueden consultar borradores en la sección de conductores.
 5. **Exhibidores:** crea un turno de un solo día con inicio anterior al fin, lugar y participantes. Publica cuando esté listo.
 6. **Reuniones:** desde Vida y Ministerio o Reunión pública abre **Nuevo programa** o **Editar**. Prepara fecha, hora, partes, duraciones, puestos, participantes y apoyo en una sola pantalla. Los puestos sin persona se conservan en borrador. Usa la vista previa antes de publicar. Puedes comenzar vacío, desde una plantilla flexible o desde otro programa, sin modificar el original.
@@ -81,7 +81,28 @@ Utiliza las acciones de cada sección para el trabajo habitual. Administración 
 
 Las relaciones con personas, lugares y territorios usados están protegidas frente a borrados. Los grupos de editores creados por el proyecto no reciben permisos de eliminación. El superusuario puede realizar operaciones adicionales; úsalo para administrar cuentas y permisos, no como cuenta habitual de todos los editores.
 
-## Permisos
+### Lugares de Predicación y de Exhibidores
+
+En **Administración → Predicación y mapa**, abrí **Lugares de Predicación** o **Lugares de Exhibidores**. Al crear un lugar se propone la actividad elegida. Si el mismo punto sirve para las dos, seleccioná **Ambas actividades** y guardalo una sola vez. Los lugares que crees al preparar un turno quedan asignados a Exhibidores.
+
+El filtro **Compartidos** muestra los lugares de ambas actividades. **Todos** permite revisar el catálogo completo. La actualización clasifica los lugares ya registrados según sus salidas y turnos, incluidos los borradores. Los puntos sin referencias quedan en **Por clasificar**. Editá cada uno, elegí su **Uso** y guardá para habilitarlo en nuevas asignaciones.
+
+Cambiar el uso o desactivar el lugar conserva su vínculo con los programas existentes. Al elegir un lugar para una nueva salida o turno solo se ofrecen los activos de esa actividad y los compartidos. Ambos listados se administran con los permisos de **Lugares de encuentro**.
+
+## Usuarios, roles y permisos
+
+Con una cuenta de superusuario activa y con acceso administrativo, abrí **Administración → Congregación**. También podés buscar «usuarios» o «roles» en el buscador de tareas.
+
+- En **Usuarios**, creá una cuenta o elegí **Editar**. Podés buscar por usuario, nombre de persona o rol. Elegí la ficha por su nombre y número, asigná uno o varios roles y guardá. Una cuenta sin ficha también puede iniciar sesión. Al editar, dejá las dos contraseñas vacías para conservar la actual.
+- En **Personas → Cuenta**, abrí el usuario vinculado. Si todavía no hay vínculo, podés seleccionar una cuenta existente sin ficha o crear una para esa persona. Las fichas externas, trasladadas u ocupadas no están disponibles para vínculos nuevos. Una ficha inactiva conserva su vínculo previo y no se puede elegir para uno nuevo.
+- En **Roles y permisos**, elegí **Crear rol** o **Editar**. La matriz corresponde a los grupos de permisos de Django. Los grupos de predicación, los nombramientos y las listas de habilitados se mantienen por separado. Las casillas suman permisos entre todos los roles y los permisos individuales de la cuenta. Al guardar un rol, el cambio afecta a todos sus usuarios.
+- **Cuenta activa** controla el ingreso, sin borrar el historial ni la ficha. **Acceso a Administración** habilita el panel según los permisos asignados. La gestión de superusuarios, permisos individuales y permisos fuera de la matriz sigue en **Configuración avanzada**. El editor integrado conserva esos permisos.
+
+**Publicar** permite publicar y modificar lo ya publicado en reuniones, salidas, turnos de exhibidores, limpieza, agasajo y anuncios. Para preparar reuniones sin publicarlas, otorgá **Ver** en Personas y **Ver**, **Crear** y **Editar** en Reuniones, Partes del programa, Personas asignadas a partes y Audio, video y acomodadores. Revisá que ningún otro rol ni permiso individual conceda la publicación. Retirar programas, quitar componentes de borradores y consultar información privada tienen permisos específicos. **Eliminar** concede el permiso de eliminación de Django, sujeto a las restricciones de cada registro.
+
+Si dos responsables cambian los mismos datos, actualizá la lista y revisá la versión vigente antes de volver a guardar. Las cuentas, los vínculos y los roles pertenecen a la congregación activa.
+
+### Roles iniciales
 
 Desde `backend`, ejecutar después de las migraciones:
 
@@ -89,21 +110,21 @@ Desde `backend`, ejecutar después de las migraciones:
 .\.venv\Scripts\python.exe manage.py configurar_permisos
 ```
 
-El comando puede repetirse: restablece los permisos de estos grupos a su definición. No asigna usuarios ni superusuario.
+El comando crea los roles que faltan y conserva la configuración de los existentes. La opción `--restablecer` reemplaza los permisos personalizados de los cinco grupos base por los predeterminados. El comando no asigna usuarios ni concede superusuario. Al actualizar una instalación, la migración de publicación conserva el acceso previo de quienes ya podían crear o cambiar cada tipo de programa, tanto por rol como por permiso individual.
 
 | Grupo de permisos | Acceso |
 |---|---|
 | Catálogos | Ver, crear y editar personas, grupos, pertenencias, lugares, territorios y puntos de manzana. |
-| Predicación | Ver, crear y editar salidas, exhibidores, trabajo territorial y restricciones. |
-| Reuniones | Ver, crear y editar reuniones, partes, asignaciones y apoyo. |
-| Organización | Ver, crear y editar limpieza, responsabilidades y precursores. |
+| Predicación | Ver, crear y editar salidas, exhibidores, trabajo territorial y restricciones. Publicar salidas y turnos de exhibidores. Retirar salidas y quitarlas de borradores. |
+| Reuniones | Ver, crear y editar reuniones, partes, asignaciones y apoyo. Publicar y retirar programas y quitar componentes de borradores. |
+| Organización | Ver, crear y editar limpieza, responsabilidades y precursores. Publicar limpieza. |
 | Consulta privada | Consultar direcciones/documentación privada de predicación y acceso virtual de reuniones en React. No habilita edición ni acceso a borradores. |
 
 Los editores trabajan con una cuenta activa y permisos funcionales; no necesitan **Es personal**. La lectura de nombres para seleccionar participantes no concede por sí sola acceso al catálogo completo de contactos. Reserva **Es personal** para encargados con acceso a Administración y Django Admin; ese atributo no concede por sí solo permisos funcionales. Los permisos privados se conceden por separado. Las listas de teléfonos por manzana tienen una regla más estricta: solo el conductor asignado a una salida telefónica publicada puede consultarlas el día de esa salida, según Montevideo, sin excepción por ser administrador.
 
 ## Ficha individual
 
-Crea una cuenta Django para quien necesite su ficha. En **Personas**, vincula esa cuenta mediante **Cuenta para su ficha**. Cambiar ese vínculo exige permiso de cambiar usuarios Django; un editor de personas por sí solo no puede reasignar cuentas. Una cuenta se vincula a una sola persona. No hace falta que tenga acceso administrativo.
+Cada cuenta se vincula con una sola persona y cada ficha admite una sola cuenta. El vínculo también se puede editar en **Configuración avanzada → Personas → Cuenta para su ficha** con los permisos para cambiar personas y usuarios de Django. La persona que consulta su propia ficha puede hacerlo sin acceso administrativo.
 
 En **Mi ficha**, la persona ve su nombre, teléfono, correo, grupos activos y asignaciones publicadas del periodo, además de responsabilidades vigentes. El servidor obtiene la identidad desde la sesión. Cambiar un nombre o ID en la URL no permite leer la ficha de otra persona. Si no hay vínculo o la persona está inactiva, se muestra que la ficha no está disponible.
 

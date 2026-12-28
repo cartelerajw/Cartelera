@@ -1,4 +1,5 @@
-export function PieEdicionPrograma({ estado, guardar, revisar }: {
+export function PieEdicionPrograma({ estado, guardar, revisar, puedePublicar }: {
+  puedePublicar: boolean;
   estado: string;
   guardar?: () => void;
   revisar: () => void;
@@ -12,8 +13,8 @@ export function PieEdicionPrograma({ estado, guardar, revisar }: {
             Guardar cambios
           </button>
         )}
-        <button type="button" aria-label="Revisar para publicar desde el final de la hoja" onClick={revisar}>
-          Revisar para publicar
+        <button type="button" aria-label={puedePublicar ? "Revisar para publicar desde el final de la hoja" : "Vista previa desde el final de la hoja"} onClick={revisar}>
+          {puedePublicar ? "Revisar para publicar" : "Vista previa"}
         </button>
       </div>
     </div>

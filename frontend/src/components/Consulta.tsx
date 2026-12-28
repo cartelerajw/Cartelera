@@ -102,6 +102,9 @@ export function Consulta({
     permisos.edicion.integrantes && permisos.creacion?.integrantes;
   const puedeEditar = Boolean(tareaPagina && permisos?.edicion?.[tareaPagina]);
   const puedeCrear = Boolean(tareaPagina && permisos?.creacion?.[tareaPagina]);
+  const puedePublicar = !tareaPagina || permisos?.publicacion?.[tareaPagina] !== false;
+  const puedeRetirar = (tareaPagina === "reuniones" || tareaPagina === "salidas") &&
+    permisos?.retiro?.[tareaPagina] !== false;
   const tipoPagina = seccion === "reunion-publica" ? "publica" : "entre_semana";
   const paginaDeReuniones = seccion === "entre-semana" || seccion === "reunion-publica";
   function editar(r?: Registro) {
@@ -386,7 +389,7 @@ export function Consulta({
                 Ver borradores
               </button>
             )}
-            {puedeEditar && seccion === "anuncios" && (
+            {puedeEditar && puedePublicar && seccion === "anuncios" && (
               <button type="button" id="ver-bajas-anuncios" className="boton secundario"
                 onClick={() => setEdicion({ tarea: "anuncios", soloBajas: true })}>
                 Ver bajas
@@ -428,6 +431,7 @@ export function Consulta({
       </header>
       {!edicion && puedeEditar && paginaDeReuniones && (
         <ProgramasProximos key={seccion} tipo={tipoPagina} revision={revision}
+          puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
           busqueda={busquedaProgramas} cambiarBusqueda={setBusquedaProgramas}
           editar={id => setEdicion({ tarea: "reuniones", tipo: tipoPagina, registro: id, desdeListado: true })} />
       )}
@@ -436,6 +440,7 @@ export function Consulta({
           {edicion.tarea === "reuniones" && !edicion.soloBorradores ? (
             <EditorReunion
               key={`reunion-${edicion.registro || "nuevo"}`}
+              puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
               integrado
               tipo={edicion.tipo || tipoPagina}
               registroInicial={edicion.registro}
@@ -447,6 +452,7 @@ export function Consulta({
           ) : edicion.tarea === "salidas" && !edicion.soloBorradores ? (
             <EditorPredicacion
               integrado
+              puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
               fechaInicial={edicion.fecha || periodo.desde}
               volver={cerrarEdicion}
               onGuardado={() => setRevision((r) => r + 1)}
@@ -454,6 +460,7 @@ export function Consulta({
           ) : (
             <Panel
               key={edicion.soloBorradores ? "borradores" : "editor"}
+              permisos={permisos}
               contexto={edicion}
               onVerBorradores={seccion === "exhibidores" && puedeEditar
                 ? () => setEdicion({ tarea: "exhibidores", soloBorradores: true }) : undefined}
@@ -597,7 +604,7 @@ export function Consulta({
                   <CarteleraExhibidores registros={datos.resultados} permisos={permisos} periodo={periodo}
                     actualizado={turno => setDatos(prev => prev && ({ ...prev,
                       resultados: prev.resultados.map(r => r.id === turno.id ? turno : r) }))}
-                    editar={puedeEditar ? editar : undefined}
+                    editar={puedeEditar && puedePublicar ? editar : undefined}
                     crear={puedeCrear ? horario => setEdicion({ tarea: "exhibidores", nuevo: true, horario }) : undefined} />
                 ) : seccion === "responsabilidades" ? (
                   <ResponsabilidadesResumen registros={datos.resultados} editar={puedeEditar ? editar : undefined} />
@@ -617,13 +624,15 @@ export function Consulta({
                           siguiente={r.id === siguienteApoyo}
                           semanaActual={r.id === rotacionActual?.id}
                         />}
-                        {!edicion && puedeEditar && (!esRotacion || r.id > 0) && (
+                        {!edicion && puedeEditar && (!esRotacion || r.id > 0) &&
+                          (puedePublicar || puedeRetirar || r.estado === "borrador") && (
                           <div className="acciones no-imprimir editar-registro">
                             <button
                               className="enlace-boton"
                               onClick={() => editar(r)}
                             >
-                              {tareaPagina === "salidas"
+                              {!puedePublicar && r.estado !== "borrador" ? "Retirar o cancelar"
+                                : tareaPagina === "salidas"
                                 ? "Editar esta semana"
                                 : integraMiembros ? "Editar grupo e integrantes" : "Editar"}
                             </button>

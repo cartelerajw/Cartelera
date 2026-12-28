@@ -1,0 +1,260 @@
+"""Cuentas y roles de la sede actual. No se crean fichas ni se deducen vínculos."""
+
+import json
+
+from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
+from django.contrib.auth.models import Group, Permission, User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Prefetch, Q
+from django.utils.crypto import constant_time_compare, salted_hmac
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_variables
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import JSONParser
+from rest_framework.response import Response
+
+from congregacion.models import Persona
+from .instancia import actual
+from .panel import MODULOS, bloquear_edicion
+
+
+def administra_accesos(user):
+    return user.is_active and user.is_staff and user.is_superuser
+
+
+class Conflicto(Exception):
+    pass
+
+
+def _firma(*datos):
+    return salted_hmac(
+        "cartelera.accesos",
+        json.dumps([actual().esquema, *datos], sort_keys=True),
+        algorithm="sha256",
+    ).hexdigest()
+
+
+def _codigo(permiso):
+    return f"{permiso.content_type.app_label}.{permiso.codename}"
+
+
+def _catalogo():
+    # Solo los modelos operativos del panel. Los permisos de auth, administración,
+    # sesiones y otros modelos internos no se ofrecen como casillas delegables.
+    acciones = {"ver": "view", "crear": "add", "editar": "change",
+                "publicar": "publicar", "eliminar": "delete"}
+    matriz, especiales, disponibles = [], [], {}
+    permisos = {
+        (p.content_type.app_label, p.content_type.model, p.codename): p
+        for p in Permission.objects.select_related("content_type").filter(
+            content_type__app_label__in={m._meta.app_label for m, *_ in MODULOS.values()}
+        )
+    }
+    for modelo, area, nombre, *_ in MODULOS.values():
+        meta = modelo._meta
+        fila = {}
+        for titulo, accion in acciones.items():
+            codigo = f"{accion}_{meta.model_name}"
+            permiso = permisos.get((meta.app_label, meta.model_name, codigo))
+            if permiso and (accion in meta.default_permissions or codigo in dict(meta.permissions)):
+                fila[titulo] = _codigo(permiso)
+                disponibles[_codigo(permiso)] = permiso.pk
+        if fila:
+            matriz.append({"area": area, "nombre": nombre, "acciones": fila})
+        for codigo, descripcion in meta.permissions:
+            permiso = permisos.get((meta.app_label, meta.model_name, codigo))
+            if permiso and _codigo(permiso) not in disponibles:
+                especiales.append({"area": area, "codigo": _codigo(permiso), "nombre": str(descripcion)})
+                disponibles[_codigo(permiso)] = permiso.pk
+    return matriz, especiales, disponibles
+
+
+def _grupos():
+    return Group.objects.prefetch_related(
+        "permissions__content_type", Prefetch("user_set", queryset=User.objects.only("pk"))
+    )
+
+
+def _rol(rol, disponibles):
+    permisos = sorted(_codigo(p) for p in rol.permissions.all())
+    miembros = sorted(u.pk for u in rol.user_set.all())
+    return {
+        "id": rol.pk, "nombre": rol.name,
+        "version": _firma("rol", rol.pk, rol.name, permisos, miembros),
+        "usuarios": len(miembros),
+        "permisos": [p for p in permisos if p in disponibles],
+        "adicionales": [p for p in permisos if p not in disponibles],
+    }
+
+
+def _usuario(cuenta, persona):
+    datos = {
+        "id": cuenta.pk, "usuario": cuenta.username, "activo": cuenta.is_active,
+        "personal": cuenta.is_staff, "superusuario": cuenta.is_superuser,
+        "persona": persona, "roles": sorted(g.pk for g in cuenta.groups.all()),
+        "directos": sorted(_codigo(p) for p in cuenta.user_permissions.all()),
+    }
+    return {**datos, "version": _firma("usuario", datos, cuenta.password)}
+
+
+def _datos(user, catalogo):
+    matriz, especiales, disponibles = catalogo
+    personas = Persona.objects.filter(
+        Q(activo=True, trasladada=False, procedencia__isnull=True) | Q(usuario__isnull=False)
+    ).values("id", "nombre", "activo", "usuario_id")
+    vinculadas = {p["usuario_id"]: p["id"] for p in personas if p["usuario_id"]}
+    usuarios = User.objects.order_by("username").prefetch_related("groups", "user_permissions__content_type")
+    return {
+        "actual": user.pk,
+        "personas": [{k: p[k] for k in ("id", "nombre", "activo")} for p in personas],
+        "usuarios": [_usuario(u, vinculadas.get(u.pk)) for u in usuarios],
+        "roles": [_rol(g, disponibles) for g in _grupos().order_by("name")],
+        "matriz": matriz, "especiales": especiales,
+    }
+
+
+def _id(valor):
+    return type(valor) is int and 0 < valor <= 2147483647
+
+
+def _validar(datos):
+    if not isinstance(datos, dict) or datos.get("tipo") not in ("rol", "usuario"):
+        raise ValidationError("Elegí un usuario o un rol.")
+    campos = {"tipo", "id", "version"}
+    if datos["tipo"] == "rol":
+        campos.update({"nombre", "permisos"})
+    else:
+        campos.update({"usuario", "clave", "activo", "personal", "persona", "roles", "versiones"})
+    if set(datos) != campos or not isinstance(datos["version"], str):
+        raise ValidationError("Revisá los campos enviados.")
+    if datos["id"] is not None and not _id(datos["id"]):
+        raise ValidationError("Identificador inválido.")
+    if datos["id"] is None and datos["version"]:
+        raise ValidationError("Volvé a abrir el formulario de alta.")
+
+
+def _verificar(datos, actual):
+    if not constant_time_compare(datos["version"], actual["version"]):
+        raise Conflicto("Este registro cambió. Actualizá la lista y revisá los cambios antes de guardar.")
+
+
+def _guardar_rol(datos, disponibles):
+    nombres = datos["permisos"]
+    if not isinstance(nombres, list) or not all(isinstance(n, str) and n in disponibles for n in nombres):
+        raise ValidationError("Hay permisos que no pertenecen a la matriz de accesos.")
+    if not isinstance(datos["nombre"], str) or not datos["nombre"].strip():
+        raise ValidationError("Escribí el nombre del rol.")
+    rol = Group()
+    if datos["id"]:
+        rol = _grupos().select_for_update().get(pk=datos["id"])
+        _verificar(datos, _rol(rol, disponibles))
+    rol.name = datos["nombre"].strip()
+    if Group.objects.exclude(pk=rol.pk).filter(name__iexact=rol.name).exists():
+        raise ValidationError("Ya existe un rol con ese nombre.")
+    rol.full_clean()
+    rol.save()
+    # Conservar los permisos que se administran únicamente desde Django.
+    adicionales = set(rol.permissions.exclude(pk__in=disponibles.values()).values_list("pk", flat=True))
+    rol.permissions.set(adicionales | {disponibles[n] for n in nombres})
+    return rol
+
+
+@sensitive_variables("datos")
+def _guardar_usuario(datos, disponibles):
+    if not isinstance(datos["usuario"], str) or not isinstance(datos["clave"], str):
+        raise ValidationError("Revisá el usuario y la contraseña.")
+    if not all(type(datos[k]) is bool for k in ("activo", "personal")):
+        raise ValidationError("El estado de la cuenta es inválido.")
+    destino, roles = datos["persona"], datos["roles"]
+    if destino is not None and not _id(destino):
+        raise ValidationError("Elegí una ficha válida.")
+    if not isinstance(roles, list) or not all(_id(g) for g in roles):
+        raise ValidationError("Revisá los roles seleccionados.")
+    cuenta, anterior = User(), None
+    if datos["id"]:
+        cuenta = User.objects.select_for_update().get(pk=datos["id"])
+        if cuenta.is_superuser:
+            raise PermissionDenied("Las cuentas de superusuario se gestionan en Configuración avanzada.")
+        anterior = Persona.objects.select_for_update().filter(usuario=cuenta).first()
+        _verificar(datos, _usuario(cuenta, anterior.pk if anterior else None))
+    elif not datos["clave"]:
+        raise ValidationError("Ingresá una contraseña para la cuenta nueva.")
+    if len(datos["clave"]) > 256:
+        raise ValidationError("La contraseña admite hasta 256 caracteres.")
+    grupos = list(_grupos().filter(pk__in=roles))
+    if len(grupos) != len(roles):
+        raise ValidationError("Hay roles repetidos o que ya no existen.")
+    if datos["versiones"] != {str(g.pk): _rol(g, disponibles)["version"] for g in grupos}:
+        raise Conflicto("Cambió un rol seleccionado. Actualizá la lista y revisá sus permisos.")
+    ficha = None
+    cambiar = destino != (anterior.pk if anterior else None)
+    if destino and cambiar:
+        ficha = Persona.objects.select_for_update().filter(
+            pk=destino, activo=True, procedencia__isnull=True, trasladada=False
+        ).first()
+        if not ficha:
+            raise ValidationError("Elegí una persona activa de esta congregación.")
+        if ficha.usuario_id:
+            raise Conflicto("Esta persona ya tiene una cuenta. Revisá el vínculo antes de continuar.")
+    cuenta.username = User.normalize_username(datos["usuario"].strip())
+    cuenta.is_active = datos["activo"]
+    cuenta.is_staff = datos["personal"]
+    if User.objects.exclude(pk=cuenta.pk).filter(username__iexact=cuenta.username).exists():
+        raise ValidationError("Ese nombre de usuario ya está en uso.")
+    cuenta.full_clean(exclude=["password", "email", "first_name", "last_name"])
+    if datos["clave"]:
+        validate_password(datos["clave"], cuenta)
+        cuenta.set_password(datos["clave"])
+    cuenta.save()
+    cuenta.groups.set(roles)
+    if cambiar and anterior:
+        anterior.usuario = None
+        anterior.save(update_fields=["usuario"])
+    if ficha:
+        ficha.usuario = cuenta
+        ficha.full_clean()
+        ficha.save(update_fields=["usuario"])
+    return cuenta
+
+
+@never_cache
+@api_view(["GET", "POST"])
+@parser_classes([JSONParser])
+@sensitive_variables("datos")
+def accesos(request):
+    if not administra_accesos(request.user):
+        raise PermissionDenied()
+    catalogo = _catalogo()
+    if request.method == "GET":
+        return Response(_datos(request.user, catalogo))
+    datos = request.data
+    try:
+        _validar(datos)
+        with transaction.atomic():
+            bloquear_edicion(User)
+            # El acceso pudo revocarse mientras esperábamos el bloqueo compartido.
+            if not User.objects.filter(
+                pk=request.user.pk, is_active=True, is_staff=True, is_superuser=True
+            ).exists():
+                raise PermissionDenied()
+            if datos["tipo"] == "rol":
+                objeto = _guardar_rol(datos, catalogo[2])
+            else:
+                objeto = _guardar_usuario(datos, catalogo[2])
+            nuevo = datos["id"] is None
+            LogEntry.objects.log_actions(
+                user_id=request.user.pk, queryset=[objeto],
+                action_flag=ADDITION if nuevo else CHANGE,
+                change_message="Gestión de accesos desde la cartelera.",
+            )
+            return Response({"id": objeto.pk, "datos": _datos(request.user, catalogo)},
+                            status=201 if nuevo else 200)
+    except ValidationError as exc:
+        return Response({"detail": " ".join(exc.messages)}, status=400)
+    except Conflicto as exc:
+        return Response({"detail": str(exc)}, status=409)
+    except (User.DoesNotExist, Group.DoesNotExist, IntegrityError):
+        return Response({"detail": "Los datos cambiaron. Actualizá la lista antes de guardar."}, status=409)

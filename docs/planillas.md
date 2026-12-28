@@ -39,9 +39,13 @@ Una fila por reunión. Indicá fecha y hora. Podés incluir presidente, número 
 
 ### Predicación
 
+La columna `lugar` busca únicamente lugares activos de Predicación o de ambas actividades. Si un punto figura en **Por clasificar**, indicá primero su uso en **Administración → Lugares de Predicación**.
+
 Una fila por salida. Indicá fecha, hora en punto o y media y modalidad. En una salida presencial podés completar `lugar` con el nombre registrado o `encuentro` con una esquina escrita. En una telefónica dejá ambos vacíos. Se aceptan «telefónica» y «virtual» para la misma modalidad. Usá los nombres de las fichas para conductor y auxiliar. Separá los códigos de territorios con `|`, por ejemplo `1 | 2`.
 
 ### Exhibidores
+
+La columna `lugar` busca únicamente lugares activos de Exhibidores o de ambas actividades. Si un lugar de Predicación tiene el mismo nombre, la planilla lo ignora. Cuando hay dos coincidencias válidas en la misma actividad, la revisión pide aclarar el nombre.
 
 Una fila por fecha, inicio, fin y lugar registrado. Repetí el horario con otro lugar si hay puntos en paralelo. Para varias personas en un mismo punto usá una sola celda de participantes, por ejemplo `Persona A | Persona B`. Podés dejarla vacía. El cupo predeterminado es 2. El evento es opcional. En lluvia usá «sí» o «no».
 

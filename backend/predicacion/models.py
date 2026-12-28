@@ -55,11 +55,18 @@ def validar_geometria(value):
 
 
 class Lugar(models.Model):
+    class Uso(models.TextChoices):
+        PREDICACION = "predicacion", "Predicación"
+        EXHIBIDORES = "exhibidores", "Exhibidores"
+        AMBOS = "ambos", "Ambas actividades"
+        PENDIENTE = "pendiente", "Por clasificar"
+
     nombre = models.CharField(
         "nombre público",
         max_length=150,
-        help_text="Nombre del punto de encuentro del grupo.",
+        help_text="Nombre del punto de encuentro o de exhibidores.",
     )
+    uso = models.CharField("uso", max_length=16, choices=Uso.choices, default=Uso.AMBOS)
     direccion = models.CharField(
         "dirección del punto de encuentro (pública)", max_length=250, blank=True
     )
@@ -70,6 +77,31 @@ class Lugar(models.Model):
         ordering = ["nombre", "pk"]
         verbose_name = "lugar"
         verbose_name_plural = "lugares"
+
+    @classmethod
+    def _usos_compatibles(cls, uso):
+        if uso in (cls.Uso.PREDICACION, cls.Uso.EXHIBIDORES):
+            return (uso, cls.Uso.AMBOS)
+        if uso == cls.Uso.AMBOS:
+            return (cls.Uso.AMBOS,)
+        return ()
+
+    @classmethod
+    def disponibles(cls, uso, actual_id=None):
+        criterio = models.Q(activo=True, uso__in=cls._usos_compatibles(uso))
+        if actual_id is not None:
+            # Editar una actividad histórica no obliga a reemplazar su lugar.
+            criterio |= models.Q(pk=actual_id)
+        return cls.objects.filter(criterio)
+
+    def admite(self, uso):
+        return self.activo and self.uso in self._usos_compatibles(uso)
+
+    def clean(self):
+        if self.uso == self.Uso.PENDIENTE and (
+            self._state.adding or not type(self).objects.filter(pk=self.pk, uso=self.Uso.PENDIENTE).exists()
+        ):
+            raise ValidationError({"uso": "Elegí en qué actividades se podrá usar este lugar."})
 
     def __str__(self):
         return self.nombre
@@ -235,6 +267,7 @@ class Salida(models.Model):
         verbose_name = "salida"
         verbose_name_plural = "salidas y borradores para conductores"
         permissions = [
+            ("publicar_salida", "Puede publicar y corregir salidas"),
             ("quitar_salidas_borrador", "Puede quitar salidas en borrador"),
             ("retirar_salidas", "Puede retirar o cancelar salidas explícitamente"),
         ]
@@ -290,6 +323,9 @@ class TurnoExhibidor(models.Model):
         ordering = ["fecha", "inicio", "pk"]
         verbose_name = "turno de exhibidor"
         verbose_name_plural = "arreglos de exhibidores"
+        permissions = [
+            ("publicar_turnoexhibidor", "Puede publicar y corregir turnos de exhibidores"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(fin__gt=models.F("inicio")),

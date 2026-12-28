@@ -72,7 +72,8 @@ function ubicacion(id: number) {
   return { id, lugar: "", nuevo: false, nombre: "", participantes: [] as string[], notas: "" };
 }
 
-export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver, verBorradores, onGuardado }: {
+export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver, verBorradores, onGuardado, puedePublicar }: {
+  puedePublicar: boolean;
   horario?: Horario;
   personas: Opcion[];
   lugares: Opcion[];
@@ -82,7 +83,8 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
   onGuardado?: () => void;
 }) {
   const [franja, setFranja] = useState(horario ?? { fecha: fechaLocal(), inicio: "", fin: "" });
-  const [filas, setFilas] = useState([{ ...ubicacion(1), lugar: horario?.lugar ?? "" }]);
+  const lugarInicial = horario?.lugar && lugares.some(l => l.valor === horario.lugar) ? horario.lugar : "";
+  const [filas, setFilas] = useState([{ ...ubicacion(1), lugar: lugarInicial }]);
   const [especial, setEspecial] = useState(horario?.especial ?? "");
   const [cupo, setCupo] = useState(String(horario?.cupo ?? 2));
   const [modo, setModo] = useState("una");
@@ -142,7 +144,9 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
     <p>{fechaLegible(franja.fecha)} · {franja.inicio.slice(0, 5)} – {franja.fin.slice(0, 5)}</p>
     <ul>{filas.map(f => <li key={f.id}>{f.nuevo ? f.nombre : opciones.find(o => o.valor === f.lugar)?.etiqueta}</li>)}</ul>
     <div className="acciones">
-      {verBorradores && <button className="boton" autoFocus onClick={verBorradores}>Revisar borradores para publicar</button>}
+      {verBorradores && <button className="boton" autoFocus onClick={verBorradores}>
+        {puedePublicar ? "Revisar borradores para publicar" : "Ver borradores"}
+      </button>}
       <button className="boton secundario" onClick={() => {
         setFranja({ fecha: franja.fecha, inicio: "", fin: "" });
         setModo("una");
@@ -214,16 +218,20 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
             {f.nuevo ? <label>Nombre público del lugar
               <input required maxLength={150} value={f.nombre} placeholder="Calle y esquina o punto de encuentro"
                 onChange={e => cambiar(f.id, { nombre: e.target.value })} />
+              <small className="ayuda">Se creará solo para Exhibidores. Podés compartirlo después desde Administración → Lugares de Exhibidores.</small>
             </label> : <>
               <label htmlFor={`lugar-${f.id}`}>Lugar</label>
               <SelectorOpciones id={`lugar-${f.id}`} etiqueta="Lugar" obligatorio opciones={opciones}
                 valor={f.lugar} cambiar={v => cambiar(f.id, { lugar: String(v) })} />
+              {horario?.lugar && !lugarInicial && f.id === 1 && !f.lugar && (
+                <p className="ayuda">El lugar anterior ya no está disponible para Exhibidores. Elegí otro para el turno nuevo.</p>
+              )}
             </>}
             {puedeCrearLugar && <button type="button" className="enlace-boton"
               onClick={() => { cambiar(f.id, { nuevo: !f.nuevo }); setPendiente(true); }}>
               {f.nuevo ? "Elegir de la lista" : "+ Crear lugar al guardar"}
             </button>}
-            {!puedeCrearLugar && !opciones.length && <p role="alert">Pedí que agreguen el lugar en Administración → Lugares de encuentro.</p>}
+            {!puedeCrearLugar && !opciones.length && <p role="alert">Pedí que agreguen el lugar en Administración → Lugares de Exhibidores.</p>}
           </div>
           <div className="panel-campo">
             <strong>Participantes ({f.participantes.length})</strong>

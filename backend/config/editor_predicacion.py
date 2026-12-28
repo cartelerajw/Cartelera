@@ -19,6 +19,7 @@ from predicacion.forms import errores_edicion_salida, habilitados_predicacion, v
 from predicacion.privacidad import autorizado, comprobar, CAMPOS_SALIDA
 from django.utils.crypto import salted_hmac
 from .panel import permitido, bloquear_edicion
+from .publicacion import exigir_publicacion
 from .editor_reuniones import auditar
 
 
@@ -140,7 +141,7 @@ def editor(request):
                 Persona.objects.filter(procedencia=None).order_by("nombre").values("id", "nombre", "activo")
             ),
             "lugares": list(
-                Lugar.objects.filter(activo=True).values("id", "nombre", "direccion")
+                Lugar.disponibles(Lugar.Uso.PREDICACION).values("id", "nombre", "direccion")
             ),
             "territorios": list(
                 Territorio.objects.filter(activo=True).values("id", "codigo")
@@ -189,6 +190,8 @@ def guardar(request):
         raise ValidationError("Envía las salidas del programa.")
     if not permitido(request.user, Salida, "change"):
         raise PermissionDenied("No puedes editar salidas.")
+    if accion in ("publicar", "corregir"):
+        exigir_publicacion(request.user, Salida)
     individual = accion == "guardar_salida"
     if individual and (len(request.data["filas"]) != 1 or request.data.get("eliminar")):
         raise ValidationError("Para guardar una salida, envía únicamente ese borrador.")
@@ -204,6 +207,9 @@ def guardar(request):
             raise ValidationError(
                 "Selecciona las salidas de este periodo que deseas retirar o cancelar."
             )
+        if accion == "cancelar" and any(actuales[i].estado == "borrador" for i in objetivos):
+            # La cartelera pública también muestra las salidas canceladas.
+            exigir_publicacion(request.user, Salida)
         for i in set(objetivos):
             obj = actuales[i]
             obj.estado = "borrador" if accion == "retirar" else "cancelado"
@@ -227,6 +233,9 @@ def guardar(request):
         if ident:
             ids.add(ident)
         anterior = actuales.get(ident)
+        if anterior and anterior.estado == "cancelado" and accion == "guardar":
+            # Las cancelaciones también aparecen en el programa público.
+            exigir_publicacion(request.user, Salida)
         if individual and anterior and anterior.estado != "borrador":
             raise ValidationError("Solo puedes guardar por separado una salida en borrador.")
         if anterior:

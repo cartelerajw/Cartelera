@@ -152,6 +152,40 @@
 }
 .otras-tareas { margin-top: 1rem; gap: .65rem; }
 .alto-contraste .inicio-administracion { --admin-borde: black; }
+.filtros-lugares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.filtros-lugares button {
+  font: inherit;
+  color: inherit;
+  background: var(--admin-papel);
+  border: 1px solid var(--admin-borde);
+  padding: .45rem .8rem;
+  border-radius: .55rem;
+}
+.filtros-lugares button[aria-pressed="true"] {
+  font-weight: 700;
+  color: var(--fondo-oscuro, white);
+  background: var(--enlace-oscuro, #163f5c);
+  border-color: currentColor;
+}
+.filtros-lugares button:hover:enabled { text-decoration: underline; }
+.admin-renglon-cabecera .uso-lugar {
+  display: inline-block;
+  padding: .15rem .6rem;
+  border-radius: .4rem;
+  font-size: .85rem;
+  vertical-align: middle;
+  background: var(--superficie-elevada-oscura, #eaf0f5);
+  color: var(--enlace-oscuro, #163f5c);
+}
+.admin-renglon-cabecera .uso-lugar[data-uso="pendiente"] {
+  background: var(--dorado-oscuro, #fff2c0);
+  color: var(--dorado-texto-oscuro, #624a13);
+}
+.alto-contraste .filtros-lugares button[aria-pressed="true"] { text-decoration: underline; }
 .alto-contraste .inicio-administracion :is(.buscar-tarea, h2) > svg { color: inherit; }
 .alto-contraste .accesos-programas img { display: none; }
 .alto-contraste .accesos-programas a { background: black; }
@@ -250,6 +284,7 @@
 .lista-personas tbody tr:last-child > * { border-bottom: 0; }
 .lista-personas tbody th { height: 2.7rem; width: 44%; }
 .lista-personas tbody h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+.lista-personas .vinculo-cuenta { display: block; padding: .25rem 0; font-size: .85rem; }
 .lista-personas .marcar-persona {
   display: flex;
   align-items: center;

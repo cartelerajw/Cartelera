@@ -31,6 +31,7 @@ class Reunion(models.Model):
         verbose_name = "reunión"
         verbose_name_plural = "reuniones"
         permissions = [
+            ("publicar_reunion", "Puede publicar y corregir reuniones"),
             (
                 "quitar_componentes_borrador",
                 "Puede quitar componentes de reuniones en borrador",

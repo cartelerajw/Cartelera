@@ -377,6 +377,7 @@ def datos_ficha(request, obj, *, personal):
             **({} if personal else {
                 "cuenta_vinculada": bool(obj.usuario_id),
                 "puede_vincular_cuenta": request.user.is_staff and request.user.has_perm("auth.change_user"),
+                **({"gestiona_accesos": True} if request.user.is_staff and request.user.is_superuser else {}),
             }),
             "grupos": GrupoSerializer(
                 obj.grupos.filter(

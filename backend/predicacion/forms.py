@@ -2,7 +2,31 @@
 
 from django import forms
 from congregacion.models import ListaHabilitados
-from .models import TrabajoTerritorial, Salida, TurnoExhibidor
+from .models import Lugar, TrabajoTerritorial, Salida, TurnoExhibidor
+
+
+class LugarForm(forms.ModelForm):
+    class Meta:
+        model = Lugar
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "uso" in self.fields:
+            pendiente = self.instance.pk and self.instance.uso == Lugar.Uso.PENDIENTE
+            opciones = [(v, t) for v, t in Lugar.Uso.choices if pendiente or v != Lugar.Uso.PENDIENTE]
+            if not self.instance.pk:
+                opciones.insert(0, ("", "Elegí una actividad"))
+                self.fields["uso"].initial = ""
+            self.fields["uso"].choices = opciones
+
+
+def filtrar_lugares(form, uso):
+    if "lugar" in form.fields:
+        actual_id = form.instance.lugar_id if form.instance.pk else None
+        campo = form.fields["lugar"]
+        campo.queryset = Lugar.disponibles(uso, actual_id)
+        campo.error_messages["invalid_choice"] = f"Elegí un lugar disponible para {uso.label}."
 
 
 def validar_seguimientos(turno, personas, mover):
@@ -17,6 +41,10 @@ class TurnoExhibidorForm(forms.ModelForm):
     class Meta:
         model = TurnoExhibidor
         fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        filtrar_lugares(self, Lugar.Uso.EXHIBIDORES)
 
     def clean(self):
         datos = super().clean()
@@ -45,6 +73,11 @@ def habilitados_predicacion():
 
 
 def errores_edicion_salida(data, anterior, habilitados):
+    lugar = data.get("lugar")
+    if lugar and not lugar.admite(Lugar.Uso.PREDICACION) and (
+        not anterior or lugar.pk != anterior.lugar_id
+    ):
+        yield "lugar", "Elegí un lugar disponible para Predicación."
     hora = data.get("hora")
     if hora and (hora.minute not in (0, 30) or hora.second or hora.microsecond) and (
         not anterior or anterior.hora != hora
@@ -74,6 +107,10 @@ class SalidaForm(forms.ModelForm):
     class Meta:
         model = Salida
         fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        filtrar_lugares(self, Lugar.Uso.PREDICACION)
 
     def clean(self):
         data = super().clean()

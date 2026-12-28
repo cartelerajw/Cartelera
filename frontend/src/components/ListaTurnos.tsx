@@ -8,6 +8,9 @@ export async function cargarTurnos(query: URLSearchParams, signal: AbortSignal):
   const cargar = () => obtener<Lista>(`/api/panel/exhibidores/?${query}`, signal);
   const primera = await cargar();
   const registros = [...primera.registros];
+  // Los lugares anteriores solo viajan con la página que contiene esos turnos.
+  const campoLugar = primera.campos.find(c => c.nombre === "lugar");
+  const lugares = new Map(campoLugar?.opciones?.map(o => [o.valor, o]));
   let actual = primera;
   const cambio = "La lista de turnos cambió mientras se cargaba. Volvé a intentarlo.";
   while (actual.hay_mas) {
@@ -15,9 +18,13 @@ export async function cargarTurnos(query: URLSearchParams, signal: AbortSignal):
     const otra = await cargar();
     if (otra.pagina <= actual.pagina || otra.total !== primera.total) throw Error(cambio);
     registros.push(...otra.registros);
+    for (const opcion of otra.campos.find(c => c.nombre === "lugar")?.opciones ?? []) {
+      if (opcion.inactiva && !lugares.has(opcion.valor)) lugares.set(opcion.valor, opcion);
+    }
     actual = otra;
   }
   if (new Set(registros.map(r => r.id)).size !== primera.total) throw Error(cambio);
+  if (campoLugar) campoLugar.opciones = Array.from(lugares.values());
   return { ...primera, registros, hay_mas: false };
 }
 
@@ -53,7 +60,7 @@ export function ListaTurnos({ lista, filtros, filtrar, seleccion, seleccionar, c
   lista: Lista; filtros: Filtros; filtrar: (f: Filtros) => void;
   seleccion: number[]; seleccionar: (ids: number[]) => void;
   crear?: () => void; editar?: (r: Registro) => void; editando?: number;
-  bloqueado: boolean; publicar: () => void; terminar: (mensaje: string) => void;
+  bloqueado: boolean; publicar?: () => void; terminar: (mensaje: string) => void;
   soloBorradores: boolean; children: ReactNode;
 }) {
   const [abierto, abrir] = useState(false);
@@ -108,10 +115,11 @@ export function ListaTurnos({ lista, filtros, filtrar, seleccion, seleccionar, c
     grupos.get(k)!.push(f);
   }
   const marcados = new Set(seleccion);
-  const elegidos = visibles.filter(f => marcados.has(f.r.id)).map(f => f.r);
+  const editable = (r: Registro) => !!publicar || r.datos.estado === "borrador";
+  const elegidos = visibles.filter(f => editable(f.r) && marcados.has(f.r.id)).map(f => f.r);
   const soloBorradoresMarcados = elegidos.every(r => r.datos.estado === "borrador");
   const marcar = (turnos: Fila[], etiqueta: string) =>
-    <Marcar ids={turnos.filter(f => f.r.datos.estado !== "cancelado").map(f => f.r.id)}
+    <Marcar ids={turnos.filter(f => editable(f.r) && f.r.datos.estado !== "cancelado").map(f => f.r.id)}
       seleccion={marcados} cambiar={seleccionar} bloqueado={bloqueado} etiqueta={etiqueta} />;
   function cambiar(nuevos: Partial<Filtros>) {
     if (Object.keys(nuevos).some(k => !["orden","agrupar","inverso"].includes(k))) seleccionar([]);
@@ -171,11 +179,11 @@ export function ListaTurnos({ lista, filtros, filtrar, seleccion, seleccionar, c
       </label>
       {editar && elegidos.length > 0 && <>
         <button className="boton" disabled={bloqueado || elegidos.length > 500} onClick={() => abrir(true)}>Editar seleccionados</button>
-        {soloBorradoresMarcados && <button className="boton secundario" disabled={bloqueado || elegidos.length > 50}
+        {publicar && soloBorradoresMarcados && <button className="boton secundario" disabled={bloqueado || elegidos.length > 50}
           onClick={publicar}>Publicar seleccionados ({elegidos.length})</button>}
         <button className="enlace-boton" disabled={bloqueado} onClick={() => seleccionar([])}>Quitar selección</button>
         {elegidos.length > 500 && <span>Elegí hasta 500 turnos para editar.</span>}
-        {soloBorradoresMarcados && elegidos.length > 50 && <span>Podés publicar hasta 50 borradores por vez.</span>}
+        {publicar && soloBorradoresMarcados && elegidos.length > 50 && <span>Podés publicar hasta 50 borradores por vez.</span>}
       </>}
     </div>
     {abierto && <EditarTurnos seleccion={elegidos} lista={lista}
@@ -188,14 +196,14 @@ export function ListaTurnos({ lista, filtros, filtrar, seleccion, seleccionar, c
           const { r, fecha, horario, lugar, equipo, evento, estado, vacantes } = f;
           return <div key={r.id} id={`registro-panel-exhibidores-${r.id}`}>
             <div className="fila-turno" data-seleccion={marcados.has(r.id)}>
-              {editar && r.datos.estado !== "cancelado" ?
+              {editar && editable(r) && r.datos.estado !== "cancelado" ?
                 marcar([f],
-                  (soloBorradores ? "Seleccionar para publicar: " : "Seleccionar turno ") + r.titulo) : <span />}
+                  (soloBorradores && publicar ? "Seleccionar para publicar: " : "Seleccionar turno ") + r.titulo) : <span />}
               <div><strong>{horario}</strong>{filtros.agrupar !== "fecha" && <small>{fechaCorta.format(new Date(fecha))}</small>}</div>
               <div>{lugar}{evento && <small>{evento}</small>}{!!r.datos.lluvia && <small>Aviso de lluvia</small>}</div>
               <div>{equipo.join(", ") || "Sin asignar"}<small>{equipo.length} de {String(r.datos.cupo)} previstos{vacantes > 0 && ` · ${vacantes} libre${vacantes > 1 ? "s" : ""}`}</small></div>
               <span>{estado}</span>
-              {editar && <button className="enlace-boton admin-lapiz" disabled={bloqueado || !!seleccion.length}
+              {editar && editable(r) && <button className="enlace-boton admin-lapiz" disabled={bloqueado || !!seleccion.length}
                 aria-label={`Editar ${r.titulo}`} onClick={() => editar(r)}>Editar</button>}
               {!!r.datos.notas && <small className="nota-turno">{String(r.datos.notas)}</small>}
             </div>

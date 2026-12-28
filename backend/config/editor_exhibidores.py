@@ -19,12 +19,13 @@ from predicacion.forms import validar_seguimientos
 from predicacion.models import ContactoExhibidor, Lugar, SeguimientoExhibidor, TurnoExhibidor
 from .cartelera import comprobar_acceso_fichas, periodo
 from .panel import bloquear_edicion, modulo, registro
+from .publicacion import exigir_publicacion
 from .instancia import actual as sede_actual
 from .serializers import ExhibidorSerializer
 
 
 class CambiosTurnos(serializers.ModelSerializer):
-    lugar = serializers.PrimaryKeyRelatedField(queryset=Lugar.objects.filter(activo=True))
+    lugar = serializers.PrimaryKeyRelatedField(queryset=Lugar.disponibles(Lugar.Uso.EXHIBIDORES))
     agregar = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.filter(activo=True))
     quitar = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.all())
 
@@ -82,8 +83,10 @@ def editar_lote(request):
             return Response({"detail": f"«{turno}» cambió. Actualizá la lista."}, status=409)
         if turno.estado == "cancelado":
             raise ValidationError("Los turnos cancelados se editan individualmente.")
-        if turno.estado == "publicado" and datos.get("confirmar_publicados") is not True:
-            raise ValidationError("Confirmá los cambios que quedarán visibles en la cartelera.")
+        if turno.estado == "publicado":
+            exigir_publicacion(request.user, TurnoExhibidor)
+            if datos.get("confirmar_publicados") is not True:
+                raise ValidationError("Confirmá los cambios que quedarán visibles en la cartelera.")
         distintos = {k for k, v in valores.items() if getattr(turno, k) != v}
         mover = bool(distintos & {"fecha", "inicio", "fin", "lugar"})
         equipo = {p.pk for p in turno.participantes.all()}
@@ -194,6 +197,7 @@ def lista(request):
 @transaction.atomic
 def guardar(request, pk):
     modulo(request, "exhibidores", "change")
+    exigir_publicacion(request.user, TurnoExhibidor)
     bloquear_edicion(TurnoExhibidor)
     turno = get_object_or_404(TurnoExhibidor.objects.select_for_update(), pk=pk, estado="publicado")
     actual = detalle(turno)

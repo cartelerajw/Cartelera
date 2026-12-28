@@ -25,7 +25,7 @@ async (page) => {
   });
   await page.goto(`${origen}/panel/`);
   await page
-    .getByRole("button", { name: "Lugares de encuentro", exact: true })
+    .getByRole("button", { name: "Lugares de Predicación", exact: true })
     .click();
   await page.locator(".admin-lapiz").first().click();
   const nombre = page.locator("#panel-nombre");

@@ -59,11 +59,15 @@ function lunes(fecha: string) {
 export function EditorPredicacion({
   volver,
   integrado = false,
+  puedePublicar = true,
+  puedeRetirar = true,
   fechaInicial,
   onGuardado,
 }: {
   volver: () => void;
   integrado?: boolean;
+  puedePublicar?: boolean;
+  puedeRetirar?: boolean;
   fechaInicial?: string;
   onGuardado?: () => void;
 }) {
@@ -162,6 +166,9 @@ export function EditorPredicacion({
       ]);
     }
   }
+  function lugarParaNuevaSalida(id: number | null) {
+    return catalogos?.lugares.some(l => l.id === id) ? id : null;
+  }
   async function copiar(fecha: string, opciones: {
     conservarNotas?: boolean;
     conservarTerritorios?: boolean;
@@ -191,7 +198,7 @@ export function EditorPredicacion({
         ),
         hora: f.hora,
         modalidad: f.modalidad,
-        lugar: f.lugar,
+        lugar: lugarParaNuevaSalida(f.lugar),
         encuentro: f.encuentro,
         conductor: null,
         auxiliar: null,
@@ -205,7 +212,9 @@ export function EditorPredicacion({
       }));
       cambiar([...doc.filas, ...filas]);
       setMensaje(
-        `${filas.length === 1 ? "Se agregó 1 salida" : `Se agregaron ${filas.length} salidas`} para completar. Guardá los cambios cuando estén listos.`,
+        `${filas.length === 1 ? "Se agregó 1 salida" : `Se agregaron ${filas.length} salidas`} para completar. Guardá los cambios cuando estén listos.` +
+        (filas.some((fila, i) => elegibles[i].lugar && !fila.lugar)
+          ? " Revisá los lugares pendientes. Algunos ya no están disponibles para Predicación." : ""),
       );
       if (opciones.desdeHoja) setDestinoFoco('#salida-editor-0 input[role="combobox"]');
     } catch (e) {
@@ -327,6 +336,8 @@ export function EditorPredicacion({
       `#salida-editor-${editando} [data-hora-salida]`, "#revisar-publicacion-predicacion");
   }
   const publicados = doc?.filas.some((f) => f.id && f.estado === "publicado");
+  const soloIndividual = !puedePublicar && doc?.filas.some(f => f.estado !== "borrador");
+  const guardarSemana = !publicados && !soloIndividual;
   const revisionSalidas = (doc?.filas || []).flatMap((f, indice) => {
     if (f.estado === "cancelado") return [];
     const avisos = [
@@ -430,9 +441,9 @@ export function EditorPredicacion({
                 Agregar salida
               </button>
               <button id="revisar-publicacion-predicacion" onClick={() => void enviar("previsualizar")}>
-                Revisar para publicar
+                {puedePublicar ? "Revisar para publicar" : "Vista previa"}
               </button>
-              {!publicados && (
+              {guardarSemana && (
                 <button onClick={() => void enviar("guardar")}>
                   Guardar cambios
                 </button>
@@ -440,8 +451,10 @@ export function EditorPredicacion({
               {dirty && <button type="button" onClick={() => { if (window.confirm("¿Descartar los cambios sin guardar?")) { setEliminar([]); setRevisionCarga(n => n + 1); } }}>Descartar cambios</button>}
             </div>
           </div>
+          {soloIndividual && <p className="ayuda">En esta semana solo podés editar borradores. Guardá cada uno con «Guardar salida».
+            {puedeRetirar && " Para retirar o cancelar una salida, abrí «Más opciones de la semana»."}</p>}
           {preview && <RevisionPublicacion revision={revisionPublicacion} corregir={Boolean(publicados)}
-            publicar={() => void enviar(publicados ? "corregir" : "publicar")}
+            publicar={puedePublicar ? () => void enviar(publicados ? "corregir" : "publicar") : undefined}
             volver={volverDeVistaPrevia} ir={irASalida} />}
           {!preview && <div className="acciones modo-preparacion"><button type="button" aria-pressed={!masOpciones} onClick={() => setMasOpciones(false)}>Preparar semana</button><button type="button" aria-pressed={masOpciones} onClick={() => setMasOpciones(true)}>Más opciones de la semana</button></div>}
           <div hidden={!masOpciones}>
@@ -511,6 +524,7 @@ export function EditorPredicacion({
             </details>
           )}
           {!preview && !masOpciones && <HojaPreparacionPredicacion doc={doc} catalogos={catalogos} cambiar={cambiar}
+            puedePublicar={puedePublicar}
             guardarSalida={i => void enviar("guardar_salida", [], i)}
             usarSemanaAnterior={() => void copiar(sumarDias(desde, -7), { desdeHoja: true })} quitarSalidaNueva={quitarSalidaNueva} />}
           {preview ? (
@@ -553,7 +567,8 @@ export function EditorPredicacion({
                     </h2>
 
                   </header>
-                    <div className="admin-edicion-salida">
+                    <fieldset className="admin-edicion-salida admin-controles-complementarios"
+                      disabled={!puedePublicar && f.estado !== "borrador"}>
                       <div className="editor-cabecera">
                         <label>
                           Fecha
@@ -652,7 +667,7 @@ export function EditorPredicacion({
                         </details>
                       )}
 
-                    </div>
+                    </fieldset>
                   {(
                     <div className="acciones admin-acciones-secundarias">
                       {f.estado === "borrador" && <button type="button" data-guardar-salida
@@ -664,6 +679,7 @@ export function EditorPredicacion({
                             {
                               ...f,
                               id: null,
+                              lugar: lugarParaNuevaSalida(f.lugar),
                               conductor: null,
                               auxiliar: null,
                               territorios: [],
@@ -679,7 +695,7 @@ export function EditorPredicacion({
                       >
                         Duplicar estructura de salida
                       </button>
-                      {f.estado === "borrador" && (
+                      {f.estado === "borrador" && (!soloIndividual || !f.id) && (
                         <button
                           onClick={() => {
                             if (
@@ -695,18 +711,18 @@ export function EditorPredicacion({
                           Quitar salida
                         </button>
                       )}
-                      {f.id && (
+                      {f.id && puedeRetirar && (puedePublicar || f.estado !== "borrador") && (
                         <>
                           <button
                             onClick={() => void enviar("retirar", [f.id!])}
                           >
                             Retirar a borrador
                           </button>
-                          <button
+                          {f.estado !== "cancelado" && <button
                             onClick={() => void enviar("cancelar", [f.id!])}
                           >
                             Cancelar salida
-                          </button>
+                          </button>}
                         </>
                       )}
                     </div>
@@ -717,8 +733,9 @@ export function EditorPredicacion({
           )}
           {!preview && (
             <PieEdicionPrograma
+              puedePublicar={puedePublicar}
               estado={dirty ? "Cambios sin guardar" : "Guardado"}
-              guardar={publicados ? undefined : () => void enviar("guardar")}
+              guardar={guardarSemana ? () => void enviar("guardar") : undefined}
               revisar={() => void enviar("previsualizar")}
             />
           )}

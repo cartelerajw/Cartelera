@@ -23,6 +23,7 @@ from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
 from reuniones.publicacion import auditar_clasificacion, pendientes_puestos, validar_puestos
 from django.core.exceptions import ValidationError as ErrorDjango
 from .panel import permitido, bloquear_edicion
+from .publicacion import exigir_publicacion
 
 
 class Estricto(serializers.Serializer):
@@ -384,6 +385,8 @@ def procesar_programa(user, entrada, obj=None, *, solo_validar=False):
         raise ValidationError("No se puede cambiar el tipo del programa existente.")
     if not permitido(user, Reunion, "change" if pk else "add"):
         raise PermissionDenied("No puedes guardar este programa.")
+    if accion in ("publicar", "corregir"):
+        exigir_publicacion(user, Reunion)
     if obj.estado == "publicado" and accion not in ("corregir", "retirar", "cancelar"):
         raise ValidationError(
             "Confirma Publicar corrección; retirar es una acción independiente."
@@ -395,6 +398,9 @@ def procesar_programa(user, entrada, obj=None, *, solo_validar=False):
             raise PermissionDenied(
                 "No tienes permiso para retirar o cancelar programas."
             )
+        if accion == "cancelar" and obj.estado == "borrador":
+            # La cartelera pública también muestra los programas cancelados.
+            exigir_publicacion(user, Reunion)
         # Estas acciones no deben guardar accidentalmente cambios pendientes.
         obj.estado = "borrador" if accion == "retirar" else "cancelado"
         obj.save(update_fields=["estado"])

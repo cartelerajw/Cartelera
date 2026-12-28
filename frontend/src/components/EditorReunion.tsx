@@ -90,6 +90,8 @@ export function EditorReunion({
   volver,
   integrado = false,
   registroInicial,
+  puedePublicar = true,
+  puedeRetirar = true,
   nuevoInicial = false,
   elegirBaseInicial = false,
   onGuardado,
@@ -98,6 +100,8 @@ export function EditorReunion({
   volver: () => void;
   integrado?: boolean;
   registroInicial?: number;
+  puedePublicar?: boolean;
+  puedeRetirar?: boolean;
   nuevoInicial?: boolean;
   elegirBaseInicial?: boolean;
   onGuardado?: () => void;
@@ -458,6 +462,7 @@ export function EditorReunion({
     cambiar({ ...doc, partes });
   }
   const publicado = doc?.estado === "publicado";
+  const soloRetiro = !puedePublicar && doc && doc.estado !== "borrador";
   const apoyosPendientes = (catalogo?.funciones || []).filter(
     ([funcion]) => !doc?.apoyos.some((a) => a.funcion === funcion),
   );
@@ -600,7 +605,7 @@ export function EditorReunion({
       className={`editor-programa admin-figma ${tipo === "entre_semana" && preview ? "editor-tiene-preview" : "no-imprimir"} ${tipo === "entre_semana" ? "editor-visual-vida" : ""} ${integrado ? "edicion-contextual" : ""}`}
     >
       {integrado ? (
-        <h2>{doc?.id ? "Editar programa" : doc && (abrirEnBlanco || elegirBaseInicial) ? "Nuevo programa" : elegirBaseInicial ? "Elegir programa de origen" : "Preparar programa"}</h2>
+        <h2>{soloRetiro ? doc.titulo : doc?.id ? "Editar programa" : doc && (abrirEnBlanco || elegirBaseInicial) ? "Nuevo programa" : elegirBaseInicial ? "Elegir programa de origen" : "Preparar programa"}</h2>
       ) : (
         <h1>{nombre}</h1>
       )}
@@ -755,7 +760,10 @@ export function EditorReunion({
                 {fechaLegible(r.fecha)} · {r.estado}
               </p>
               <div className="acciones">
-                <button disabled={busy} onClick={() => void abrir(r.id)}>Editar</button>
+                {(puedePublicar || puedeRetirar || r.estado === "borrador") &&
+                  <button disabled={busy} onClick={() => void abrir(r.id)}>
+                    {!puedePublicar && r.estado !== "borrador" ? "Retirar o cancelar" : "Editar"}
+                  </button>}
                 <button disabled={busy} onClick={() => void abrir(r.id, true)}>
                   Usar como base
                 </button>
@@ -807,12 +815,12 @@ export function EditorReunion({
                   Guardar cambios
                 </button>
               )}
-              <button id="revisar-publicacion-reunion" onClick={() => void enviar("previsualizar")}>
-                Revisar para publicar
-              </button>
+              {!soloRetiro && <button id="revisar-publicacion-reunion" onClick={() => void enviar("previsualizar")}>
+                {puedePublicar ? "Revisar para publicar" : "Vista previa"}
+              </button>}
               {dirty && <button type="button" onClick={() => { if (doc.id) void abrir(doc.id); else if (descartar()) { setDoc(null); setDirty(false); setPreview(null); } }}>Descartar cambios</button>}
             </div>
-            {catalogo && !preview && doc.estado !== "cancelado" && puestosNecesarios.length > 0 && (
+            {!soloRetiro && catalogo && !preview && doc.estado !== "cancelado" && puestosNecesarios.length > 0 && (
               <div className="acciones puestos-necesarios-editor">
                 <button type="button" className="enlace-boton" onClick={() => siguientePuestoPendiente(puestosNecesarios)}>
                   Siguiente puesto necesario
@@ -822,7 +830,7 @@ export function EditorReunion({
                   : `${puestosNecesarios.length} puestos necesarios sin asignar`}</span>
               </div>
             )}
-            {!preview && (masOpciones || (tipo === "entre_semana" && doc.estado !== "cancelado" && puestosPendientes.length > 0)) && (
+            {!soloRetiro && !preview && (masOpciones || (tipo === "entre_semana" && doc.estado !== "cancelado" && puestosPendientes.length > 0)) && (
               <button
                 className="enlace-boton"
                 disabled={puestosPendientes.length === 0}
@@ -834,7 +842,7 @@ export function EditorReunion({
                   : "Sin puestos pendientes en las actividades"}
               </button>
             )}
-            {!preview && masOpciones && (
+            {!soloRetiro && !preview && masOpciones && (
               <label className="salto-seccion">
                 Ir a sección
                 <select value="" onChange={(e) => irASeccion(e.target.value)}>
@@ -853,10 +861,10 @@ export function EditorReunion({
           </div>
           {preview && doc.estado !== "cancelado" && (
             <RevisionPublicacion revision={revisionPublicacion} corregir={Boolean(publicado)}
-              publicar={() => void enviar(publicado ? "corregir" : "publicar")}
+              publicar={puedePublicar ? () => void enviar(publicado ? "corregir" : "publicar") : undefined}
               volver={volverDeVistaPrevia} ir={corregirPendiente} />
           )}
-          {!preview && masOpciones && apoyosPendientes.length > 0 && (
+          {!soloRetiro && !preview && masOpciones && apoyosPendientes.length > 0 && (
             <p className="ayuda" role="status">
               Apoyo por revisar: {apoyosPendientes.length} funciones sin
               asignar. Revisa cuáles corresponden a esta reunión; no todas son
@@ -869,7 +877,9 @@ export function EditorReunion({
               </button>
             </p>
           )}
-          {preview ? (
+          {soloRetiro ? (
+            <p>{fechaLegible(doc.fecha)} · Tu cuenta solo puede editar programas en borrador.</p>
+          ) : preview ? (
             tipo === "entre_semana" ? null : (
               <>
                 <p className="aviso">
@@ -1397,25 +1407,19 @@ export function EditorReunion({
                   )}
                 </>
               )}
-              {doc.id && (
-                <details>
-                  <summary>Retirar o cancelar</summary>
-                  <p>
-                    Son acciones independientes, sujetas a permisos. No guardan
-                    otros cambios pendientes.
-                  </p>
-                  <button onClick={() => void enviar("retirar")}>
-                    Retirar a borrador
-                  </button>
-                  <button onClick={() => void enviar("cancelar")}>
-                    Cancelar reunión
-                  </button>
-                </details>
-              )}
             </>
           )}
-          {!preview && doc.estado !== "cancelado" && (
+          {!preview && doc.id && puedeRetirar && (puedePublicar || doc.estado !== "borrador") && (
+            <details open={!!soloRetiro}>
+              <summary>Retirar o cancelar</summary>
+              <p>Son acciones independientes. No guardan otros cambios pendientes.</p>
+              <button onClick={() => void enviar("retirar")}>Retirar a borrador</button>
+              {doc.estado !== "cancelado" && <button onClick={() => void enviar("cancelar")}>Cancelar reunión</button>}
+            </details>
+          )}
+          {!soloRetiro && !preview && doc.estado !== "cancelado" && (
             <PieEdicionPrograma
+              puedePublicar={puedePublicar}
               estado={dirty ? "Cambios sin guardar" : publicado ? "Publicado" : doc.id ? "Guardado" : "Aún no guardado"}
               guardar={publicado ? undefined : () => void enviar("borrador")}
               revisar={() => void enviar("previsualizar")}

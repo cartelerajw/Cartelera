@@ -1,4 +1,5 @@
 from config.admin_integridad import IntegridadAdmin
+from config.publicacion import PublicacionAdmin
 from django.contrib import admin
 from django import forms
 from django.forms.models import BaseInlineFormSet
@@ -33,13 +34,6 @@ class ProgramaProtegido(IntegridadAdmin, admin.ModelAdmin):
         ):
             return False
         return super().lookup_allowed(lookup, value, request)
-
-    def formfield_for_choice_field(self, db_field, request, **kwargs):
-        if db_field.name == "estado":
-            kwargs["choices"] = [
-                (v, t) for v, t in db_field.choices if v != "cancelado"
-            ]
-        return super().formfield_for_choice_field(db_field, request, **kwargs)
 
     def reunion_de(self, obj):
         return obj if isinstance(obj, Reunion) else obj.reunion
@@ -153,8 +147,15 @@ class AsignacionInline(admin.TabularInline):
 
 
 @admin.register(Reunion)
-class ReunionAdmin(ProgramaProtegido):
+class ReunionAdmin(PublicacionAdmin, ProgramaProtegido):
     form = ReunionAdminForm
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        if db_field.name == "estado":
+            kwargs["choices"] = [
+                (v, t) for v, t in db_field.choices if v != "cancelado"
+            ]
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
 
     def get_fieldsets(self, request, obj=None):
         return [

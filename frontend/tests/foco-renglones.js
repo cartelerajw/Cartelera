@@ -30,10 +30,10 @@ async (page) => {
 
   await page.goto(`${origen}/panel/`);
   await page
-    .getByRole("button", { name: "Lugares de encuentro", exact: true })
+    .getByRole("button", { name: "Lugares de Predicación", exact: true })
     .click();
   const registros = await page.evaluate(
-    async () => (await (await fetch("/api/panel/lugares/")).json()).registros,
+    async () => (await (await fetch("/api/panel/lugares/?uso=predicacion")).json()).registros,
   );
   const registro = registros[0];
   if (!registro) throw Error("Falta lugar ficticio para la prueba");

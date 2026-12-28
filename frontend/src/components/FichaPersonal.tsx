@@ -59,7 +59,9 @@ export function FichaPersonal({
         </dl>
         {personaId && <p>
           {ficha.cuenta_vinculada ? "Cuenta vinculada" : "Sin cuenta vinculada"}
-          {ficha.puede_vincular_cuenta && <> · <a href={`/admin/congregacion/persona/${personaId}/change/`}>
+          {ficha.puede_vincular_cuenta && <> · <a href={ficha.gestiona_accesos
+            ? `/panel/?accesos=usuarios&persona=${personaId}`
+            : `/admin/congregacion/persona/${personaId}/change/`}>
             Gestionar vínculo de cuenta
           </a></>}
         </p>}

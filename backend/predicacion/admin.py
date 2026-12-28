@@ -1,7 +1,8 @@
 from .admin_privacidad import PrivacidadAdmin
 from config.admin_integridad import IntegridadAdmin
+from config.publicacion import PublicacionAdmin
 from django.contrib import admin
-from .forms import TrabajoForm, SalidaForm, TurnoExhibidorForm
+from .forms import LugarForm, TrabajoForm, SalidaForm, TurnoExhibidorForm
 from .telefonos import manzanas_autorizadas
 from .models import TelefonoManzana
 from .models import Campania
@@ -27,9 +28,20 @@ class ManzanaInline(admin.TabularInline):
 
 @admin.register(Lugar)
 class LugarAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
-    list_display = ["nombre", "activo"]
-    list_filter = ["activo"]
+    form = LugarForm
+    list_display = ["nombre", "uso", "activo"]
+    list_filter = ["uso", "activo"]
     search_fields = ["nombre"]
+
+    def get_search_results(self, request, queryset, search_term):
+        if request.GET.get("field_name") == "lugar":
+            uso = {
+                "salida": Lugar.Uso.PREDICACION,
+                "turnoexhibidor": Lugar.Uso.EXHIBIDORES,
+            }.get(request.GET.get("model_name", "").lower())
+            if uso:
+                queryset = queryset.filter(pk__in=Lugar.disponibles(uso))
+        return super().get_search_results(request, queryset, search_term)
 
 
 @admin.register(Territorio)
@@ -80,7 +92,7 @@ class TelefonoAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
 
 
 @admin.register(Salida)
-class SalidaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
+class SalidaAdmin(PrivacidadAdmin, PublicacionAdmin, IntegridadAdmin, admin.ModelAdmin):
     form = SalidaForm
 
     def formfield_for_choice_field(self, db_field, request, **kwargs):
@@ -145,7 +157,7 @@ class SalidaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
 
 
 @admin.register(TurnoExhibidor)
-class TurnoExhibidorAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
+class TurnoExhibidorAdmin(PrivacidadAdmin, PublicacionAdmin, IntegridadAdmin, admin.ModelAdmin):
     form = TurnoExhibidorForm
     list_display = ["fecha", "inicio", "fin", "lugar", "estado"]
     list_filter = ["estado", "lugar"]

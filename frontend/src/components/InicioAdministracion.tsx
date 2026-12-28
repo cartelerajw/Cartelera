@@ -15,7 +15,7 @@ const grupos = [
   {
     titulo: "Congregación",
     icono: "M15 21v-2a6 6 0 0 0-12 0v2 M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M16 4a4 4 0 0 1 0 7 M17 14q5 1 5 7",
-    ids: ["personas", "congregaciones", "nombramientos", "grupos", "integrantes", "precursores", "anuncios", "traslados"],
+    ids: ["personas", "usuarios", "roles", "congregaciones", "nombramientos", "grupos", "integrantes", "precursores", "anuncios", "traslados"],
   },
   {
     titulo: "Asignaciones",
@@ -25,12 +25,14 @@ const grupos = [
   {
     titulo: "Predicación y mapa",
     icono: "M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3z M9 3v15 M15 6v15",
-    ids: ["exhibidores", "editar-mapa", "lugares", "campanias", "trabajos", "restricciones"],
+    ids: ["exhibidores", "lugares-predicacion", "lugares-exhibidores", "editar-mapa", "campanias", "trabajos", "restricciones"],
   },
 ];
 
 const claves: Record<string, string> = {
   personas: "fichas nombres publicadores roles miembros hermanos contactos exhibidores",
+  usuarios: "crear editar cuentas accesos contraseña clave vincular persona permisos roles",
+  roles: "crear editar matriz accesos autorizaciones permisos por rol grupos usuarios",
   congregaciones: "directorio procedencia participantes externos",
   nombramientos: "roles cargos ancianos siervos ministeriales",
   integrantes: "cambiar grupo miembros",
@@ -39,7 +41,8 @@ const claves: Record<string, string> = {
   anuncios: "avisos publicar pdf documentos borradores",
   habilitados: "quienes pueden conducir auxiliares conductores permisos",
   "requisitos-puestos": "roles ancianos siervos nombramientos",
-  lugares: "esquinas calles cruces domicilios salidas",
+  "lugares-predicacion": "encuentro esquinas calles cruces domicilios salidas compartidos por clasificar",
+  "lugares-exhibidores": "encuentro puntos ubicaciones turnos compartidos por clasificar",
   exhibidores: "predicacion publica horarios participantes ubicaciones",
   "editar-mapa": "territorios manzanas limites vertices puntos simplificar cambiar trasladar",
   territorios: "manzanas limites trasladar editar mapa",
@@ -75,8 +78,14 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
       (seccion === "entre-semana" && permisos.creacion?.reuniones ? "importar guia de actividades pdf semanas carga masiva " : "") +
       (tarea !== "limpieza" && permisos?.administracion && permisos.creacion?.[tarea] ? palabrasCSV : "")),
   );
-  const accesos: Acceso[] = tareas
-    .map(tarea => ({ id: tarea.id, titulo: tarea.titulo, tarea }));
+  const accesos: Acceso[] = tareas.flatMap<Acceso>(tarea => tarea.id === "lugares" ? [
+    { id: "lugares-predicacion", titulo: "Lugares de Predicación", tarea: { ...tarea, usoInicial: "predicacion" } },
+    { id: "lugares-exhibidores", titulo: "Lugares de Exhibidores", tarea: { ...tarea, usoInicial: "exhibidores" } },
+  ] : [{ id: tarea.id, titulo: tarea.titulo, tarea }]);
+  if (permisos?.accesos) accesos.push(
+    { id: "usuarios", titulo: "Usuarios", href: "/panel/?accesos=usuarios" },
+    { id: "roles", titulo: "Roles y permisos", href: "/panel/?accesos=roles" },
+  );
   if (permisos?.traslados) accesos.push({ id: "traslados", titulo: "Traslados de personas", href: "/admin/traslados/" });
   if (permisos?.edicion?.territorios && permisos.edicion.manzanas) {
     accesos.push({ id: "editar-mapa", titulo: "Editar mapa", editorMapa: true });

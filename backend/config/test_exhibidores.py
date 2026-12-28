@@ -18,6 +18,7 @@ class PruebasCoordinacion(TestCase):
         self.editor = get_user_model().objects.create_user("editor_de_prueba")
         self.editor.user_permissions.add(*Permission.objects.filter(codename__in=(
             "view_turnoexhibidor", "change_turnoexhibidor", "add_turnoexhibidor", "view_lugar", "view_persona",
+            "publicar_turnoexhibidor",
         )))
         self.client.force_login(self.editor)
         self.a = Persona.objects.create(nombre="Ensayo A", telefono="PRIVADO", usuario=self.editor)

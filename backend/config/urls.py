@@ -23,6 +23,7 @@ from . import historial_asignaciones
 from predicacion.telefonos import consultar as telefonos_salida
 from predicacion import trabajo
 from .permisos import permisos
+from .accesos import accesos
 from .pdf_programa import programa_predicacion
 
 admin.site.site_header = lazy(lambda: f"Administración de la Cartelera · {actual().perfil['nombre']}", str)()
@@ -90,6 +91,7 @@ urlpatterns = [
     path("api/territorios/actividad/", mapa.actividad, name="mapa_actividad"),
     path("api/mi-ficha/", cartelera.mi_ficha, name="mi_ficha"),
     path("api/permisos/", permisos, name="permisos"),
+    path("api/accesos/", accesos, name="accesos"),
     path("api/privado/<str:conjunto>/<int:pk>/", cartelera.privado, name="privado"),
 ]
 

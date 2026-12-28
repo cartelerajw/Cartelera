@@ -114,7 +114,7 @@ class PanelTests(TestCase):
         from django.utils import timezone
         from organizacion.models import Anuncio
 
-        self.permisos("organizacion", "view_anuncio", "change_anuncio")
+        self.permisos("organizacion", "view_anuncio", "change_anuncio", "publicar_anuncio")
         hoy = timezone.localdate()
         anuncio = Anuncio.objects.create(
             titulo="Anuncio temporal", contenido="Aviso", fecha=hoy,
@@ -199,7 +199,7 @@ class PanelTests(TestCase):
         limpieza = Limpieza.objects.create(inicio="2026-10-19", fin="2026-10-25", grupo=grupo)
         agasajo = Agasajo.objects.create(fecha="2026-10-25", grupo=grupo)
         turno = TurnoExhibidor.objects.create(fecha="2026-10-25", inicio="10:00", fin="11:00", lugar=self.lugar)
-        self.permisos("reuniones", "view_reunion", "change_reunion", *(
+        self.permisos("reuniones", "view_reunion", "change_reunion", "publicar_reunion", *(
             f"{accion}_{modelo}"
             for modelo in ("parte", "asignacion", "apoyo")
             for accion in ("view", "add", "change")
@@ -207,6 +207,8 @@ class PanelTests(TestCase):
         self.permisos("predicacion", "view_salida", "change_salida", "view_lugar", "view_territorio", "view_turnoexhibidor", "change_turnoexhibidor")
         self.permisos("congregacion", "view_persona", "view_grupo")
         self.permisos("organizacion", "view_limpieza", "change_limpieza", "view_agasajo", "change_agasajo")
+        self.permisos("organizacion", "publicar_limpieza", "publicar_agasajo")
+        self.permisos("predicacion", "publicar_salida", "publicar_turnoexhibidor")
 
         def publicar(modulo, tipo=""):
             url = f"/api/panel/{modulo}/"
@@ -240,7 +242,7 @@ class PanelTests(TestCase):
         segundo = Anuncio.objects.create(titulo="Segundo")
         self.permisos("organizacion", "view_anuncio")
         self.assertEqual(self.client.post(url, {}, content_type="application/json", **self.headers).status_code, 403)
-        self.permisos("organizacion", "change_anuncio")
+        self.permisos("organizacion", "change_anuncio", "publicar_anuncio")
 
         def obtener_seleccion():
             respuesta = self.client.get("/api/panel/anuncios/?estado=borrador")
@@ -287,7 +289,7 @@ class PanelTests(TestCase):
     def test_pdf_de_anuncio_se_guarda_y_solo_se_descarga_al_publicar(self):
         from organizacion.models import Anuncio
 
-        self.permisos("organizacion", "view_anuncio", "add_anuncio", "change_anuncio")
+        self.permisos("organizacion", "view_anuncio", "add_anuncio", "change_anuncio", "publicar_anuncio")
         url = "/api/panel/anuncios/"
         with pdfium.PdfDocument.new() as documento:
             pagina = documento.new_page(200, 200)
@@ -502,7 +504,7 @@ class PanelTests(TestCase):
         guardar("nombramientos", {"nombre": "Nombramiento de ejemplo", "activo": True})
         guardar("habilitados", {"rol": "predicacion.conductor", "personas": [persona]})
         guardar("requisitos-puestos", {"tipo": "publica", "rol": "Lector", "requisito": "nombrado"})
-        lugar = guardar("lugares", {"nombre": "Lugar artificial", "activo": True})
+        lugar = guardar("lugares", {"nombre": "Lugar artificial", "uso": "ambos", "activo": True})
         grupo = guardar(
             "grupos",
             {"nombre": "Grupo artificial", "superintendente": persona, "activo": True},
@@ -815,6 +817,7 @@ class PanelTests(TestCase):
 
     def test_crear_validar_publicar_y_registrar_historial(self):
         self.habilitar_salidas()
+        self.permisos("predicacion", "publicar_salida")
         data = self.datos_salida()
         data["territorios"] = [
             Territorio.objects.create(codigo="Ficticio para publicar").pk
@@ -981,7 +984,7 @@ class PanelTests(TestCase):
         self.assertEqual(enviar([primera]).status_code, 403)
         self.permisos("congregacion", "view_persona")
         self.assertEqual(enviar([primera, segunda]).status_code, 403)
-        self.permisos("predicacion", "add_lugar", "change_turnoexhibidor")
+        self.permisos("predicacion", "add_lugar", "change_turnoexhibidor", "publicar_turnoexhibidor")
         self.assertEqual(self.client.post(url, {}).status_code, 403)
         self.assertEqual(enviar([primera], fin="09:00").status_code, 400)
         self.assertEqual(enviar([primera], estado="publicado").status_code, 400)

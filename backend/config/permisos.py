@@ -2,9 +2,11 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .mapa import puede_consultar_mapa
-from .panel import MODULOS, catalogos_exhibidores, permitido
+from .panel import MODULOS, PUBLICACION_LOTE, catalogos_exhibidores, permitido
+from .publicacion import puede_publicar
 from django.views.decorators.cache import never_cache
 from congregacion.traslados import habilitado
+from .accesos import administra_accesos
 
 
 @never_cache
@@ -44,6 +46,15 @@ def permisos(request):
     return Response(
         {
             "administracion": request.user.is_staff,
+            "accesos": administra_accesos(request.user),
+            "retiro": {
+                "reuniones": request.user.has_perm("reuniones.retirar_programa"),
+                "salidas": request.user.has_perm("predicacion.retirar_salidas"),
+            },
+            "publicacion": {
+                nombre: puede_publicar(request.user, MODULOS[nombre][0])
+                for nombre in PUBLICACION_LOTE
+            },
             **({"traslados": True} if habilitado(request.user) else {}),
             "edicion": edicion,
             "creacion": creacion,
