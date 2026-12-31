@@ -1,23 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { fechaLegible, fechaLocal, type Registro } from "../lib/cartelera";
 import { mensajeErrorEdicion } from "../lib/api";
 import { avisoLluvia, coinciden, faltantes, franja, mensaje, previstos, recordatorio,
   type Contacto, type Coordinacion, type FilaTurno, type PersonaTurno, type Seguimiento } from "../lib/exhibidores";
 
 type Guardado = { guardar: (t: Seguimiento) => Promise<void>; guardando: boolean };
-function Ventana({ titulo, cerrar, children, ocupada }: {
+export function Ventana({ titulo, cerrar, children, ocupada }: {
   titulo: string; cerrar: () => void; children: ReactNode; ocupada?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const encabezado = useId();
   useEffect(() => {
     const ventana = ref.current!;
     ventana.showModal();
     return () => ventana.close();
   }, []);
-  return <dialog className="historial-asignaciones ex-dialogo no-imprimir" ref={ref} aria-labelledby="ex-titulo"
+  return <dialog className="historial-asignaciones ex-dialogo no-imprimir" ref={ref} aria-labelledby={encabezado}
     onCancel={e => { e.preventDefault(); if (!ocupada) cerrar(); }}>
-    <div className="ex-fila"><h2 id="ex-titulo">{titulo}</h2>
-      <button className="boton secundario" disabled={ocupada} onClick={cerrar}>Cerrar</button></div>
+    <div className="ex-fila"><h2 id={encabezado}>{titulo}</h2>
+      <button type="button" className="boton secundario" disabled={ocupada} onClick={cerrar}>Cerrar</button></div>
     {children}
   </dialog>;
 }
@@ -91,10 +92,10 @@ export function Coordinar({ turno, detalle, personas, guardar, guardando, cerrar
   </Ventana>;
 }
 
-export function Avisos({ registros, todos, datos, agenda, guardar, guardando }: Guardado & {
-  registros: Registro[]; todos: Registro[]; datos: Coordinacion; agenda?: Contacto[];
+export function Avisos({ registros, todos, datos, agenda, guardar, guardando, lluviaInicial = false }: Guardado & {
+  registros: Registro[]; todos: Registro[]; datos: Coordinacion; agenda?: Contacto[]; lluviaInicial?: boolean;
 }) {
-  const [lluvia, elegir] = useState(false);
+  const [lluvia, elegir] = useState(lluviaInicial);
   const [plantillas, editar] = useState({ avisado: recordatorio, avisado_lluvia: avisoLluvia });
   const [error, fallar] = useState("");
   const campo = lluvia ? "avisado_lluvia" : "avisado";

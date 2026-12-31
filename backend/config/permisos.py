@@ -33,26 +33,24 @@ def _clave_recuperacion(usuario, *, crear, editar, publicar, privadas):
     ).hexdigest()
 
 
-@never_cache
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def permisos(request):
+def acciones_panel(user):
+    """Aplicar las mismas condiciones de los editores en el menú y en los pendientes."""
     edicion = {
-        nombre: permitido(request.user, config[0], "view")
-        and permitido(request.user, config[0], "change")
+        nombre: permitido(user, config[0], "view")
+        and permitido(user, config[0], "change")
         for nombre, config in MODULOS.items()
     }
     creacion = {
-        nombre: permitido(request.user, config[0], "view")
-        and permitido(request.user, config[0], "add")
+        nombre: permitido(user, config[0], "view")
+        and permitido(user, config[0], "add")
         for nombre, config in MODULOS.items()
     }
-    recursos_reunion = request.user.has_perm("congregacion.view_persona") and all(
-        permitido(request.user, MODULOS[nombre][0], accion)
+    recursos_reunion = user.has_perm("congregacion.view_persona") and all(
+        permitido(user, MODULOS[nombre][0], accion)
         for nombre in ("partes", "asignaciones", "apoyos")
         for accion in ("view", "add", "change")
     )
-    recursos_salida = puede_lugar(request.user, "view", Lugar.Uso.PREDICACION) and request.user.has_perms(
+    recursos_salida = puede_lugar(user, "view", Lugar.Uso.PREDICACION) and user.has_perms(
         [
             "congregacion.view_persona",
             "predicacion.view_territorio",
@@ -63,9 +61,17 @@ def permisos(request):
     creacion["reuniones"] &= recursos_reunion
     edicion["salidas"] &= recursos_salida
     creacion["salidas"] &= recursos_salida
-    recursos_exhibidores = catalogos_exhibidores(request.user)
+    recursos_exhibidores = catalogos_exhibidores(user)
     edicion["exhibidores"] &= recursos_exhibidores
     creacion["exhibidores"] &= recursos_exhibidores
+    return edicion, creacion
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def permisos(request):
+    edicion, creacion = acciones_panel(request.user)
     publicacion = {
         nombre: puede_publicar(request.user, MODULOS[nombre][0])
         for nombre in PUBLICACION_LOTE

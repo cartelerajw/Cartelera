@@ -26,6 +26,7 @@ from . import historial_cambios
 from predicacion.telefonos import consultar as telefonos_salida
 from predicacion import trabajo
 from .permisos import permisos
+from .pendientes import pendientes
 from .accesos import accesos
 from .pdf_programa import programa_predicacion
 
@@ -52,6 +53,7 @@ urlpatterns = [
     path("api/editores/manzanas/", editor_manzanas.editor),
     path("api/editores/limites/", editor_limites.editor),
     path("api/panel/", panel.tareas, name="panel_tareas"),
+    path("api/panel/pendientes/", pendientes, name="panel_pendientes"),
     path("api/planillas/<str:seccion>/", planillas.importar, name="importar_planilla"),
     path("api/panel/exhibidores/editar-lote/", editor_exhibidores.editar_lote),
     path("api/panel/personas/nombramiento/", panel.asignar_nombramiento, name="panel_asignar_nombramiento"),

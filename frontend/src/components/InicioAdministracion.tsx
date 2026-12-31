@@ -4,6 +4,8 @@ import { accesosLugar } from "../lib/lugares";
 import type { Tarea } from "./Panel";
 import { imagenes } from "./Portada";
 import { EditorLimites } from "./EditorLimites";
+import { ResumenPendientes } from "./ResumenPendientes";
+import type { Pendiente } from "../lib/pendientes";
 
 const programas = [
   { seccion: "entre-semana", tarea: "reuniones", titulo: "Vida y Ministerio", detalle: "Partes y participantes", claves: "entre semana" },
@@ -59,8 +61,10 @@ function normalizar(texto: string) {
 
 type Acceso = { id: string; titulo: string } & ({ tarea: Tarea } | { href: string } | { editorMapa: true });
 
-export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado }: {
+export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado, abrirPendiente, activo }: {
   tareas: Tarea[];
+  activo: boolean;
+  abrirPendiente: (fila: Pendiente) => void;
   permisos?: Permisos | null;
   abrirTarea: (tarea: Tarea) => void;
   onGuardado?: () => void;
@@ -115,7 +119,10 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
   })).filter(grupo => grupo.opciones.length);
   const adicionales = visibles.filter(a => !secciones.some(g => g.opciones.includes(a)));
   const avanzada = coincide(`Configuración avanzada ${claves.avanzada}`);
-  const total = visibles.length + editores.length + Number(avanzada);
+  const mostrarPendientes = permisos?.administracion && coincide(
+    "resumen pendientes borradores puestos sin cubrir vacantes avisos por avisar contactos por revisar",
+  );
+  const total = visibles.length + editores.length + Number(avanzada) + Number(!!mostrarPendientes);
 
   function fila(a: Acceso) {
     const contenido = (
@@ -154,6 +161,7 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
         {consulta && (total ? `${total} ${total === 1 ? "resultado" : "resultados"}` :
           "No se encontraron tareas. Probá con otra palabra.")}
       </div>
+      {mostrarPendientes && <ResumenPendientes activo={activo} permisos={permisos} abrir={abrirPendiente} />}
       {editores.length > 0 && (
         <nav aria-labelledby="editores-cartelera">
           <h2 id="editores-cartelera">Preparar programas</h2>

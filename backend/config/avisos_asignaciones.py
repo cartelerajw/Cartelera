@@ -5,7 +5,7 @@ from collections import defaultdict
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
@@ -20,7 +20,7 @@ from rest_framework.response import Response
 from congregacion.avisos import destino_aviso
 from congregacion.models import Persona
 from predicacion.models import AvisoSalida, Salida
-from reuniones.models import Asignacion, Reunion
+from reuniones.models import Apoyo, Asignacion, AvisoReunion, Reunion
 from .instancia import actual
 from .panel import bloquear_edicion
 
@@ -64,43 +64,55 @@ def _firma(*datos):
     ).hexdigest()
 
 
-def _tareas_reunion(reunion):
-    """Leer solo el programa publicado y agrupar por ficha, sin resolver nombres."""
-    tareas = defaultdict(list)
-    invitados = 0
-    if reunion.estado == "publicado":
-        puestos = Asignacion.objects.filter(parte__reunion=reunion).order_by(
-            "parte__orden", "pk"
-        ).values_list("persona_id", "rol", "parte__titulo", "parte__duracion_minutos", "orador_externo")
-        for persona, rol, titulo, minutos, invitado in puestos:
-            if persona is None:
-                invitados += int(bool(invitado))
-                continue
-            actividad = rol
-            if titulo and titulo.casefold() != rol.casefold():
-                actividad += " · " + titulo
-            if minutos:
-                actividad += f" ({minutos} min)"
-            tareas[persona].append(" ".join(actividad.split()))
-        for apoyo in reunion.apoyos.order_by("funcion"):
-            tareas[apoyo.persona_id].append("Apoyo · " + apoyo.get_funcion_display())
-    return tareas, invitados
+def _tareas_reuniones(reuniones):
+    """Leer solo lo publicado y agrupar por programa y ficha, sin resolver nombres."""
+    tareas = {r.pk: defaultdict(list) for r in reuniones}
+    invitados = defaultdict(int)
+    publicadas = [r.pk for r in reuniones if r.estado == "publicado"]
+    puestos = Asignacion.objects.filter(parte__reunion_id__in=publicadas).order_by(
+        "parte__orden", "pk"
+    ).values_list("parte__reunion_id", "persona_id", "rol", "parte__titulo", "parte__duracion_minutos", "orador_externo")
+    for reunion, persona, rol, titulo, minutos, invitado in puestos:
+        if persona is None:
+            invitados[reunion] += int(bool(invitado))
+            continue
+        actividad = rol
+        if titulo and titulo.casefold() != rol.casefold():
+            actividad += " · " + titulo
+        if minutos:
+            actividad += f" ({minutos} min)"
+        tareas[reunion][persona].append(" ".join(actividad.split()))
+    for apoyo in Apoyo.objects.filter(reunion_id__in=publicadas).order_by("funcion"):
+        tareas[apoyo.reunion_id][apoyo.persona_id].append("Apoyo · " + apoyo.get_funcion_display())
+    return {r.pk: (r.get_tipo_display(), tareas[r.pk], invitados[r.pk]) for r in reuniones}
 
 
-def _tareas_salida(salida):
+def _tareas_salidas(salidas):
     """Solo la función propia y datos públicos de la salida. Nunca los teléfonos internos."""
-    tareas = defaultdict(list)
-    if salida.estado == "publicado":
+    tareas = {s.pk: {} for s in salidas}
+    publicadas = [s for s in salidas if s.estado == "publicado"]
+    prefetch_related_objects(publicadas, "lugar")
+    territorios = defaultdict(list)
+    vinculos = Salida.territorios.through.objects.filter(salida__in=publicadas).order_by("territorio__codigo")
+    for pk, codigo in vinculos.values_list("salida_id", "territorio__codigo"):
+        territorios[pk].append(codigo)
+    for salida in publicadas:
         detalles = []
         if salida.modalidad == "presencial" and salida.nombre_encuentro:
             detalles.append("Encuentro · " + " ".join(salida.nombre_encuentro.split()))
-        codigos = list(salida.territorios.order_by("codigo").values_list("codigo", flat=True))
+        codigos = territorios[salida.pk]
         if codigos:
             detalles.append(("Territorio · " if len(codigos) == 1 else "Territorios · ") + ", ".join(codigos))
         for persona, rol in ((salida.conductor_id, "Conductor"), (salida.auxiliar_id, "Auxiliar")):
             if persona:
-                tareas[persona] = [f"{rol} · {salida.get_modalidad_display()}", *detalles]
-    return tareas, 0
+                tareas[salida.pk][persona] = [f"{rol} · {salida.get_modalidad_display()}", *detalles]
+    return {s.pk: ("Salida de predicación", tareas[s.pk], 0) for s in salidas}
+
+
+def _tareas(programas):
+    if isinstance(programas[0], Salida):
+        return _tareas_salidas(programas)
+    return _tareas_reuniones(programas)
 
 
 def _cuando(fecha, hora):
@@ -158,13 +170,49 @@ def _bloqueo(persona, destino):
     return ""
 
 
+def recuento_avisos(programas):
+    """Para programas de una misma área ya autorizada, devolver solo totales por programa."""
+    if not programas:
+        return {}
+    por_programa = _tareas(programas)
+    modelo, campo = (AvisoSalida, "salida_id") if isinstance(programas[0], Salida) else (AvisoReunion, "reunion_id")
+    # Una sola marca vigente por persona y programa. El diálogo además necesita
+    # las anuladas para detectar cambios concurrentes al confirmar una acción.
+    marcas = modelo.objects.filter(
+        anulado__isnull=True, **{campo + "__in": list(por_programa)}
+    ).order_by(campo, "persona_id", "-pk").distinct(campo, "persona_id")
+    anteriores = defaultdict(dict)
+    for marca in marcas:
+        anteriores[getattr(marca, campo)][marca.persona_id] = marca
+
+    pendientes = {}
+    fichas = set()
+    for programa in programas:
+        pk = programa.pk
+        titulo, tareas, _ = por_programa[pk]
+        sin_marca = set(tareas)
+        for persona, anterior in anteriores[pk].items():
+            _, _, _, huella, _ = _aviso(programa, titulo, tareas.get(persona), anterior)
+            if anterior.huella == huella:
+                sin_marca.discard(persona)
+            else:
+                sin_marca.add(persona)
+        pendientes[pk] = sin_marca
+        fichas.update(sin_marca)
+
+    personas = Persona.objects.filter(pk__in=fichas).only(
+        "activo", "trasladada", "telefono", "email", "canal_avisos", "identidad", "autorizacion_avisos"
+    )
+    habilitadas = {p.pk for p in personas if not _bloqueo(p, destino_aviso(p))}
+    resultado = {}
+    for pk, ids in pendientes.items():
+        por_avisar = len(ids & habilitadas)
+        resultado[pk] = (por_avisar, len(ids) - por_avisar + por_programa[pk][2])
+    return resultado
+
+
 def _preparar(programa, user, objetivo=None):
-    if isinstance(programa, Salida):
-        tareas, invitados = _tareas_salida(programa)
-        titulo = "Salida de predicación"
-    else:
-        tareas, invitados = _tareas_reunion(programa)
-        titulo = programa.get_tipo_display()
+    titulo, tareas, invitados = _tareas([programa])[programa.pk]
     marcas = programa.avisos.order_by("persona_id", "-pk")
     if objetivo:
         marcas = marcas.filter(persona_id=objetivo)

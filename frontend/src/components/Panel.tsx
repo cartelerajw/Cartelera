@@ -10,6 +10,7 @@ import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { firmaFormulario } from "../lib/cambiosEdicion";
 import { fechaLegible, obtener } from "../lib/cartelera";
 import type { Permisos } from "../lib/cartelera";
+import type { Pendiente } from "../lib/pendientes";
 import { resumenAvance, type Avance } from "../lib/avanceReuniones";
 import { accesosLugar, actividadesLugar, type ActividadLugar, type PermisosLugar } from "../lib/lugares";
 
@@ -21,6 +22,8 @@ import { ImportarPlanilla } from "./ImportarPlanilla";
 import { TrasladoManzanas } from "./TrasladoManzanas";
 import { EditorLimites } from "./EditorLimites";
 import { InicioAdministracion } from "./InicioAdministracion";
+import { EditorPredicacion } from "./EditorPredicacion";
+import { EditorReunion } from "./EditorReunion";
 import { ExportarTrabajo } from "./TrabajoTerritorial";
 import { AsignarNombramiento, type FichaSeleccionada, type OpcionPanel } from "./AsignarNombramiento";
 
@@ -104,6 +107,7 @@ export function Panel({
     horario?: Horario;
     soloBorradores?: boolean;
     soloBajas?: boolean;
+    desdePendientes?: boolean;
     tipo?: string;
   };
   onCerrar?: () => void;
@@ -120,6 +124,7 @@ export function Panel({
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [revisionTareas, setRevisionTareas] = useState(0);
   const [tarea, setTarea] = useState<Tarea | null>(null);
+  const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const puedePublicar = !tarea || permisos?.publicacion?.[tarea.id] !== false;
   const [lista, setLista] = useState<Lista | null>(null);
   const [pagina, setPagina] = useState(1);
@@ -304,6 +309,16 @@ export function Panel({
       !cambiado ||
       window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?")
     );
+  }
+  function abrirPendiente(fila: Pendiente) {
+    if (!permisos?.edicion?.[fila.tarea] || (fila.tarea === "reuniones" && !fila.tipo)) return;
+    setPendiente(fila);
+    devolverFocoEdicion("#editor-pendiente");
+  }
+  function volverAPendientes() {
+    if (!pendiente) return;
+    setPendiente(null);
+    devolverFocoEdicion(`#pendiente-${pendiente.tarea}-${pendiente.id}`, "#titulo-pendientes");
   }
   function abrirTarea(destino: Tarea | null) {
     if (destino?.id !== tarea?.id) {
@@ -893,6 +908,9 @@ export function Panel({
     return (
       <section>
         {contexto ? <h2>Editar información</h2> : <h1>Administración</h1>}
+        {contexto?.desdePendientes && <button type="button" className="enlace-boton" onClick={onCerrar}>
+          ← Volver a pendientes
+        </button>}
         {error ? (
           <p role="alert">
             {error}{" "}
@@ -910,9 +928,10 @@ export function Panel({
         )}
       </section>
     );
-  return (
+  const panel = (
     <section
-      id={`panel-tarea-${tarea?.id || "inicio"}`}
+      hidden={!!pendiente}
+      id={`panel-tarea-${tarea?.id || contexto?.tarea || "inicio"}`}
       className={`panel-trabajo admin-figma no-imprimir ${contexto ? "edicion-contextual" : ""}`}
     >
       {tarea && puedePublicar && tareasPublicables.has(tarea.id) && (
@@ -950,13 +969,14 @@ export function Panel({
               if (descartar()) onCerrar?.();
             }}
           >
-            Volver a esta sección
+            {contexto.desdePendientes ? "← Volver a pendientes" : "Volver a esta sección"}
           </button>
         </>
       ) : (
         <>
           <div hidden={!!tarea}>
-            <InicioAdministracion tareas={tareas} permisos={permisos} abrirTarea={abrirTarea} onGuardado={onGuardado} />
+            <InicioAdministracion tareas={tareas} permisos={permisos} abrirTarea={abrirTarea} onGuardado={onGuardado}
+              abrirPendiente={abrirPendiente} activo={!tarea && !pendiente} />
           </div>
           {tarea && (
             <button className="enlace-boton" type="button" disabled={guardando} onClick={() => abrirTarea(null)}>
@@ -1274,6 +1294,26 @@ export function Panel({
       {edicion === "nuevo" && formularioEdicion}
     </section>
   );
+  return <>
+    {panel}
+    {pendiente && (
+      <div id="editor-pendiente" tabIndex={-1}>
+        {pendiente.tarea === "reuniones" && pendiente.tipo ? (
+          <EditorReunion tipo={pendiente.tipo} registroInicial={pendiente.id}
+            completarPendientes={pendiente.vacantes > 0} claveRecuperacion={permisos?.clave_recuperacion}
+            puedePublicar={!!permisos?.publicacion?.reuniones} puedeRetirar={!!permisos?.retiro?.reuniones}
+            puedeAvisar={permisos?.avisos_reuniones} volver={volverAPendientes} onGuardado={onGuardado} />
+        ) : pendiente.tarea === "salidas" ? (
+          <EditorPredicacion fechaInicial={pendiente.fecha} registroInicial={pendiente.id}
+            puedePublicar={!!permisos?.publicacion?.salidas} puedeRetirar={!!permisos?.retiro?.salidas}
+            puedeAvisar={permisos?.avisos_salidas} volver={volverAPendientes} onGuardado={onGuardado} />
+        ) : (
+          <Panel contexto={{ tarea: pendiente.tarea, registro: pendiente.id, desdePendientes: true }}
+            permisos={permisos} onCerrar={volverAPendientes} onGuardado={onGuardado} />
+        )}
+      </div>
+    )}
+  </>;
 }
 
 function ListaPersonas({ lista, edicion, bloqueada, editar, children, fichas, seleccionar, accesos }: {

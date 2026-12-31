@@ -65,6 +65,7 @@ export function EditorPredicacion({
   puedeRetirar = true,
   puedeAvisar = false,
   fechaInicial,
+  registroInicial,
   onGuardado,
 }: {
   volver: () => void;
@@ -73,6 +74,7 @@ export function EditorPredicacion({
   puedeRetirar?: boolean;
   puedeAvisar?: boolean;
   fechaInicial?: string;
+  registroInicial?: number;
   onGuardado?: () => void;
 }) {
   const [masOpciones, setMasOpciones] = useState(false);
@@ -92,6 +94,7 @@ export function EditorPredicacion({
   const [revisionPublicacion, setRevisionPublicacion] = useState<Revision | null>(null);
   const [busy, setBusy] = useState(false);
   const [destinoFoco, setDestinoFoco] = useState<string | null>(null);
+  const salidaInicial = useRef(registroInicial);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [preview, setPreview] = useState<Registro[] | null>(null);
@@ -113,6 +116,7 @@ export function EditorPredicacion({
       controller.signal,
     )
       .then((r) => {
+        if (controller.signal.aborted) return;
         firmaGuardada.current = firmaPeriodo(r.filas);
         setDoc(r);
         setEditando(null);
@@ -120,6 +124,12 @@ export function EditorPredicacion({
         setEliminar([]);
 
         setPreview(null);
+        if (salidaInicial.current) {
+          const indice = r.filas.findIndex(f => f.id === salidaInicial.current);
+          salidaInicial.current = undefined;
+          if (indice < 0) setError("La salida ya no figura en esta semana. Volvé a consultar los pendientes.");
+          else setDestinoFoco(`#salida-editor-${indice}`);
+        }
       })
       .catch((e: Error) => {
         if (!controller.signal.aborted) setError(e.message);

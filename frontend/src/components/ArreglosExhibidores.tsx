@@ -1,9 +1,10 @@
 import { useEffect, useState, type ComponentProps } from "react";
-import { fechaLegible, fechaLocal, obtener, sumarDias, type Registro } from "../lib/cartelera";
-import { comprobarRespuestaEdicion, errorFormulario, leerTokenCsrf } from "../lib/api";
-import { faltantes, franja, type Contacto, type Coordinacion, type Seguimiento } from "../lib/exhibidores";
+import { createPortal } from "react-dom";
+import { fechaLegible, fechaLocal, obtener, obtenerPaginas, sumarDias, type Permisos, type Registro } from "../lib/cartelera";
+import { comprobarRespuestaEdicion, errorFormulario, leerTokenCsrf, mensajeErrorEdicion } from "../lib/api";
+import { faltantes, franja, previstos, type Contacto, type Coordinacion, type Seguimiento } from "../lib/exhibidores";
 import { PorHorario } from "./Exhibidores";
-import { Avisos, Coordinar, Compartir, Disponibilidad } from "./CoordinacionExhibidores";
+import { Avisos, Coordinar, Compartir, Disponibilidad, Ventana } from "./CoordinacionExhibidores";
 
 type Props = ComponentProps<typeof PorHorario> & {
   periodo: { desde: string; hasta: string };
@@ -14,14 +15,82 @@ const diaCorto = new Intl.DateTimeFormat("es-UY", {
   weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC",
 });
 
-async function guardar<T>(url: string, datos: { version: string }): Promise<T> {
-  const r = await fetch(url, { method: "PUT", credentials: "same-origin",
+async function guardarTurno(datos: Seguimiento): Promise<{ turno: Seguimiento; publico: Registro }> {
+  const r = await fetch(ruta + datos.id + "/", { method: "PUT", credentials: "same-origin",
     headers: { "Content-Type": "application/json", "If-Match": datos.version, "X-CSRFToken": leerTokenCsrf() },
     body: JSON.stringify(datos) });
   comprobarRespuestaEdicion(r);
   const resultado = await r.json();
   if (!r.ok) throw new Error(errorFormulario(resultado));
   return resultado;
+}
+
+type AvisosTurnoProps = { id: number; fecha: string; permisos: Permisos; alCerrar: () => void };
+
+export function BotonAvisosTurno({ id, fecha, permisos, alCerrar }: AvisosTurnoProps) {
+  const [abierto, abrir] = useState(false);
+  if (!permisos.edicion?.exhibidores || !permisos.publicacion?.exhibidores) return null;
+  const conAgenda = !!permisos.edicion.personas;
+  return <>
+    <button type="button" className="boton secundario" aria-haspopup="dialog" onClick={() => abrir(true)}>
+      Revisar avisos
+    </button>
+    {abierto && createPortal(<AvisosTurno id={id} fecha={fecha} conAgenda={conAgenda}
+      alCerrar={() => { abrir(false); alCerrar(); }} />, document.body, `${id}-${fecha}-${conAgenda}`)}
+  </>;
+}
+
+function AvisosTurno({ id, fecha, conAgenda, alCerrar }: Omit<AvisosTurnoProps, "permisos"> & { conAgenda: boolean }) {
+  const [dia, cargar] = useState<{
+    turno: Registro; todos: Registro[]; datos: Coordinacion; agenda?: Contacto[]; lluviaInicial: boolean;
+  }>();
+  const [error, fallar] = useState("");
+  const [revision, recargar] = useState(0);
+  const [guardando, bloquear] = useState(false);
+
+  useEffect(() => {
+    const c = new AbortController();
+    async function consultar() {
+      const periodo = new URLSearchParams({ desde: fecha, hasta: fecha });
+      const [{ resultados }, datos] = await Promise.all([
+        obtenerPaginas("/api/exhibidores/?" + periodo, c.signal),
+        obtener<Coordinacion>(ruta + "?" + periodo, c.signal),
+      ]);
+      const turno = resultados.find(t => t.id === id && t.fecha === fecha && t.estado === "publicado");
+      const detalle = datos.turnos.find(t => t.id === id);
+      if (!turno || !detalle) throw new Error("El turno cambió de fecha o ya no está publicado. Actualizá los pendientes.");
+      const filas = detalle.filas.filter(f => previstos(f));
+      if (!filas.length) throw new Error("El turno ya no tiene participantes previstos. Actualizá los pendientes.");
+      const lluviaInicial = detalle.lluvia && filas.every(f => f.avisado) && filas.some(f => !f.avisado_lluvia);
+      const agenda = conAgenda ? await obtener<Contacto[]>(ruta + "contactos/", c.signal) : undefined;
+      if (!c.signal.aborted) cargar({ turno, todos: resultados, datos, agenda, lluviaInicial });
+    }
+    consultar().catch(e => { if (!c.signal.aborted) fallar(e.message); });
+    return () => c.abort();
+  }, [id, fecha, conAgenda, revision]);
+
+  async function modificar(cambio: Seguimiento) {
+    bloquear(true);
+    try {
+      const { turno } = await guardarTurno(cambio);
+      cargar(prev => prev && { ...prev, datos: {
+        ...prev.datos, turnos: prev.datos.turnos.map(t => t.id === id ? turno : t),
+      } });
+    } catch (e) {
+      cargar(undefined);
+      fallar(mensajeErrorEdicion(e));
+    } finally { bloquear(false); }
+  }
+
+  return <Ventana titulo="Avisos de Exhibidores" cerrar={alCerrar} ocupada={guardando}>
+    {error ? <p role="alert">{error}{" "}
+      <button type="button" className="enlace-boton" onClick={() => { fallar(""); recargar(n => n + 1); }}>
+        Actualizar datos
+      </button>
+    </p> : !dia ? <p role="status">Consultando el turno…</p> :
+      <Avisos registros={[dia.turno]} todos={dia.todos} datos={dia.datos} agenda={dia.agenda}
+        lluviaInicial={dia.lluviaInicial} guardar={modificar} guardando={guardando} />}
+  </Ventana>;
 }
 
 function agrupar(turnos: Registro[], clave: (r: Registro) => string) {
@@ -114,7 +183,7 @@ export function CarteleraExhibidores({ registros, permisos, periodo, actualizado
     bloquear(true);
     avisar("");
     try {
-      const guardado = await guardar<{ turno: Seguimiento; publico: Registro }>(ruta + cambio.id + "/", cambio);
+      const guardado = await guardarTurno(cambio);
       cargar(prev => prev && { ...prev, turnos: prev.turnos.map(t => t.id === cambio.id ? guardado.turno : t) });
       actualizado(guardado.publico);
       elegir(undefined);
