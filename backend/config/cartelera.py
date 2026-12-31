@@ -18,6 +18,7 @@ from predicacion.models import Manzana, Salida, Territorio, TrabajoTerritorial, 
 from predicacion.trabajo import campanias_del_periodo, nombres_campanias
 from reuniones.models import Reunion
 from .avisos_asignaciones import con_marcas_salidas, puede_avisar_salidas
+from .participaciones import completar_ficha
 from .serializers import (
     AgasajoSerializer,
     AnuncioSerializer,
@@ -370,73 +371,81 @@ def ficha_integrante(request, pk):
 
 def datos_ficha(request, obj, *, personal):
     start, end = periodo(request)
-    return Response(
-        {
-            "nombre": obj.nombre,
-            "telefono": obj.telefono,
-            "email": obj.email,
-            **({} if personal else {
-                "cuenta_vinculada": bool(obj.usuario_id),
-                "puede_vincular_cuenta": request.user.is_staff and request.user.has_perm("auth.change_user"),
-                **({"gestiona_accesos": True} if request.user.is_staff and request.user.is_superuser else {}),
-            }),
-            "grupos": GrupoSerializer(
-                obj.grupos.filter(
-                    activo=True, integrante__persona=obj, integrante__activo=True
-                )
-                .select_related("superintendente", "auxiliar")
-                .prefetch_related("integrante_set__persona"),
-                many=True,
-            ).data,
-            "salidas": SalidaSerializer(
-                salidas_queryset(indicar_trabajo=personal)
-                .exclude(estado="borrador")
-                .filter(Q(conductor=obj) | Q(auxiliar=obj), fecha__range=(start, end)),
-                many=True,
-                context={"request": request, "usuario": request.user,
-                         "campanias": campanias_del_periodo(request.user, start, end)} if personal else {},
-            ).data,
-            "exhibidores": ExhibidorSerializer(
-                TurnoExhibidor.objects.exclude(estado="borrador")
-                .filter(Q(participantes=obj) | Q(seguimientos__sustituto=obj))
-                .exclude(seguimientos__in=obj.seguimientoexhibidor_set.filter(ausente=True))
-                .distinct()
-                .filter(fecha__range=(start, end))
-                .select_related("lugar")
-                .prefetch_related("participantes", "seguimientos__sustituto"),
-                many=True,
-            ).data,
-            "asignaciones": [
-                {
-                    "fecha": a.parte.reunion.fecha,
-                    "hora": a.parte.reunion.hora,
-                    "reunion": a.parte.reunion.titulo,
-                    "estado": a.parte.reunion.estado,
-                    "parte": a.parte.titulo,
-                    "rol": a.rol,
-                }
-                for a in obj.asignaciones_reunion.exclude(
-                    parte__reunion__estado="borrador"
-                )
-                .filter(parte__reunion__fecha__range=(start, end))
-                .select_related("parte__reunion")
-                .order_by("parte__reunion__fecha", "parte__orden")
-            ],
-            "apoyos": [
-                {
-                    "fecha": a.reunion.fecha,
-                    "hora": a.reunion.hora,
-                    "reunion": a.reunion.titulo,
-                    "estado": a.reunion.estado,
-                    "rol": a.get_funcion_display(),
-                }
-                for a in obj.apoyos_reunion.exclude(reunion__estado="borrador")
-                .filter(reunion__fecha__range=(start, end))
-                .select_related("reunion")
-                .order_by("reunion__fecha")
-            ],
-            "responsabilidades": ResponsabilidadSerializer(
-                obj.responsabilidades.filter(activo=True), many=True
-            ).data,
-        }
+    salidas = salidas_queryset(indicar_trabajo=personal).exclude(estado="borrador").filter(
+        Q(conductor=obj) | Q(auxiliar=obj), fecha__range=(start, end),
     )
+    exhibidores = (
+        TurnoExhibidor.objects.exclude(estado="borrador")
+        .filter(Q(participantes=obj) | Q(seguimientos__sustituto=obj))
+        .exclude(seguimientos__in=obj.seguimientoexhibidor_set.filter(ausente=True))
+        .distinct()
+        .filter(fecha__range=(start, end))
+        .select_related("lugar")
+        .prefetch_related("participantes", "seguimientos__sustituto")
+    )
+    asignaciones = (
+        obj.asignaciones_reunion.exclude(parte__reunion__estado="borrador")
+        .filter(parte__reunion__fecha__range=(start, end))
+        .select_related("parte__reunion")
+        .order_by("parte__reunion__fecha", "parte__orden")
+    )
+    apoyos = (
+        obj.apoyos_reunion.exclude(reunion__estado="borrador")
+        .filter(reunion__fecha__range=(start, end))
+        .select_related("reunion")
+        .order_by("reunion__fecha")
+    )
+    datos = {
+        "nombre": obj.nombre,
+        "telefono": obj.telefono,
+        "email": obj.email,
+        **({} if personal else {
+            "cuenta_vinculada": bool(obj.usuario_id),
+            "puede_vincular_cuenta": request.user.is_staff and request.user.has_perm("auth.change_user"),
+            **({"gestiona_accesos": True} if request.user.is_staff and request.user.is_superuser else {}),
+        }),
+        "grupos": GrupoSerializer(
+            obj.grupos.filter(
+                activo=True, integrante__persona=obj, integrante__activo=True
+            )
+            .select_related("superintendente", "auxiliar")
+            .prefetch_related("integrante_set__persona"),
+            many=True,
+        ).data,
+        "salidas": SalidaSerializer(
+            salidas,
+            many=True,
+            context={"request": request, "usuario": request.user,
+                     "campanias": campanias_del_periodo(request.user, start, end)} if personal else {},
+        ).data,
+        "exhibidores": ExhibidorSerializer(exhibidores, many=True).data,
+        "asignaciones": [
+            {
+                "fecha": a.parte.reunion.fecha,
+                "hora": a.parte.reunion.hora,
+                "reunion": a.parte.reunion.titulo,
+                "estado": a.parte.reunion.estado,
+                "parte": a.parte.titulo,
+                "rol": a.rol,
+            }
+            for a in asignaciones
+        ],
+        "apoyos": [
+            {
+                "fecha": a.reunion.fecha,
+                "hora": a.reunion.hora,
+                "reunion": a.reunion.titulo,
+                "estado": a.reunion.estado,
+                "rol": a.get_funcion_display(),
+            }
+            for a in apoyos
+        ],
+        "responsabilidades": ResponsabilidadSerializer(
+            obj.responsabilidades.filter(activo=True), many=True
+        ).data,
+    }
+    if personal:
+        completar_ficha(obj, datos, {
+            "asignaciones": asignaciones, "apoyos": apoyos, "salidas": salidas, "exhibidores": exhibidores,
+        })
+    return Response(datos)

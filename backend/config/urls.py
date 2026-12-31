@@ -20,6 +20,7 @@ from . import editor_manzanas
 from . import editor_limites
 from . import importar_guia
 from . import coincidencias
+from . import participaciones
 from .avisos_asignaciones import avisos_reunion, avisos_salida
 from . import historial_asignaciones
 from . import historial_cambios
@@ -100,6 +101,8 @@ urlpatterns = [
     path("api/territorios/", cartelera.territorios, name="territorios"),
     path("api/territorios/actividad/", mapa.actividad, name="mapa_actividad"),
     path("api/mi-ficha/", cartelera.mi_ficha, name="mi_ficha"),
+    path("api/mi-ficha/participacion/", participaciones.responder),
+    path("api/participaciones/<str:seccion>/<int:pk>/", participaciones.consultar),
     path("api/permisos/", permisos, name="permisos"),
     path("api/accesos/", accesos, name="accesos"),
     path("api/privado/<str:conjunto>/<int:pk>/", cartelera.privado, name="privado"),

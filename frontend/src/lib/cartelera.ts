@@ -154,7 +154,16 @@ export interface Geometria {
   type: "Polygon" | "MultiPolygon";
   coordinates: number[][][] | number[][][][];
 }
+export interface Participacion {
+  tipo: "asignacion" | "apoyo" | "salida" | "exhibidor";
+  id: number;
+  estado: "pendiente" | "confirmado" | "rechazado";
+  version: string;
+  puede_responder: boolean;
+  rol: string;
+}
 export interface Registro {
+  participacion?: Participacion;
   retiro_con_avisos?: boolean;
   zoom_publico?: { enlace: string; id_reunion: string; contrasena: string } | null;
   fin_previsto?: string | null;
@@ -210,6 +219,7 @@ export interface Pagina {
   resultados: Registro[];
 }
 export interface Permisos {
+  participaciones?: Record<string, boolean>;
   clave_recuperacion?: string;
   clave_recuperacion_salidas?: string;
   administracion?: boolean;
@@ -238,6 +248,7 @@ export interface Ficha {
   exhibidores: Registro[];
   responsabilidades: Registro[];
   asignaciones: {
+    participacion?: Participacion;
     fecha: string;
     hora: string;
     reunion: string;
@@ -246,6 +257,7 @@ export interface Ficha {
     estado: "publicado" | "cancelado";
   }[];
   apoyos: {
+    participacion?: Participacion;
     fecha: string;
     hora: string;
     reunion: string;

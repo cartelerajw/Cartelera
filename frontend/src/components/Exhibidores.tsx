@@ -3,6 +3,7 @@ import { fechaLegible, fechaLocal, type Permisos, type Registro } from "../lib/c
 import { comprobarRespuestaEdicion, errorFormulario, leerTokenCsrf, mensajeErrorEdicion } from "../lib/api";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import { InformacionPrivada } from "./InformacionPrivada";
+import { BotonRespuestas } from "./BotonRespuestas";
 import { SelectorOpciones, type Opcion } from "./SelectorOpciones";
 import "../styles/exhibidores.css";
 import { fechasExtra } from "../lib/exhibidores";
@@ -53,6 +54,8 @@ export function PorHorario({ registros, permisos, editar, crear, coordinar }: {
                 <p>{r.participantes?.join(" · ") || "Participantes por asignar"}</p>
                 {r.notas && <p className="texto-multilinea notas">{r.notas}</p>}
                 {permisos?.predicacion_privada && <InformacionPrivada conjunto="exhibidores" id={r.id} />}
+                {permisos?.participaciones?.exhibidores && r.estado === "publicado" &&
+                  <BotonRespuestas id={r.id} seccion="exhibidores" />}{" "}
                 {coordinar && r.estado === "publicado" && <button className="boton secundario no-imprimir"
                   onClick={() => coordinar(r)}>Coordinar</button>}{" "}
                 {editar && <button className="enlace-boton no-imprimir" onClick={() => editar(r)}

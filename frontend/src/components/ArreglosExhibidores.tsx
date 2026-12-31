@@ -4,6 +4,7 @@ import { fechaLegible, fechaLocal, obtener, obtenerPaginas, sumarDias, type Perm
 import { comprobarRespuestaEdicion, errorFormulario, leerTokenCsrf, mensajeErrorEdicion } from "../lib/api";
 import { faltantes, franja, previstos, type Contacto, type Coordinacion, type Seguimiento } from "../lib/exhibidores";
 import { PorHorario } from "./Exhibidores";
+import { BotonRespuestas } from "./BotonRespuestas";
 import { Avisos, Coordinar, Compartir, Disponibilidad, Ventana } from "./CoordinacionExhibidores";
 
 type Props = ComponentProps<typeof PorHorario> & {
@@ -103,7 +104,7 @@ function agrupar(turnos: Registro[], clave: (r: Registro) => string) {
   return [...grupos];
 }
 
-function Puntos({ registros, crear, editar, coordinar, todos }: ComponentProps<typeof PorHorario> & { todos: Registro[] }) {
+function Puntos({ registros, crear, editar, coordinar, todos, permisos }: ComponentProps<typeof PorHorario> & { todos: Registro[] }) {
   return <div className="ex-puntos">{agrupar(registros, r => r.fecha + "/" + r.lugar_id).map(([k, turnos]) => {
     const t = turnos[0];
     const activos = turnos.filter(r => r.estado !== "cancelado");
@@ -128,6 +129,8 @@ function Puntos({ registros, crear, editar, coordinar, todos }: ComponentProps<t
           </div>)}
         </div>
         <div className="acciones no-imprimir">
+          {permisos?.participaciones?.exhibidores && r.estado === "publicado" &&
+            <BotonRespuestas id={r.id} seccion="exhibidores" />}
           {coordinar && r.estado === "publicado" && <button className="boton secundario" onClick={() => coordinar(r)}>Coordinar</button>}
           {editar && <button className="enlace-boton" onClick={() => editar(r)}>Editar</button>}
         </div>

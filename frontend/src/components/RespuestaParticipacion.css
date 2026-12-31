@@ -1,0 +1,31 @@
+.respuesta-participacion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem .8rem;
+  font-size: .9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.respuesta-participacion [role="status"] {
+  font-weight: 600;
+}
+.respuesta-participacion .acciones {
+  gap: .5rem;
+}
+.respuesta-participacion button {
+  min-height: 2.75rem;
+  line-height: 1.25;
+}
+.respuesta-participacion .boton {
+  padding: .45rem .7rem;
+}
+.ficha .programa + .respuesta-participacion {
+  margin-block-start: .5rem;
+}
+@media (max-width: 40rem) {
+  .respuesta-participacion .acciones,
+  .respuesta-participacion .boton {
+    width: 100%;
+  }
+}

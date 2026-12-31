@@ -145,6 +145,41 @@ class Persona(models.Model):
         return self.nombre
 
 
+class RespuestaParticipacion(models.Model):
+    """Respuesta vigente de la ficha a una tarea concreta. Sin fila equivale a pendiente."""
+
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name="+")
+    asignacion = models.ForeignKey("reuniones.Asignacion", null=True, on_delete=models.CASCADE, related_name="+")
+    apoyo = models.ForeignKey("reuniones.Apoyo", null=True, on_delete=models.CASCADE, related_name="+")
+    salida = models.ForeignKey("predicacion.Salida", null=True, on_delete=models.CASCADE, related_name="+")
+    exhibidor = models.ForeignKey("predicacion.TurnoExhibidor", null=True, on_delete=models.CASCADE, related_name="+")
+    estado = models.CharField(max_length=10, choices=[("confirmado", "Confirmado"), ("rechazado", "Rechazado")])
+    huella = models.CharField(max_length=64)
+    actualizada = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(estado__in=["confirmado", "rechazado"]),
+                name="participacion_respuesta_valida",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(asignacion__isnull=False, apoyo=None, salida=None, exhibidor=None)
+                    | models.Q(asignacion=None, apoyo__isnull=False, salida=None, exhibidor=None)
+                    | models.Q(asignacion=None, apoyo=None, salida__isnull=False, exhibidor=None)
+                    | models.Q(asignacion=None, apoyo=None, salida=None, exhibidor__isnull=False)
+                ),
+                name="participacion_una_tarea",
+            ),
+            *[
+                models.UniqueConstraint(fields=["persona", tarea], name=f"participacion_{tarea}_unica")
+                for tarea in ("asignacion", "apoyo", "salida", "exhibidor")
+            ],
+        ]
+
+
 class Traslado(models.Model):
     """Registro de decisiones en public. Los ID de cuenta solo valen en su sede."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

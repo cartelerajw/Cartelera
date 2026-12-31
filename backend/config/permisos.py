@@ -73,6 +73,17 @@ def acciones_panel(user):
     return edicion, creacion
 
 
+def permisos_participaciones(user, edicion=None):
+    """Coordinar respuestas no habilita el acceso a teléfonos ni al correo."""
+    if edicion is None:
+        edicion, _ = acciones_panel(user)
+    return {
+        "reuniones": edicion["reuniones"] or puede_avisar_reuniones(user),
+        "salidas": edicion["salidas"] or puede_avisar_salidas(user),
+        "exhibidores": edicion["exhibidores"],
+    }
+
+
 @never_cache
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
@@ -101,6 +112,7 @@ def permisos(request):
             "accesos": administra_accesos(request.user),
             "avisos_reuniones": puede_avisar_reuniones(request.user),
             "avisos_salidas": puede_avisar_salidas(request.user),
+            "participaciones": permisos_participaciones(request.user, edicion),
             "retiro": {
                 "reuniones": request.user.has_perm("reuniones.retirar_programa"),
                 "salidas": request.user.has_perm("predicacion.retirar_salidas"),

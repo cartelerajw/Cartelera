@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { coincideBusquedaPrograma, fechaLegible, fechaLocal, obtener, sumarDias } from "../lib/cartelera";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { BotonAvisos } from "./BotonAvisos";
+import { BotonRespuestas } from "./BotonRespuestas";
 
 type Programa = { id: number; fecha: string; titulo: string; estado: string };
-export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, editar, puedePublicar, puedeRetirar, puedeAvisar }: {
+export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, editar, puedePublicar, puedeRetirar, puedeAvisar, puedeVerRespuestas }: {
   tipo: "entre_semana" | "publica";
   revision: number;
   busqueda: string;
@@ -13,6 +14,7 @@ export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, e
   puedePublicar: boolean;
   puedeRetirar: boolean;
   puedeAvisar?: boolean;
+  puedeVerRespuestas?: boolean;
 }) {
   const [programas, setProgramas] = useState<Programa[]>([]);
   const [retiros, setRetiros] = useState<number[]>([]);
@@ -65,6 +67,7 @@ export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, e
     {visibles.map(p => <article key={p.id}>
       <div><strong>{fechaLegible(p.fecha)}</strong><p>{p.titulo} · {p.estado === "borrador" ? "Borrador · aún no visible al público" : p.estado}</p></div>
       <div className="acciones">
+        {puedeVerRespuestas && p.estado === "publicado" && <BotonRespuestas id={p.id} seccion="reuniones" />}
         {puedeAvisar && (p.estado !== "borrador" || retiros.includes(p.id)) && <BotonAvisos id={p.id} />}
         {(puedePublicar || puedeRetirar || p.estado === "borrador") &&
           <button type="button" className="boton secundario" onClick={() => editar(p.id)}>

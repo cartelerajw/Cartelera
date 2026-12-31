@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { fechaLegible, obtener } from "../lib/cartelera";
-import type { Ficha } from "../lib/cartelera";
+import type { Ficha, Registro } from "../lib/cartelera";
 import { Programa } from "./Programa";
+import { RespuestaParticipacion } from "./RespuestaParticipacion";
 import { TelefonosSalida } from "./TelefonosSalida";
 export function FichaPersonal({
   desde,
@@ -49,6 +50,14 @@ export function FichaPersonal({
     ...ficha.apoyos.map((a) => ({ ...a, parte: "", categoria: "Apoyo" })),
   ].sort((a, b) => `${a.fecha}T${a.hora}`.localeCompare(`${b.fecha}T${b.hora}`));
   const tieneAsignaciones = reuniones.length || ficha.salidas.length || ficha.exhibidores.length;
+  function respuesta({ estado, participacion, fecha, hora, inicio }: Pick<Registro,
+    "estado" | "participacion" | "fecha" | "hora" | "inicio">) {
+    if (personaId !== undefined || estado !== "publicado" || !participacion) return null;
+    const { tipo, id, version } = participacion;
+    return <RespuestaParticipacion key={`${tipo}-${id}-${version}`} inicial={participacion}
+      detalle={[fechaLegible(fecha), (hora || inicio || "").slice(0, 5)].filter(Boolean).join(" · ")}
+      actualizar={() => setIntento(n => n + 1)} />;
+  }
   return (
     <div className="ficha no-imprimir">
       <article className="programa ficha-datos">
@@ -104,6 +113,7 @@ export function FichaPersonal({
               <p className="insignia">Reunión cancelada</p>
             )}
             </div>
+            {respuesta(a)}
           </li>
         ))}
         </ul>
@@ -118,6 +128,7 @@ export function FichaPersonal({
             seccion="predicacion"
             permisos={null}
           />
+          {respuesta(s)}
           {!personaId && s.telefonos_disponibles && s.fecha && (
             <TelefonosSalida id={s.id} fecha={s.fecha} />
           )}
@@ -127,12 +138,10 @@ export function FichaPersonal({
       {!!ficha.exhibidores.length && <section className="lista-programas">
       <h3>Arreglos de exhibidores</h3>
       {ficha.exhibidores.map((s) => (
-        <Programa
-          key={`e${s.id}`}
-          registro={s}
-          seccion="exhibidores"
-          permisos={null}
-        />
+        <div key={`e${s.id}`}>
+          <Programa registro={s} seccion="exhibidores" permisos={null} />
+          {respuesta(s)}
+        </div>
       ))}
       </section>}
       </section>

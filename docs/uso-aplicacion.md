@@ -198,6 +198,18 @@ En **Mi ficha**, la persona ve su nombre, teléfono, correo, grupos activos y as
 
 Las asignaciones de partes y apoyo aparecen juntas por fecha y hora. Si la reunión está cancelada, se conserva la asignación con el aviso **Reunión cancelada**; los borradores permanecen ocultos.
 
+### Confirmar una asignación
+
+En **Mi ficha**, buscá la tarea publicada y elegí **Confirmar participación** o **No puedo participar**. Si no podés participar, la aplicación te pide confirmar la decisión. Podés usar **Cambiar respuesta** hasta que empiece la reunión, la salida o el turno, según la hora de la sede.
+
+Respondé por cada tarea por separado. Por ejemplo, podés confirmar una lectura y pedir un reemplazo para Audio en la misma reunión. También podés responder por tus asignaciones de Predicación y Exhibidores. Solo la persona con la cuenta vinculada puede responder desde su propia ficha.
+
+### Consultar las respuestas de un programa
+
+Si tenés permiso para hacer el seguimiento, abrí el programa publicado y elegí **Ver respuestas**. El resumen cuenta tareas y muestra primero las que **Necesitan reemplazo**. También distingue las **Pendientes**, las **Confirmadas** y las personas **Sin cuenta** activa vinculada, con quienes conviene coordinar directamente. Usá **Actualizar** para ver las últimas respuestas.
+
+Si cambia el horario o se reasigna una tarea, la persona asignada deberá responder de nuevo. Indicar que no podés participar deja la tarea visible para que el responsable gestione el reemplazo. Responder no modifica el programa, no envía mensajes ni registra asistencia.
+
 ## Consulta y accesibilidad
 
 - La portada pública contiene nueve consultas agrupadas; Exhibidores queda oculto temporalmente por decisión del usuario. Ficha personal aparece después de entrar; borradores solo con su permiso. Panel y estado técnico se muestran a personal autenticado, sin accesos visibles para visitantes.

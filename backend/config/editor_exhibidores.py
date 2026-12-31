@@ -14,7 +14,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from congregacion.models import Persona
+from congregacion.models import Persona, RespuestaParticipacion
 from predicacion.forms import validar_seguimientos
 from predicacion.models import ContactoExhibidor, Lugar, SeguimientoExhibidor, TurnoExhibidor
 from .cartelera import comprobar_acceso_fichas, periodo
@@ -115,6 +115,8 @@ def editar_lote(request):
 
     if movidos:
         comprobar_destinos(turnos)
+        # bulk_update y el acceso directo a la tabla intermedia no emiten señales.
+        RespuestaParticipacion.objects.filter(exhibidor_id__in=movidos).delete()
         SeguimientoExhibidor.objects.filter(turno_id__in=movidos).update(avisado=False, avisado_lluvia=False)
     if lluvia:
         SeguimientoExhibidor.objects.filter(turno_id__in=lluvia).update(avisado_lluvia=False)
@@ -123,6 +125,7 @@ def editar_lote(request):
     if altas:
         TurnoExhibidor.participantes.through.objects.bulk_create(altas)
     if bajas:
+        RespuestaParticipacion.objects.filter(exhibidor_id__in=bajas, persona=quitar).delete()
         TurnoExhibidor.participantes.through.objects.filter(turnoexhibidor_id__in=bajas, persona_id=quitar.pk).delete()
     if editados:
         LogEntry.objects.log_actions(

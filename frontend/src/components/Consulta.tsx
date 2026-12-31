@@ -1,5 +1,6 @@
 import { ProgramasProximos } from "./ProgramasProximos";
 import { BotonAvisos } from "./BotonAvisos";
+import { BotonRespuestas } from "./BotonRespuestas";
 import { useEffect, useRef, useState } from "react";
 import {
   endpoints,
@@ -117,6 +118,19 @@ export function Consulta({
     permisos?.retiro?.[tareaPagina] !== false;
   const tipoPagina = seccion === "reunion-publica" ? "publica" : "entre_semana";
   const paginaDeReuniones = seccion === "entre-semana" || seccion === "reunion-publica";
+  function accionesPrograma(r: Registro) {
+    if (edicion || (tareaPagina !== "reuniones" && tareaPagina !== "salidas")) return null;
+    // En los editores de reuniones estas acciones ya están en Programas próximos.
+    if (paginaDeReuniones && puedeEditar) return null;
+    const verRespuestas = r.estado === "publicado" && permisos?.participaciones?.[tareaPagina];
+    const verAvisos = tareaPagina === "reuniones" ? permisos?.avisos_reuniones :
+      permisos?.avisos_salidas && (r.estado === "publicado" || r.estado === "cancelado" || r.retiro_con_avisos);
+    if (!verRespuestas && !verAvisos) return null;
+    return <div className="acciones no-imprimir">
+      {verRespuestas && <BotonRespuestas id={r.id} seccion={tareaPagina} />}
+      {verAvisos && <BotonAvisos id={r.id} seccion={tareaPagina === "salidas" ? "predicacion" : "reuniones"} />}
+    </div>;
+  }
   function editar(r?: Registro) {
     if (tareaPagina)
       setEdicion({
@@ -459,6 +473,7 @@ export function Consulta({
       )}
       {!edicion && puedeEditar && paginaDeReuniones && (
         <ProgramasProximos key={seccion} tipo={tipoPagina} revision={revision}
+          puedeVerRespuestas={permisos?.participaciones?.reuniones}
           puedeAvisar={permisos?.avisos_reuniones}
           puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
           busqueda={busquedaProgramas} cambiarBusqueda={setBusquedaProgramas}
@@ -666,12 +681,7 @@ export function Consulta({
                           siguiente={r.id === siguienteApoyo}
                           semanaActual={r.id === rotacionActual?.id}
                         />}
-                        {!edicion && tareaPagina === "reuniones" && permisos?.avisos_reuniones &&
-                          (!puedeEditar || seccion === "apoyo") &&
-                          <div className="acciones no-imprimir"><BotonAvisos id={r.id} /></div>}
-                        {!edicion && tareaPagina === "salidas" && permisos?.avisos_salidas &&
-                          (r.estado === "publicado" || r.estado === "cancelado" || r.retiro_con_avisos) &&
-                          <div className="acciones no-imprimir"><BotonAvisos id={r.id} seccion="predicacion" /></div>}
+                        {accionesPrograma(r)}
                         {!edicion && puedeEditar && (!esRotacion || r.id > 0) &&
                           (puedePublicar || puedeRetirar || r.estado === "borrador") && (
                           <div className="acciones no-imprimir editar-registro">
