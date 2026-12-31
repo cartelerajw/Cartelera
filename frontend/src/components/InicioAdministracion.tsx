@@ -120,7 +120,8 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado,
   const adicionales = visibles.filter(a => !secciones.some(g => g.opciones.includes(a)));
   const avanzada = coincide(`Configuración avanzada ${claves.avanzada}`);
   const mostrarPendientes = permisos?.administracion && coincide(
-    "resumen pendientes borradores puestos sin cubrir vacantes avisos por avisar contactos por revisar",
+    "resumen pendientes borradores puestos sin cubrir vacantes avisos por avisar contactos por revisar " +
+      "necesitan reemplazos por confirmar confirmaciones respuestas de participación asignaciones próximas 48 horas",
   );
   const total = visibles.length + editores.length + Number(avanzada) + Number(!!mostrarPendientes);
 

@@ -109,12 +109,16 @@ Para cambiar el uso, clasificar un punto pendiente o editar un lugar compartido 
 
 Al entrar en **Administración**, elegí un contador o **Ver todos** y filtrá por área. El resumen incluye hoy y los próximos días hasta completar el período elegido de 7, 30 o 90 días. Se abre con 30 días. Las semanas de limpieza y los anuncios que empezaron antes y siguen vigentes también aparecen.
 
+- **Necesitan reemplazo** cuenta las tareas del período elegido para las que alguien indicó que no puede participar. Abrí **Ver respuestas** para identificar la persona y la tarea. Si tenés permiso para editar el programa publicado, **Gestionar reemplazo** te lleva al editor. Elegí el reemplazo y guardá el cambio.
+- **Por confirmar** cuenta las tareas sin respuesta de personas con cuenta activa vinculada cuando faltan 48 horas o menos para que empiece la actividad. Este plazo se mantiene aunque elijas 30 o 90 días.
 - **Borradores** cuenta cada programa, salida, turno o anuncio que podés editar. **Abrir borrador** te lleva al registro correspondiente.
 - **Puestos sin cubrir** incluye puestos de reunión necesarios o por definir, salidas sin conductor y lugares libres según el cupo de cada turno de Exhibidores. Se tienen en cuenta las sustituciones. No se exigen los puestos opcionales, los apoyos sin definir ni un auxiliar para cada salida.
 - **Avisos pendientes** cuenta un mensaje por persona y programa. Agrupa las partes y apoyos de una misma reunión. Incluye cambios, bajas y retiros pendientes. En Exhibidores se cuentan por separado los recordatorios y los avisos de lluvia.
 - **Contactos por revisar** identifica casos de reuniones y salidas sin ficha, sin un contacto válido o sin autorización. Coordiná estos casos por separado.
 
-Un borrador con puestos vacantes figura en ambos contadores y ocupa una sola fila en **Ver todos**. Al volver del editor o cerrar los avisos se actualizan los datos. Usá **Actualizar pendientes** para ver cambios hechos por otros responsables. Solo aparecen las tareas que permiten tus permisos. Consultar el resumen no publica programas ni envía mensajes.
+Los dos primeros contadores corresponden a reuniones y sus apoyos, salidas de Predicación y turnos de Exhibidores publicados que todavía no empezaron. Si una persona tiene dos tareas, cada una cuenta por separado. Los casos **Sin cuenta** se coordinan directamente desde **Ver respuestas** del programa.
+
+Cada programa ocupa una sola fila en **Ver todos**, aunque tenga varios tipos de pendientes. Al volver del editor o cerrar los avisos o las respuestas se actualizan los datos. Usá **Actualizar pendientes** para consultar cambios recientes. Solo aparecen las tareas que permiten tus permisos. Consultar el resumen no publica programas ni envía mensajes.
 
 ## Avisos de asignaciones
 

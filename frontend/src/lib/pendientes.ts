@@ -8,6 +8,8 @@ export type Pendiente = {
   estado: "borrador" | "publicado" | "cancelado";
   editable: boolean;
   borrador: boolean;
+  reemplazos?: number;
+  por_confirmar?: number;
   vacantes: number;
   sin_clasificar: number;
   avisos: number;
@@ -16,6 +18,8 @@ export type Pendiente = {
 };
 
 export const categorias = {
+  reemplazos: "Necesitan reemplazo",
+  por_confirmar: "Por confirmar",
   borrador: "Borradores",
   vacantes: "Puestos sin cubrir",
   avisos: "Avisos pendientes",
@@ -41,8 +45,10 @@ export function area(fila: Pendiente) {
 }
 
 export function totales(filas: Pendiente[]) {
-  const total = { borrador: 0, vacantes: 0, avisos: 0, revisar: 0 };
+  const total = { reemplazos: 0, por_confirmar: 0, borrador: 0, vacantes: 0, avisos: 0, revisar: 0 };
   for (const fila of filas) {
+    total.reemplazos += fila.reemplazos ?? 0;
+    total.por_confirmar += fila.por_confirmar ?? 0;
     total.borrador += Number(fila.borrador);
     total.vacantes += fila.vacantes;
     total.avisos += fila.avisos;
@@ -53,6 +59,8 @@ export function totales(filas: Pendiente[]) {
 
 export function detalle(fila: Pendiente) {
   const datos = [];
+  if (fila.reemplazos) datos.push(fila.reemplazos === 1 ? "1 reemplazo" : fila.reemplazos + " reemplazos");
+  if (fila.por_confirmar) datos.push(fila.por_confirmar + " por confirmar");
   if (fila.estado === "cancelado") datos.push("Cancelación");
   if (fila.borrador) datos.push("Borrador");
   if (fila.estado === "borrador" && (fila.avisos || fila.revisar)) datos.push("Retiro");
@@ -65,4 +73,19 @@ export function detalle(fila: Pendiente) {
   if (fila.lluvia) datos.push(fila.lluvia === 1 ? "1 aviso de lluvia" : fila.lluvia + " avisos de lluvia");
   if (fila.revisar) datos.push(fila.revisar + " por revisar");
   return datos.join(" · ");
+}
+
+export function accionesPendiente(fila: Pendiente, categoria: Categoria | "todos") {
+  const { tarea, estado, editable, reemplazos, por_confirmar } = fila;
+  const seguimiento = categoria === "reemplazos" || categoria === "por_confirmar";
+  const respuestas = (seguimiento || categoria === "todos") && estado === "publicado" &&
+    (reemplazos || por_confirmar) && (tarea === "reuniones" || tarea === "salidas" || tarea === "exhibidores")
+    ? tarea : undefined;
+  let edicion: string | undefined;
+  if (editable) {
+    if (respuestas && reemplazos && categoria !== "por_confirmar") edicion = "Gestionar reemplazo";
+    else if (!seguimiento && fila.vacantes) edicion = "Completar";
+    else if (!seguimiento && fila.borrador) edicion = "Abrir borrador";
+  }
+  return { respuestas, edicion, avisos: !seguimiento && Boolean(fila.avisos || fila.revisar) };
 }

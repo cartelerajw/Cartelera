@@ -1,11 +1,11 @@
 """Respuestas privadas de la ficha vinculada. No cambian el programa ni la asistencia."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
@@ -18,7 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from congregacion.models import Persona, RespuestaParticipacion
-from predicacion.models import Salida, TurnoExhibidor
+from predicacion.models import Salida, Territorio, TurnoExhibidor
 from reuniones.models import Apoyo, Asignacion, Reunion
 from .editor_reuniones import Estricto
 from .instancia import actual
@@ -199,6 +199,59 @@ def responder(request):
     return Response({"participacion": _personal(tarea, ficha, respuesta)})
 
 
+def _estados_programa(lista, *, nombres=False):
+    """El resumen y el detalle deben interpretar igual las sustituciones y respuestas desactualizadas."""
+    respuestas = _respuestas(lista)
+    campos = ["identidad", "activo", "trasladada", "usuario__is_active"]
+    if nombres:
+        campos.append("nombre")
+    personas = Persona.objects.select_related("usuario").only(*campos).in_bulk(
+        {t.persona for t in lista if t.persona}
+    )
+    for tarea in lista:
+        ficha = personas.get(tarea.persona)
+        estado = "sin_cuenta"
+        if ficha and ficha.activo and not ficha.trasladada and ficha.usuario_id and ficha.usuario.is_active:
+            respuesta = respuestas.get((tarea.tipo, tarea.id, ficha.pk))
+            estado = _estado(tarea.huella(ficha), respuesta) if respuesta else "pendiente"
+        yield tarea, ficha, estado
+
+
+def recuento_respuestas(programas, ahora):
+    """Solo puestos futuros de una misma área autorizada, sin consultas por cada programa."""
+    inicios = {
+        p.pk: datetime.combine(p.fecha, p.inicio if isinstance(p, TurnoExhibidor) else p.hora)
+        for p in programas if p.estado == "publicado"
+    }
+    futuros = [p for p in programas if p.pk in inicios and inicios[p.pk] > ahora]
+    if not futuros:
+        return {}
+    if isinstance(futuros[0], Reunion):
+        puestos = Asignacion.objects.filter(parte__reunion__in=futuros, persona__isnull=False).select_related(
+            "parte__reunion"
+        ).only("persona_id", "rol", "orador_externo", "parte__titulo", "parte__tipo_actividad", "parte__duracion_minutos",
+               "parte__texto", "parte__reunion__tipo", "parte__reunion__fecha", "parte__reunion__hora")
+        apoyos = Apoyo.objects.filter(reunion__in=futuros).select_related("reunion").only(
+            "persona_id", "funcion", "reunion__tipo", "reunion__fecha", "reunion__hora"
+        )
+        objetos = [*puestos, *apoyos]
+    else:
+        if isinstance(futuros[0], Salida):
+            prefetch_related_objects(futuros, Prefetch("territorios", queryset=Territorio.objects.only("codigo")))
+        objetos = futuros
+    lista = [t for obj in objetos for t in tareas(obj)]
+    limite = ahora + timedelta(hours=48)
+    cuentas = {}
+    for tarea, _, estado in _estados_programa(lista):
+        pk = tarea.programa.pk
+        reemplazos, pendientes = cuentas.get(pk, (0, 0))
+        if estado == "rechazado":
+            cuentas[pk] = (reemplazos + 1, pendientes)
+        elif estado == "pendiente" and inicios[pk] <= limite:
+            cuentas[pk] = (reemplazos, pendientes + 1)
+    return cuentas
+
+
 def _programa(seccion, pk):
     if seccion == "reuniones":
         programa = get_object_or_404(Reunion, pk=pk, estado="publicado")
@@ -228,16 +281,9 @@ def consultar(request, seccion, pk):
         raise NotFound()
     titulo, programa, objetos = _programa(seccion, pk)
     lista = [t for obj in objetos for t in tareas(obj)]
-    respuestas = _respuestas(lista)
-    personas = Persona.objects.select_related("usuario").only(
-        "nombre", "identidad", "activo", "trasladada", "usuario__is_active",
-    ).in_bulk({t.persona for t in lista if t.persona})
-    filas = []
-    for tarea in lista:
-        ficha = personas.get(tarea.persona)
-        estado = "sin_cuenta"
-        if ficha and ficha.activo and not ficha.trasladada and ficha.usuario_id and ficha.usuario.is_active:
-            estado = _estado(tarea.huella(ficha), respuestas.get((tarea.tipo, tarea.id, ficha.pk)))
-        filas.append({"nombre": ficha.nombre if ficha else tarea.invitado, "rol": tarea.rol, "estado": estado})
+    filas = [
+        {"nombre": ficha.nombre if ficha else tarea.invitado, "rol": tarea.rol, "estado": estado}
+        for tarea, ficha, estado in _estados_programa(lista, nombres=True)
+    ]
     hora = programa.inicio if seccion == "exhibidores" else programa.hora
     return Response({"titulo": titulo, "fecha": programa.fecha, "hora": hora.strftime("%H:%M"), "respuestas": filas})

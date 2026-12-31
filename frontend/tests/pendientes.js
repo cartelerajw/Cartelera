@@ -32,10 +32,15 @@ async base => {
     const lista = resumen.locator(".pendientes-fila");
     const cargado = () => page.locator('.pendientes-panel[aria-busy="false"]').waitFor();
     const contar = async esperados => {
-      await page.waitForFunction(esperados => [...document.querySelectorAll(".pendientes-categoria strong")]
-        .map(n => n.textContent).join() === esperados, esperados);
+      // Comprobar los cuatro contadores de este escenario por nombre, independientemente del orden.
+      const nombres = ["Borradores", "Puestos sin cubrir", "Avisos pendientes", "Contactos por revisar"];
+      await page.waitForFunction(({nombres, esperados}) => {
+        const botones = [...document.querySelectorAll(".pendientes-categoria")];
+        return nombres.map(nombre => botones.find(n => n.textContent.includes(nombre))
+          ?.querySelector("strong")?.textContent).join() === esperados;
+      }, {nombres, esperados});
       await cargado();
-      const actual = await resumen.locator(".pendientes-categoria strong").allTextContents();
+      const actual = await Promise.all(nombres.map(nombre => categoria(nombre).locator("strong").textContent()));
       comprobar(actual.join() === esperados, "Totales " + actual.join() + " en vez de " + esperados);
     };
     await page.goto(origen + "/panel/");

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { fechaLegible, obtener, type Permisos } from "../lib/cartelera";
-import { area, categorias, detalle, totales, type Categoria, type Pendiente, type ResultadoPendientes } from "../lib/pendientes";
+import { accionesPendiente, area, categorias, detalle, totales, type Categoria, type Pendiente, type ResultadoPendientes } from "../lib/pendientes";
 import { BotonAvisos } from "./BotonAvisos";
+import { BotonRespuestas } from "./BotonRespuestas";
 import { BotonAvisosTurno } from "./ArreglosExhibidores";
 import "./ResumenPendientes.css";
 
@@ -80,9 +81,11 @@ export function ResumenPendientes({ activo, permisos, abrir }: {
       <>
         <div className="pendientes-categorias">
           {disponibles.map(c => <button type="button" key={c} className="pendientes-categoria"
+            data-categoria={total[c] ? c : undefined}
             aria-expanded={abierto === c} aria-controls="lista-pendientes"
             onClick={() => cambiar(c)}>
-            <strong>{total[c]}</strong><span>{categorias[c]}</span>
+            <strong>{total[c]}</strong>
+            <span>{categorias[c]}{c === "por_confirmar" && <small>Próximas 48 h</small>}</span>
           </button>)}
         </div>
         <div className="pendientes-pie">
@@ -102,12 +105,14 @@ export function ResumenPendientes({ activo, permisos, abrir }: {
                 {areas.map(a => <option key={a}>{a}</option>)}
               </select>}
             </div>
+            {abierto === "reemplazos" && <p className="ayuda">Estas personas indicaron que no pueden participar. Consultá las respuestas antes de cambiar el programa.</p>}
+            {abierto === "por_confirmar" && <p className="ayuda">Asignaciones sin respuesta de personas con cuenta activa para las próximas 48 horas.</p>}
             {abierto === "vacantes" && <p className="ayuda">Se incluyen los puestos necesarios y los que faltan definir. Los opcionales quedan fuera.</p>}
             {abierto === "revisar" && <p className="ayuda">Falta una ficha, un contacto válido o autorización para avisar. Revisá cada caso antes de coordinarlo.</p>}
             {!visibles.length && <p role="status">No quedan pendientes en esta categoría.</p>}
             {visibles.slice(0, limite).map(fila => {
               const id = "pendiente-" + fila.tarea + "-" + fila.id;
-              const avisos = Boolean(fila.avisos || fila.revisar);
+              const { respuestas, edicion, avisos } = accionesPendiente(fila, abierto);
               return <article key={id} className="pendientes-fila" aria-labelledby={id + "-titulo"}>
                 <time dateTime={fila.fecha} title={fechaLegible(fila.fecha)}>
                   {fila.fecha === datos.desde ? "Hoy" : fechaCorta(fila.fecha)} {fila.hora}
@@ -118,9 +123,11 @@ export function ResumenPendientes({ activo, permisos, abrir }: {
                   <small>{detalle(fila)}</small>
                 </div>
                 <div className="pendientes-acciones">
-                  {fila.editable && (fila.borrador || fila.vacantes > 0) &&
+                  {respuestas && permisos.participaciones?.[respuestas] &&
+                    <BotonRespuestas id={fila.id} seccion={respuestas} alCerrar={recargar} />}
+                  {edicion &&
                     <button className="enlace-boton" type="button" id={id} onClick={() => abrir(fila)}>
-                      {fila.vacantes ? "Completar" : "Abrir borrador"}
+                      {edicion}
                     </button>}
                   {avisos && (fila.tarea === "exhibidores"
                     ? <BotonAvisosTurno id={fila.id} fecha={fila.fecha} permisos={permisos} alCerrar={recargar} />
