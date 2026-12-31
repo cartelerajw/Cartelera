@@ -103,6 +103,43 @@ class CoincidenciasTests(TestCase):
         ]})
         self.assertEqual(self.avisos(reunion=reunion.pk, personas=personas), [])
 
+    def test_publica_no_vincula_al_invitado_por_nombre_y_cuenta_el_apoyo(self):
+        publica = Reunion.objects.create(
+            fecha=self.fecha, hora="19:30", tipo="publica", estado="publicado",
+            titulo="Discurso de prueba", acceso_virtual="ACCESO RESERVADO",
+        )
+        discurso = Parte.objects.create(
+            reunion=publica, orden=1, tipo_actividad="expositiva", duracion_minutos=30,
+        )
+        Asignacion.objects.create(parte=discurso, rol="Orador", orador_externo=self.persona.nombre)
+        Parte.objects.create(reunion=publica, orden=2, tipo_actividad="informativa", titulo="Congregación")
+        Parte.objects.create(reunion=publica, orden=3, tipo_actividad="estudio", duracion_minutos=None)
+        Apoyo.objects.create(reunion=publica, persona=self.otra, funcion="audio")
+        personas = [self.persona.pk, self.otra.pk]
+        self.assertEqual(self.avisos(personas=personas, hora="19:59"), [{
+            "persona": self.otra.pk, "actividad": "Reunión", "fecha": self.fecha,
+            "inicio": "19:30", "fin": None, "estado": "publicado",
+        }])
+        self.assertEqual(self.avisos(personas=personas, hora="20:00"), [])
+        self.assertEqual(self.consultar(personas=[self.persona.nombre]).status_code, 400)
+
+    def test_al_editar_publica_excluye_su_programa_y_detecta_otra_reunion(self):
+        propia = self.reunion(hora="19:30", estado="publicado")
+        Apoyo.objects.create(reunion=propia, persona=self.otra, funcion="video")
+        otra = Reunion.objects.create(
+            fecha=self.fecha, hora="20:00", tipo="entre_semana", estado="borrador", titulo="Otra reunión",
+        )
+        parte = Parte.objects.create(reunion=otra, orden=1, duracion_minutos=15)
+        Asignacion.objects.create(parte=parte, persona=self.persona, rol="Presidente")
+        consulta = {"reunion": propia.pk, "personas": [self.persona.pk, self.otra.pk]}
+        self.assertEqual(self.avisos(**consulta, duracion_minutos=30), [])
+        self.assertEqual(self.avisos(**consulta, duracion_minutos=31), [{
+            "persona": self.persona.pk, "actividad": "Reunión", "fecha": self.fecha,
+            "inicio": "20:00", "fin": "20:15", "estado": "borrador",
+        }])
+        self.usuario.user_permissions.remove(Permission.objects.get(codename="view_apoyo"))
+        self.assertEqual(self.consultar(**consulta).status_code, 403)
+
     def test_publicados_visibles_y_borradores_segun_responsabilidad(self):
         for estado in ("publicado", "borrador", "cancelado"):
             Salida.objects.create(

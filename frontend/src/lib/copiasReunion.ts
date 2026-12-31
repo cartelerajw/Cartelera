@@ -1,8 +1,16 @@
 import type { Documento } from "../components/EditorReunion";
+import { coincideRolPublica } from "./programaPublica.ts";
 
 export type CopiaReunion = { id: string; instante: number; doc: Documento };
+export type TipoCopia = "entre_semana" | "publica";
 
-const prefijo = "cartelera:vm:v1:";
+// Conservar sin cambios el nombre de las copias anteriores de Vida y Ministerio.
+function prefijoCopia(tipo: string) {
+  if (tipo === "entre_semana") return "cartelera:vm:v1:";
+  if (tipo === "publica") return "cartelera:publica:v1:";
+  throw new Error("Esta reunión no admite copias.");
+}
+
 const vigencia = 7 * 24 * 60 * 60 * 1000;
 const codificador = new TextEncoder();
 const esId = (n: number) => Number.isSafeInteger(n) && n > 0;
@@ -15,7 +23,7 @@ function validar(condicion: boolean) {
 // Lista explícita de campos. Ni el acceso virtual ni los catálogos forman parte de la copia.
 function documentoLocal(d: Documento): Documento {
   const { id, version, estado, fecha, hora, tipo, titulo, notas, usa_imagenes } = d;
-  validar(tipo === "entre_semana" && (estado === "borrador" || estado === "publicado"));
+  validar(estado === "borrador" || estado === "publicado");
   validar(id === undefined
     ? version === undefined && estado === "borrador"
     : esId(id) && typeof version === "string" && version.length > 0);
@@ -31,7 +39,11 @@ function documentoLocal(d: Documento): Documento {
       id, seccion, tipo_actividad, titulo, texto, duracion_minutos,
       asignaciones: asignaciones.map(({ id, rol, persona, requerido, orador_externo }) => {
         validar((id == null || esId(id)) && typeof rol === "string" && (persona === null || esId(persona)));
-        validar((requerido === null || typeof requerido === "boolean") && orador_externo == null);
+        validar(requerido === null || typeof requerido === "boolean");
+        if (orador_externo != null) {
+          validar(tipo === "publica" && coincideRolPublica(rol, "Orador") && persona === null &&
+            typeof orador_externo === "string" && orador_externo.length <= 150);
+        }
         return { id, rol, persona, requerido, orador_externo };
       }),
     };
@@ -72,7 +84,7 @@ export async function guardarCopia(
   clave: string, { id, instante, doc }: CopiaReunion, vigente: () => boolean,
 ): Promise<void> {
   validar(esUUID(id) && Number.isSafeInteger(instante) && instante > 0);
-  const nombre = prefijo + id;
+  const nombre = prefijoCopia(doc.tipo) + id;
   const contenido = codificador.encode(JSON.stringify(documentoLocal(doc)));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const llave = await abrirClave(clave, "encrypt");
@@ -82,7 +94,8 @@ export async function guardarCopia(
   if (vigente()) localStorage.setItem(nombre, valor);
 }
 
-export async function leerCopias(clave: string): Promise<CopiaReunion[]> {
+export async function leerCopias(clave: string, tipo: TipoCopia = "entre_semana"): Promise<CopiaReunion[]> {
+  const prefijo = prefijoCopia(tipo);
   const llave = await abrirClave(clave, "decrypt");
   const copias: CopiaReunion[] = [];
   // Las posiciones pueden cambiar al recoger copias vencidas o al guardar desde otra pestaña.
@@ -101,7 +114,7 @@ export async function leerCopias(clave: string): Promise<CopiaReunion[]> {
     if (!Number.isSafeInteger(entrada?.instante)) continue;
     const { instante, iv, datos } = entrada;
     if (Date.now() - instante >= vigencia) {
-      borrarCopia(id, instante);
+      borrarCopia(id, instante, tipo);
       continue;
     }
     let doc: Documento;
@@ -112,14 +125,14 @@ export async function leerCopias(clave: string): Promise<CopiaReunion[]> {
       // Copia dañada o de otra cuenta o congregación.
       continue;
     }
-    if (localStorage.getItem(nombre) === valor) copias.push({ id, instante, doc });
+    if (doc.tipo === tipo && localStorage.getItem(nombre) === valor) copias.push({ id, instante, doc });
   }
   return copias.sort((a, b) => b.instante - a.instante);
 }
 
-export function borrarCopia(id: string, instante?: number): void {
+export function borrarCopia(id: string, instante?: number, tipo = "entre_semana"): void {
   validar(esUUID(id));
-  const nombre = prefijo + id;
+  const nombre = prefijoCopia(tipo) + id;
   if (instante !== undefined) {
     const actual = localStorage.getItem(nombre);
     if (!actual) return;

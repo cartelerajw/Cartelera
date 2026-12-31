@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { fechaLegible, obtener, type Permisos } from "../lib/cartelera";
-import { borrarCopia, leerCopias, type CopiaReunion } from "../lib/copiasReunion";
+import { borrarCopia, leerCopias, type CopiaReunion, type TipoCopia } from "../lib/copiasReunion";
 
 const formato = new Intl.DateTimeFormat("es-UY", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 
-export function RecuperacionReunion({ clave, abrir }: {
+export function RecuperacionReunion({ clave, tipo, abrir }: {
   clave: string;
+  tipo: TipoCopia;
   abrir: (copia: CopiaReunion) => void;
 }) {
   const [copias, setCopias] = useState<CopiaReunion[]>([]);
@@ -16,7 +17,7 @@ export function RecuperacionReunion({ clave, abrir }: {
   const consulta = useRef<AbortController | null>(null);
   useEffect(() => {
     let activo = true;
-    void leerCopias(clave).then(lista => {
+    void leerCopias(clave, tipo).then(lista => {
       if (activo) setCopias(lista);
     }).catch(() => {
       // Si el navegador bloquea el almacenamiento, avisar al empezar a editar.
@@ -26,7 +27,7 @@ export function RecuperacionReunion({ clave, abrir }: {
       activo = false;
       consulta.current?.abort();
     };
-  }, [clave]);
+  }, [clave, tipo]);
 
   async function recuperar(copia: CopiaReunion) {
     const controlador = new AbortController();
@@ -40,7 +41,7 @@ export function RecuperacionReunion({ clave, abrir }: {
         setError("La sesión o tus permisos cambiaron. Recargá la página antes de continuar.");
         return;
       }
-      const lista = await leerCopias(clave);
+      const lista = await leerCopias(clave, tipo);
       if (controlador.signal.aborted) return;
       setCopias(lista);
       const actual = lista.find(c => c.id === copia.id);
@@ -61,8 +62,8 @@ export function RecuperacionReunion({ clave, abrir }: {
     setOcupado(true);
     setError("");
     try {
-      borrarCopia(copia.id, copia.instante);
-      const lista = await leerCopias(clave);
+      borrarCopia(copia.id, copia.instante, tipo);
+      const lista = await leerCopias(clave, tipo);
       setCopias(lista);
       if (lista.some(c => c.id === copia.id)) setError("La copia cambió en otra pestaña. Revisala antes de descartarla.");
     } catch {
@@ -132,7 +133,8 @@ export function CopiaAnterior({ copia, personas, funciones }: {
             <strong>{parte.titulo || parte.seccion || "Actividad " + (i + 1)}</strong>
             {parte.duracion_minutos !== null && " · " + parte.duracion_minutos + " min"}
             {parte.texto && <div>{parte.texto}</div>}
-            {parte.asignaciones.map((a, j) => <div key={j}>{a.rol} · {nombre(a.persona)}</div>)}
+            {parte.asignaciones.map((a, j) =>
+              <div key={j}>{a.rol} · {a.orador_externo || nombre(a.persona)}</div>)}
           </div>
         ))}
         {doc.apoyos.map(a => <div key={a.funcion}>{apoyos.get(a.funcion) || a.funcion} · {nombre(a.persona)}</div>)}

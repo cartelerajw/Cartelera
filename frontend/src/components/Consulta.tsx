@@ -445,9 +445,9 @@ export function Consulta({
           </div>
         )}
       </header>
-      {!edicion && seccion === "entre-semana" && (puedeEditar || puedeCrear) && permisos?.clave_recuperacion && (
-        <RecuperacionReunion clave={permisos.clave_recuperacion} abrir={copia => setEdicion({
-          tarea: "reuniones", tipo: "entre_semana", copia, registro: copia.doc.id, nuevo: !copia.doc.id,
+      {!edicion && paginaDeReuniones && (puedeEditar || puedeCrear) && permisos?.clave_recuperacion && (
+        <RecuperacionReunion key={tipoPagina} tipo={tipoPagina} clave={permisos.clave_recuperacion} abrir={copia => setEdicion({
+          tarea: "reuniones", tipo: tipoPagina, copia, registro: copia.doc.id, nuevo: !copia.doc.id,
         })} />
       )}
       {!edicion && puedeEditar && paginaDeReuniones && (

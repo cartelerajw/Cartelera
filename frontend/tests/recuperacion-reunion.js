@@ -143,6 +143,8 @@ async base => {
     confirmar();
     await page.getByRole("link", {name:"Volver a la cartelera"}).first().click();
     await page.waitForURL(/#inicio/);
+    // El navegador cambia el hash antes de que la aplicación confirme la salida.
+    await barra.waitFor({state:"detached"});
     comprobar(await copias() === 0, "Descarte al navegar");
     await page.addInitScript(() => {
       Object.defineProperty(window, "localStorage", {get() { throw new Error("Bloqueado"); }});

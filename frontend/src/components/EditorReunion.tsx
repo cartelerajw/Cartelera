@@ -132,8 +132,10 @@ export function EditorReunion({
 }) {
   const [masOpciones, setMasOpciones] = useState(false);
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
+  const programaSemanal = tipo === "entre_semana" || tipo === "publica";
   const abrirEnBlanco = nuevoInicial && !registroInicial;
-  const copiaNueva = abrirEnBlanco && copiaInicial && !copiaInicial.doc.id ? copiaInicial : undefined;
+  const copiaNueva = abrirEnBlanco && programaSemanal && copiaInicial?.doc.tipo === tipo && !copiaInicial.doc.id
+    ? copiaInicial : undefined;
   const [doc, setDoc] = useState<Documento | null>(() => abrirEnBlanco
     ? { ...programaVacio(tipo), ...copiaNueva?.doc } : null);
   // Huella de la última lectura/guardado, no una segunda copia editable.
@@ -142,7 +144,7 @@ export function EditorReunion({
   const [soloAcceso, setSoloAcceso] = useState(false);
   const [copiaAnterior, setCopiaAnterior] = useState(false);
   const copia = useCopiaReunion(claveRecuperacion,
-    tipo === "entre_semana" && dirty && !soloAcceso ? doc : null, copiaNueva);
+    programaSemanal && doc?.tipo === tipo && dirty && !soloAcceso ? doc : null, copiaNueva);
   const [error, setError] = useState("");
   const [erroresCampos, setErroresCampos] = useState<unknown>(null);
   const avisoError = useRef<HTMLDivElement>(null);
@@ -177,8 +179,11 @@ export function EditorReunion({
     )
       .then((documento) => {
         if (controller.signal.aborted) return;
+        if (documento.tipo !== tipo || documento.id !== registroInicial) {
+          throw new Error("El programa ya no coincide con el que elegiste. Volvé al listado para revisarlo.");
+        }
         guardado.current = huella(documento);
-        if (copiaInicial && documento.tipo === "entre_semana" && documento.id === copiaInicial.doc.id &&
+        if (programaSemanal && copiaInicial?.doc.tipo === tipo && documento.id === copiaInicial.doc.id &&
             documento.version === copiaInicial.doc.version && documento.estado === copiaInicial.doc.estado &&
             (documento.estado === "borrador" || puedePublicar)) {
           copia.origen.current = copiaInicial;
@@ -198,7 +203,7 @@ export function EditorReunion({
         if (!controller.signal.aborted) setCargandoRegistro(false);
       });
     return () => controller.abort();
-  }, [registroInicial, revisionEntrada, copiaInicial, copia.origen, puedePublicar]);
+  }, [registroInicial, revisionEntrada, copiaInicial, copia.origen, puedePublicar, tipo, programaSemanal]);
   const nombre = nombresReunion[tipo];
   const secciones =
     tipo === "entre_semana"
@@ -295,13 +300,18 @@ export function EditorReunion({
     setError("");
     try {
       const d = await obtener<Documento>(`/api/editores/reuniones/${id}/`);
-      if (siguiente && (d.estado !== "borrador" || d.tipo !== tipo || d.fecha !== siguiente.fecha ||
+      if (d.tipo !== tipo || d.id !== id) {
+        setRevision(r => r + 1);
+        setError("El programa ya no coincide con el que elegiste. Revisá la lista actualizada.");
+        return;
+      }
+      if (siguiente && (d.estado !== "borrador" || d.fecha !== siguiente.fecha ||
           horaComparable(d.hora) !== horaComparable(siguiente.hora))) {
         setRevision(r => r + 1);
         setError("El siguiente borrador cambió. Revisá los borradores disponibles antes de continuar.");
         return;
       }
-      if (base && (d.tipo !== tipo || (elegirBaseInicial && (d.estado === "cancelado" || d.fecha >= fechaLocal())))) {
+      if (base && elegirBaseInicial && (d.estado === "cancelado" || d.fecha >= fechaLocal())) {
         setOrigenId("");
         setRevision(r => r + 1);
         setError("El programa elegido ya no está disponible como base. Elegí otro.");
@@ -861,7 +871,7 @@ export function EditorReunion({
         </>
       )}
       {doc && tieneDocumento && (
-        <ProveedorCoincidencias doc={!soloRetiro && !preview && catalogo && tipo === "entre_semana" ? doc : null}>
+        <ProveedorCoincidencias doc={!soloRetiro && !preview && catalogo && programaSemanal ? doc : null}>
         <fieldset disabled={busy}>
           <div
             ref={zonaTrabajo}
@@ -874,12 +884,12 @@ export function EditorReunion({
               {tipo === "entre_semana" && doc.fecha && <strong>{doc.fecha.split("-").reverse().join("/")} · </strong>}
               {doc.estado} ·{" "}
               {dirty ? "Cambios sin guardar" : mensaje || (doc.id ? "Guardado" : "Aún no guardado")}
-              {tipo === "entre_semana" && dirty && (soloAcceso
-                ? " · El acceso virtual no se copia en el dispositivo"
-                : copia.estado === "lista" && " · Copia en este dispositivo")}
+              {programaSemanal && dirty && !soloAcceso && copia.estado === "lista" && " · Copia en este dispositivo"}
+              {programaSemanal && dirty && (doc.acceso_virtual ?? "") !== (guardado.current?.acceso ?? "") &&
+                " · El acceso virtual no se copia en el dispositivo"}
               {publicado && " · La versión publicada sigue visible"}
             </p>
-            {tipo === "entre_semana" && dirty && copia.estado === "error" &&
+            {programaSemanal && dirty && copia.estado === "error" &&
               <p role="alert">No se pudo guardar la copia en este dispositivo. Guardá el programa antes de salir.</p>}
             <div className="acciones">
               {(!integrado || !registroInicial) && (
@@ -953,7 +963,7 @@ export function EditorReunion({
                 </select>
               </label>
             )}
-            {catalogo && tipo === "entre_semana" && <CoincidenciasReunion personas={catalogo.personas} />}
+            {catalogo && programaSemanal && <CoincidenciasReunion personas={catalogo.personas} />}
           </div>
           {mensaje && dirty && <p role="status">{mensaje}</p>}
           {copiaAnterior && copiaInicial && catalogo && !preview && (

@@ -17,6 +17,14 @@ const programa = {
   apoyos: [{ funcion: "video", persona: 3 }],
 };
 
+const publica = {
+  ...programa, tipo: "publica", estado: "publicado", titulo: "Reunión Pública",
+  partes: [{
+    ...programa.partes[0], seccion: "Discurso público", tipo_actividad: "expositiva", titulo: "Discurso",
+    asignaciones: [{ id: 18, rol: "Orador visitante", persona: null, requerido: true, orador_externo: "Invitado ficticio" }],
+  }],
+};
+
 function copia(doc = programa) {
   return { id: nuevoIdCopia(), instante: Date.now(), doc };
 }
@@ -126,10 +134,56 @@ test("ignora entradas corruptas y conserva las demás", async t => {
   assert.deepEqual(await leerCopias(clave), [sana]);
 });
 
+test("Pública conserva el orador invitado y los apoyos, pero excluye Zoom y datos ajenos al programa", async t => {
+  const datos = almacenamiento(t);
+  const esperada = copia(publica);
+  const doc = structuredClone(publica);
+  doc.acceso_virtual = "Acceso Zoom de prueba";
+  doc.partes[0].asignaciones[0].telefono = "teléfono privado";
+  await guardarCopia(clave, { ...esperada, doc }, vigente);
+  assert.ok(datos.has("cartelera:publica:v1:" + esperada.id));
+  assert.ok(!JSON.stringify([...datos]).includes("Invitado ficticio"));
+  assert.deepEqual(await leerCopias(clave, "publica"), [esperada]);
+  assert.deepEqual(await leerCopias(otra, "publica"), []);
+  assert.deepEqual(await leerCopias(clave, "entre_semana"), []);
+});
+
+test("recupera y descarta cada tipo de reunión por separado aunque coincidan los identificadores", async t => {
+  const datos = almacenamiento(t);
+  const vm = copia();
+  const nueva = { ...vm, doc: { ...publica, id: undefined, version: undefined, estado: "borrador" } };
+  await guardarCopia(clave, vm, vigente);
+  await guardarCopia(clave, nueva, vigente);
+  assert.ok(datos.has("cartelera:vm:v1:" + vm.id));
+  assert.deepEqual(await leerCopias(clave), [vm]);
+  assert.deepEqual(await leerCopias(clave, "publica"), [nueva]);
+  borrarCopia(nueva.id, nueva.instante - 1, "publica");
+  assert.deepEqual(await leerCopias(clave, "publica"), [nueva]);
+  borrarCopia(nueva.id, nueva.instante, "publica");
+  assert.deepEqual(await leerCopias(clave, "publica"), []);
+  assert.deepEqual(await leerCopias(clave), [vm]);
+  const caduca = { ...nueva, instante: Date.now() - 7 * 86400000 };
+  await guardarCopia(clave, caduca, vigente);
+  assert.deepEqual(await leerCopias(clave, "publica"), []);
+  assert.deepEqual(await leerCopias(clave), [vm]);
+  assert.equal(datos.size, 1);
+});
+
+test("solo admite invitados en el puesto de orador de Pública y sin ficha simultánea", async t => {
+  const datos = almacenamiento(t);
+  for (const cambios of [{ persona: 1 }, { rol: "Presidente" }, { orador_externo: 255 }, { orador_externo: "x".repeat(151) }]) {
+    const doc = structuredClone(publica);
+    Object.assign(doc.partes[0].asignaciones[0], cambios);
+    await assert.rejects(guardarCopia(clave, copia(doc), vigente));
+  }
+  await assert.rejects(guardarCopia(clave, copia({ ...publica, tipo: "entre_semana" }), vigente));
+  assert.equal(datos.size, 0);
+});
+
 test("rechaza tipos ajenos, versiones faltantes, datos inválidos y claves incompletas", async t => {
   const datos = almacenamiento(t);
   for (const cambios of [
-    { tipo: "publica" }, { estado: "cancelado" }, { version: undefined },
+    { tipo: "especial" }, { estado: "cancelado" }, { version: undefined },
     { fecha: "2027-02-29" }, { hora: "25:01" }, { partes: [{}] }, { apoyos: [{ persona: -1 }] },
   ]) await assert.rejects(guardarCopia(clave, copia({ ...programa, ...cambios }), vigente));
   await assert.rejects(guardarCopia("incompleta", copia(), vigente));

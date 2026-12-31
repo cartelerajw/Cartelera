@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { comprobarCoincidencias, consultaCoincidencias, type Coincidencia } from "../lib/coincidencias";
+import { alcancePublica, comprobarCoincidencias, consultaCoincidencias, type Coincidencia } from "../lib/coincidencias";
 import type { Documento } from "./EditorReunion";
 import "./CoincidenciasReunion.css";
 
 const Horarios = createContext<{
   fecha: string;
+  alcance: string;
   coincidencias: Coincidencia[] | null;
   reintentar: () => void;
 } | null>(null);
@@ -34,6 +35,7 @@ export function ProveedorCoincidencias({ doc, children }: { doc: Documento | nul
   }, [consulta, intento]);
 
   const actual = doc && resultado && resultado.consulta === consulta ? {
+    alcance: alcancePublica(doc),
     fecha: doc.fecha, coincidencias: resultado.datos, reintentar: () => setIntento(i => i + 1),
   } : null;
   return <Horarios.Provider value={actual}>{children}</Horarios.Provider>;
@@ -54,9 +56,11 @@ export function useAvisoPersona(persona: number | null) {
 }
 
 export function CoincidenciasReunion({ personas }: { personas: { id: number; nombre: string }[] }) {
+  const actual = useContext(Horarios);
   return (
     <div className="coincidencias-reunion no-imprimir" role="status">
       <Resumen personas={personas} />
+      {actual?.alcance && actual.coincidencias && <div className="ayuda">{actual.alcance}</div>}
     </div>
   );
 }

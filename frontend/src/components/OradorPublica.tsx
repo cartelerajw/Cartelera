@@ -16,7 +16,7 @@ export function OradorPublica({ personas, puesto, fecha, cambiar }: {
       <label>Nombre del orador invitado
         <input type="text" aria-label="Nombre del orador invitado" autoComplete="off" placeholder="Nombre y apellido" maxLength={150}
           value={puesto?.orador_externo ?? ""} onChange={e => cambiar(null, e.target.value)} />
-        <small>Se mostrará en el programa sin crear una ficha.</small>
+        <small>Se mostrará en el programa. Sin ficha no se comprueban los horarios del orador.</small>
       </label>
     ) : (
       <SelectorPersonaIntegrado etiqueta="Orador" personas={candidatosPuesto(personas, puesto?.rol ?? "Orador", actual)}

@@ -31,7 +31,19 @@ Abre http://127.0.0.1:5173/. Los programas y nombres publicados son públicos. P
 
 Los programas de salidas, reuniones, exhibidores y limpieza empiezan como **Borrador**. Solo **Publicado** y **Cancelado** aparecen en la consulta pública. En los editores integrados puedes guardar un borrador incompleto, consultar la vista previa y publicar cuando Django valide el programa. Una corrección mantiene visible el contenido publicado hasta confirmar y guardar su sustitución. Retirar y cancelar son acciones independientes; cancelar conserva el programa. Exhibidores continúa oculto de la cartelera pública.
 
-Los cambios se guardan explícitamente. Si intentas cambiar de sección, usar Atrás/Adelante, cerrar sesión, recargar o abandonar la página con cambios pendientes, se pide confirmación. Cancelar conserva el formulario. No hay recuperación automática de cambios si se cierra el navegador de forma forzada.
+Los cambios se guardan explícitamente. Si intentás cambiar de sección, usar Atrás o Adelante, cerrar sesión, recargar o abandonar la página con cambios pendientes, se pide confirmación. Cancelar conserva el formulario.
+
+### Recuperar una reunión después de una interrupción
+
+En **Vida y Ministerio** y **Reunión Pública**, el mensaje **Copia en este dispositivo** indica que hay una copia local cifrada. Si se interrumpe la edición, abrí la sección de la reunión con la misma cuenta, congregación, permisos y navegador. Elegí **Recuperar cambios**, revisá el programa y guardalo cuando esté listo. La copia está disponible durante siete días. Guardar o confirmar el descarte de los cambios retira la copia.
+
+Cada sección muestra sus propias copias. En Reunión Pública se conserva el nombre del orador invitado. El acceso virtual, incluido Zoom, queda fuera de la copia. Al recuperar una reunión existente se mantiene el acceso guardado en el servidor. Si otra persona modificó el programa, podés consultar la copia sin reemplazar la versión actual. Si el navegador bloquea el almacenamiento, el editor te avisa.
+
+### Revisar coincidencias de horario
+
+Cuando completás la fecha, la hora y los participantes, ambos editores avisan si una persona con ficha tiene otra reunión, una salida de predicación o un turno de Exhibidores coincidente. Incluyen las funciones de apoyo. Los avisos son orientativos y permiten seguir editando. El nombre de un invitado escrito a mano no identifica una ficha.
+
+Si faltan duraciones se comprueba el intervalo que cubren los minutos conocidos. Si no hay minutos definidos, solo se comprueba el inicio. Una salida de predicación aporta su hora de inicio porque no tiene hora de fin.
 
 En reuniones, un error de guardado o conflicto lleva el foco al aviso y conserva tus cambios. El aviso identifica actividad/campo cuando Django dispone de ese detalle. Un conflicto actualiza la lista disponible, pero no reemplaza lo que estás preparando: decide si conservarlo o descartar y reabrir la versión nueva. El mensaje de guardado correcto aparece en la barra de acciones.
 

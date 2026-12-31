@@ -10,17 +10,32 @@ export type Coincidencia = {
   estado: "borrador" | "publicado";
 };
 
+// Los minutos conocidos garantizan solo un mínimo si todavía faltan tiempos.
+function minutosConocidos(doc: Documento): number | null {
+  const minutos = doc.partes.reduce((total, parte) => parte.tipo_actividad === "informativa"
+    ? total : total + (parte.duracion_minutos ?? 0), 0);
+  return minutos || null;
+}
+
+export function alcancePublica(doc: Documento): string {
+  if (doc.tipo !== "publica") return "";
+  const minutos = minutosConocidos(doc);
+  if (minutos === null) return "Sin duración definida, solo se comprueba el inicio de la reunión.";
+  if (!doc.partes.some(p => p.tipo_actividad !== "informativa" && p.duracion_minutos === null)) return "";
+  return minutos === 1 ? "Faltan duraciones. Solo se comprueba el primer minuto."
+    : `Faltan duraciones. Solo se comprueban los primeros ${minutos} minutos.`;
+}
+
 /** El cuerpo también es la clave de la consulta. Editar títulos o reordenar puestos no la cambia. */
 export function consultaCoincidencias(doc: Documento): string | null {
+  if (doc.tipo !== "entre_semana" && doc.tipo !== "publica") return null;
   if (!doc.fecha || !doc.hora || doc.estado === "cancelado") return null;
   const personas = new Set<number>();
-  let minutos = 0;
   for (const parte of doc.partes) {
+    // En Pública algunos puestos, como Presidente, se guardan en filas informativas.
     for (const puesto of parte.asignaciones) {
-      if (puesto.persona) personas.add(puesto.persona);
+      if (puesto.persona && !puesto.orador_externo) personas.add(puesto.persona);
     }
-    // Si quedan tiempos por completar, solo se puede garantizar esta duración mínima.
-    if (parte.tipo_actividad !== "informativa") minutos += parte.duracion_minutos ?? 0;
   }
   for (const apoyo of doc.apoyos) {
     if (apoyo.persona) personas.add(apoyo.persona);
@@ -29,7 +44,7 @@ export function consultaCoincidencias(doc: Documento): string | null {
   return JSON.stringify({
     fecha: doc.fecha,
     hora: doc.hora.slice(0, 5),
-    duracion_minutos: minutos || null,
+    duracion_minutos: minutosConocidos(doc),
     personas: [...personas].sort((a, b) => a - b),
     reunion: doc.id ?? null,
   });
