@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CambioRol, DatosAcceso, FilaAcceso, RolAcceso } from "../lib/accesos";
+import { MAX_NOMBRE_ROL, nombreCopiaRol, type CambioRol, type DatosAcceso, type FilaAcceso, type RolAcceso } from "../lib/accesos";
 import "./RolesAcceso.css";
 
 type Props = {
@@ -8,6 +8,8 @@ type Props = {
   ocupado: boolean;
   alModificar: (hayCambios: boolean) => void;
 };
+
+type Edicion = { tipo: "nuevo" } | { tipo: "editar" | "duplicar"; rol: RolAcceso };
 
 const acciones = [
   ["ver", "Ver"], ["crear", "Crear"], ["editar", "Editar"],
@@ -28,21 +30,22 @@ function porArea(filas: FilaAcceso[]) {
 }
 
 export function RolesAcceso(props: Props) {
-  const [edicion, setEdicion] = useState<RolAcceso | "nuevo" | null>(null);
+  const [edicion, setEdicion] = useState<Edicion | null>(null);
   const [mensaje, setMensaje] = useState("");
-  const volverA = useRef<number | "nuevo" | null>(null);
+  const volverA = useRef<string | null>(null);
   useEffect(() => {
     if (!edicion && volverA.current !== null) {
-      document.getElementById(`roles-abrir-${volverA.current}`)?.focus();
+      document.getElementById(volverA.current)?.focus();
       volverA.current = null;
     }
   }, [edicion]);
 
   if (edicion) return (
-    <EditorRol {...props} inicial={edicion === "nuevo" ? null : edicion}
+    <EditorRol {...props} edicion={edicion}
       cerrar={(id, guardado) => {
         props.alModificar(false);
-        volverA.current = id ?? "nuevo";
+        volverA.current = !id && edicion.tipo === "duplicar"
+          ? `roles-duplicar-${edicion.rol.id}` : `roles-abrir-${id ?? "nuevo"}`;
         setMensaje(guardado ?? "");
         setEdicion(null);
       }} />
@@ -52,7 +55,7 @@ export function RolesAcceso(props: Props) {
     <div className="roles-cabecera">
       <h2 id="roles-titulo">Roles</h2>
       <button type="button" className="boton" id="roles-abrir-nuevo"
-        disabled={props.ocupado} onClick={() => setEdicion("nuevo")}>Crear rol</button>
+        disabled={props.ocupado} onClick={() => setEdicion({ tipo: "nuevo" })}>Crear rol</button>
     </div>
     <p className="ayuda">Cada usuario reúne los permisos de todos sus roles y los que tenga asignados individualmente.</p>
     {mensaje && <p className="aviso" role="status">{mensaje}</p>}
@@ -64,26 +67,40 @@ export function RolesAcceso(props: Props) {
             <strong>{rol.nombre}</strong>
             <span>{usuarios(rol.usuarios)}</span>
             <span>{total === 1 ? "1 permiso" : `${total} permisos`}</span>
-            <button type="button" className="enlace-boton" id={`roles-abrir-${rol.id}`}
-              aria-label={`Editar rol ${rol.nombre}`} disabled={props.ocupado}
-              onClick={() => setEdicion(rol)}>Editar</button>
+            <div className="roles-acciones">
+              <button type="button" className="enlace-boton" id={`roles-abrir-${rol.id}`}
+                aria-label={`Editar rol ${rol.nombre}`} disabled={props.ocupado}
+                onClick={() => setEdicion({ tipo: "editar", rol })}>Editar</button>
+              <button type="button" className="enlace-boton" id={`roles-duplicar-${rol.id}`}
+                aria-label={`Duplicar rol ${rol.nombre}`} disabled={props.ocupado}
+                onClick={() => setEdicion({ tipo: "duplicar", rol })}>Duplicar</button>
+            </div>
           </li>;
         })}
       </ul>}
   </section>;
 }
 
-function EditorRol({ datos, guardar, ocupado, alModificar, inicial, cerrar }: Props & {
-  inicial: RolAcceso | null;
+function EditorRol({ datos, guardar, ocupado, alModificar, edicion, cerrar }: Props & {
+  edicion: Edicion;
   cerrar: (id: number | null, guardado?: string) => void;
 }) {
-  const [nombre, setNombre] = useState(inicial?.nombre ?? "");
-  const [permisos, setPermisos] = useState(() => new Set(inicial?.permisos));
+  // Solo la edición conserva el ID y la versión. Duplicar usa el alta normal.
+  const inicial = edicion.tipo === "editar" ? edicion.rol : null;
+  const copiaDe = edicion.tipo === "duplicar" ? edicion.rol : null;
+  const base = inicial ?? copiaDe;
+  const [nombreInicial] = useState(() => copiaDe ? nombreCopiaRol(copiaDe.nombre, datos.roles) : inicial?.nombre ?? "");
+  const [nombre, setNombre] = useState(nombreInicial);
+  const [permisos, setPermisos] = useState(() => new Set(base?.permisos));
+  const campoNombre = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const aviso = useRef<HTMLParagraphElement>(null);
-  const anteriores = inicial?.permisos ?? [];
-  const cambios = nombre !== (inicial?.nombre ?? "") || permisos.size !== anteriores.length ||
-    anteriores.some(codigo => !permisos.has(codigo));
+  const originales = base?.permisos ?? [];
+  const cambios = nombre !== nombreInicial || permisos.size !== originales.length ||
+    originales.some(codigo => !permisos.has(codigo));
+  const repetido = copiaDe && datos.roles.some(r => r.nombre.toLowerCase() === nombre.trim().toLowerCase());
+  const puedeGuardar = copiaDe ? !!nombre.trim() && !repetido : cambios;
+  useEffect(() => { if (copiaDe) campoNombre.current?.select(); }, [copiaDe]);
   useEffect(() => { alModificar(cambios); }, [cambios, alModificar]);
   useEffect(() => { if (error) aviso.current?.focus(); }, [error]);
 
@@ -101,13 +118,13 @@ function EditorRol({ datos, guardar, ocupado, alModificar, inicial, cerrar }: Pr
   }
 
   async function enviar() {
-    if (ocupado || !cambios) return;
+    if (ocupado || !puedeGuardar) return;
     if (!nombre.trim()) {
       setError("Escribí un nombre para el rol.");
       return;
     }
     const eliminaciones = datos.matriz.filter(({ acciones: { eliminar } }) =>
-      eliminar && permisos.has(eliminar) && !anteriores.includes(eliminar));
+      eliminar && permisos.has(eliminar) && !inicial?.permisos.includes(eliminar));
     if (eliminaciones.length && !window.confirm(
       `El rol «${nombre.trim()}» podrá eliminar registros de ${eliminaciones.map(f => f.nombre).join(", ")}. ¿Querés darle ese permiso?`
     )) return;
@@ -127,17 +144,21 @@ function EditorRol({ datos, guardar, ocupado, alModificar, inicial, cerrar }: Pr
     onSubmit={e => { e.preventDefault(); void enviar(); }}>
     <fieldset disabled={ocupado}>
       <div className="roles-cabecera">
-        <h2 id="roles-editor-titulo">{inicial ? `Editar rol «${inicial.nombre}»` : "Crear rol"}</h2>
+        <h2 id="roles-editor-titulo">{copiaDe ? `Duplicar rol «${copiaDe.nombre}»` :
+          inicial ? `Editar rol «${inicial.nombre}»` : "Crear rol"}</h2>
         {!!inicial?.usuarios && <span>Los cambios se aplicarán a {usuarios(inicial.usuarios)}.</span>}
       </div>
+      {copiaDe && <p className="ayuda">Revisá el nombre y los permisos. El nuevo rol se creará sin usuarios y el original quedará igual.</p>}
       <label className="roles-nombre">Nombre del rol
-        <input required autoFocus maxLength={150} value={nombre}
+        <input required autoFocus ref={campoNombre} maxLength={MAX_NOMBRE_ROL} value={nombre}
+          aria-invalid={!!repetido} aria-describedby={repetido ? "rol-nombre-error" : undefined}
           onChange={e => { setError(""); setNombre(e.target.value); }} />
       </label>
-      {!!inicial?.adicionales.length && <details className="roles-adicionales">
-        <summary>Permisos de configuración avanzada ({inicial.adicionales.length})</summary>
-        <p>Estos permisos se conservan al guardar. Podés modificarlos desde <a href="/admin/auth/group/" target="_blank" rel="noreferrer">Configuración avanzada</a>.</p>
-        <ul>{inicial.adicionales.map(codigo => <li key={codigo}>{codigo}</li>)}</ul>
+      {repetido && <p className="error" id="rol-nombre-error" role="alert">Ya existe un rol con ese nombre. Elegí otro.</p>}
+      {!!base?.adicionales.length && <details className="roles-adicionales">
+        <summary>{copiaDe ? "Permisos avanzados que no se copiarán" : "Permisos de configuración avanzada"} ({base.adicionales.length})</summary>
+        <p>{inicial && "Estos permisos se conservan al guardar. "}Podés modificarlos desde <a href="/admin/auth/group/" target="_blank" rel="noreferrer">Configuración avanzada</a>.</p>
+        <ul>{base.adicionales.map(codigo => <li key={codigo}>{codigo}</li>)}</ul>
       </details>}
       <h3>Matriz de permisos</h3>
       <p className="ayuda">Para publicar se necesitan también los permisos de creación o edición correspondientes. Concedé «Eliminar» solo a quienes deban borrar registros.</p>
@@ -195,7 +216,7 @@ function EditorRol({ datos, guardar, ocupado, alModificar, inicial, cerrar }: Pr
           onClick={() => {
             if (!cambios || window.confirm("¿Descartar los cambios del rol?")) cerrar(inicial?.id ?? null);
           }}>Cancelar</button>
-        <button type="submit" className="boton" disabled={!cambios}>Guardar rol</button>
+        <button type="submit" className="boton" disabled={!puedeGuardar}>{copiaDe ? "Crear copia" : "Guardar rol"}</button>
       </div>
     </fieldset>
   </form>;

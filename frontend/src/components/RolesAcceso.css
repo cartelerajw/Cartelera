@@ -44,6 +44,8 @@
   padding: .4rem 1rem;
 }
 .roles-lista li + li { border-top: 1px solid var(--admin-borde); }
+.roles-acciones { display: flex; gap: 1rem; }
+.roles-acciones button { min-height: 2.75rem; }
 .roles-lista li:is(:hover, :focus-within) strong { color: var(--enlace-oscuro, #164f78); }
 .roles-nombre {
   max-width: 32rem;
@@ -128,7 +130,7 @@
     padding: .7rem .8rem;
   }
   .roles-lista strong { grid-column: 1 / 3; }
-  .roles-lista button { grid-area: 1 / 3 / 3; }
+  .roles-acciones { grid-area: 1 / 3 / 3; }
   .roles-matriz,
   .roles-matriz :is(caption, thead, tbody, thead tr, th:first-child) {
     display: block;
@@ -151,10 +153,11 @@
   .roles-barra span { flex-basis: 100%; }
   .roles-barra .boton { flex: 1 1 auto; padding: .5rem; }
 }
+@media (max-width: 30rem) {
+  .roles-lista li { grid-template-columns: auto minmax(0, 1fr); }
+  .roles-acciones { grid-area: auto / 1 / auto / -1; }
+}
 @media (max-width: 23rem) {
-  .roles-lista li { grid-template-columns: minmax(0, 1fr) auto; }
-  .roles-lista strong { grid-column: 1; }
-  .roles-lista button { grid-area: 1 / 2 / 4; }
   .roles-matriz tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-height: 26rem) {

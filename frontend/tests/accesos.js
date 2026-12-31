@@ -51,6 +51,28 @@ async page => {
   const alta = await guardar("Guardar usuario");
   const u = alta.datos.usuarios.find(u => u.id === alta.id);
   if (u.persona !== ficha.id || !u.roles.includes(grupo.id) || u.personal) throw Error("Cuenta o ficha incorrecta");
+  await boton("Roles y permisos").click();
+  const duplicar = boton("Duplicar rol " + rol);
+  await duplicar.click();
+  const nombre = campo("Nombre del rol");
+  if (await nombre.inputValue() !== "Copia de " + rol || !await campo("Ver · Reuniones").isChecked())
+    throw Error("La copia no propone el nombre y los permisos del original");
+  await boton("Cancelar").click();
+  await duplicar.waitFor();
+  if (!await duplicar.evaluate(b => b === document.activeElement)) throw Error("Se perdió el foco al cancelar");
+  await duplicar.click();
+  await nombre.fill(rol.toUpperCase());
+  if (!await boton("Crear copia").isDisabled()) throw Error("Admite un nombre repetido");
+  await nombre.fill("Edición de prueba " + sufijo);
+  await campo("Editar · Reuniones").check();
+  const copia = await guardar("Crear copia");
+  const nuevo = copia.datos.roles.find(r => r.id === copia.id);
+  const original = copia.datos.roles.find(r => r.id === grupo.id);
+  if (!nuevo || nuevo.usuarios !== 0 || !nuevo.permisos.includes("reuniones.change_reunion") ||
+      !nuevo.permisos.includes("reuniones.view_reunion") || original.usuarios !== 1 ||
+      original.permisos.includes("reuniones.change_reunion") ||
+      copia.datos.roles.length !== alta.datos.roles.length + 1) throw Error("Copia u original incorrectos");
+  await boton("Usuarios").click();
   const visitante = await page.context().browser().newContext();
   try {
     const otra = await visitante.newPage();
@@ -97,5 +119,5 @@ async page => {
   } finally {
     await contexto.close();
   }
-  return "Rol, permisos, cuenta, ficha correcta, baja y ancho móvil verificados";
+  return "Rol, copia, permisos, cuenta, ficha correcta, baja y ancho móvil verificados";
 }

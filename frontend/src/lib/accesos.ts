@@ -1,4 +1,4 @@
-import { comprobarRespuestaEdicion, leerTokenCsrf, mensajeErrorEdicion } from "./api";
+import { comprobarRespuestaEdicion, leerTokenCsrf, mensajeErrorEdicion } from "./api.ts";
 
 export type PersonaAcceso = { id: number; nombre: string; activo: boolean };
 export type UsuarioAcceso = {
@@ -35,6 +35,19 @@ export type DatosAcceso = {
   especiales: PermisoEspecial[];
 };
 export type CambioRol = Pick<RolAcceso, "nombre" | "permisos" | "version"> & { id: number | null };
+export const MAX_NOMBRE_ROL = 150;
+
+export function nombreCopiaRol(nombre: string, roles: Pick<RolAcceso, "nombre">[]) {
+  const existentes = new Set(roles.map(rol => rol.nombre.trim().toLowerCase()));
+  for (let numero = 1; ; numero++) {
+    const sufijo = numero === 1 ? "" : ` (${numero})`;
+    const base = `Copia de ${nombre}`.slice(0, MAX_NOMBRE_ROL - sufijo.length)
+      .replace(/[\uD800-\uDBFF]$/, "").trimEnd();
+    const propuesta = base + sufijo;
+    if (!existentes.has(propuesta.toLowerCase())) return propuesta;
+  }
+}
+
 export type CambioUsuario = Omit<UsuarioAcceso, "id" | "superusuario" | "directos"> & {
   id: number | null;
   clave: string;

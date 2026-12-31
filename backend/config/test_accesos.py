@@ -322,6 +322,24 @@ class AccesosTests(TestCase):
         rol.refresh_from_db()
         self.assertEqual(rol.name, "Acceso virtual")
 
+    def test_copia_de_rol_con_ajustes_sin_usuarios_ni_permisos_avanzados(self):
+        self.editor.groups.add(self.rol)
+        self.rol.permissions.set(Permission.objects.filter(codename__in=[
+            "view_reunion", "change_reunion", "consultar_acceso_virtual", "view_group",
+        ]))
+        original = self.buscar(self.datos()["roles"], self.rol)
+        self.assertEqual(original["adicionales"], ["auth.view_group"])
+        elegidos = [p for p in original["permisos"] if p != "reuniones.change_reunion"]
+        alta = self.enviar(self.rol_nuevo(nombre="Consulta de reuniones", permisos=elegidos), 201)
+
+        copia = Group.objects.get(pk=alta["id"])
+        self.assertNotEqual(copia.pk, self.rol.pk)
+        self.assertFalse(copia.user_set.exists())
+        self.assertCountEqual(copia.permissions.values_list("codename", flat=True),
+                              ["view_reunion", "consultar_acceso_virtual"])
+        self.assertEqual(self.buscar(alta["datos"]["roles"], self.rol), original)
+        self.assertEqual(self.buscar(alta["datos"]["usuarios"], self.editor)["roles"], [self.rol.pk])
+
     def test_rechaza_permisos_no_admitidos_y_roles_duplicados(self):
         for permiso in ("auth.change_user", "auth.add_group", "reuniones.no_existe"):
             with self.subTest(permiso=permiso):
