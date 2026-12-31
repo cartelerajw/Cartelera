@@ -11,6 +11,12 @@
 
 Si ya existe un programa de Vida y Ministerio en la semana, incluso en otra fecha, el lote excluye esa semana. Si alguien crea un programa mientras revisás el PDF, se detiene el lote completo para que puedas volver a analizarlo. Ningún registro se reemplaza.
 
+## Si el guardado demora o se corta la conexión
+
+Mientras se guardan las semanas, la pantalla muestra cuántos borradores pediste y, a partir de los cinco segundos, el tiempo transcurrido. Se guardan todos juntos. Si falla alguna semana, se revierte el lote completo.
+
+Si se pierde la respuesta, la aplicación comprueba automáticamente si se guardaron. No reenvía el PDF ni repite la creación. Si sigue sin poder confirmarlo, elegí **Comprobar guardado** al recuperar la conexión o **Cerrar** y revisá **Ver borradores**. Si necesitás volver a analizar el PDF, las semanas ya guardadas aparecerán desmarcadas y bloqueadas.
+
 ## Qué se prepara
 
 Cada semana reconocida genera una reunión en estado borrador. El programa contiene la referencia semanal, la apertura, las tres secciones, las partes numeradas en orden y el cierre. Las canciones con oración duran cinco minutos cada una. Las palabras de introducción y conclusión conservan sus propios renglones y los minutos de la Guía.
@@ -36,6 +42,10 @@ Si necesitás editar el contenido antes de crear el borrador, elegí **Nuevo pro
 
 La creación vuelve a enviar el PDF y el año con `accion=crear`, `revision` y `seleccion`, una lista JSON de objetos con `inicio`, `fecha` y `hora`. El campo `minutos_intermedia` es opcional. El servidor reconstruye el programa, comprueba la revisión y las semanas disponibles y guarda el lote en una sola transacción con los controles y la auditoría del editor de reuniones. La respuesta incluye los identificadores y las fechas de los borradores. No requiere cambios de esquema.
 
+Para comprobar el resultado, enviá `accion=comprobar` con la misma revisión, selección y minutos, sin archivo ni año. Mientras la revisión siga vigente, se busca la referencia del lote en la auditoría de esa cuenta y congregación. La respuesta es 200 con las fechas e identificadores si se confirman todos los borradores, o 202 con `{"pendiente": true}` si todavía no se pueden confirmar. Esta consulta nunca crea reuniones.
+
 Las pruebas de `reuniones.test_guia` y `config.test_importar_guia` incluyen documentos sintéticos. La comprobación local adicional con la edición de marzo y abril de 2027 identificó ocho programas, incluidas las páginas 12 y 16 de una misma semana, y omitió el intervalo del 22 al 28 de marzo. El PDF de ejemplo no forma parte del repositorio.
 
 Para repetir ese recorrido en Chromium, `frontend/tests/guia-pdf.js` exporta `probarGuia(page, archivo)`. Usá una página de Playwright autenticada en `127.0.0.1` con PostgreSQL descartable, esas semanas libres, la cuenta de edición `editor_guia_temporal` y una ficha «Participante ficticio». Pasá la ruta de `mwb_S_202703.pdf` como segundo argumento. La prueba crea ocho borradores y asigna un puesto en esa base.
+
+La prueba de cortes de conexión en `frontend/tests/guia-recuperacion.js` usa Playwright CLI desde la raíz del proyecto, con el mismo editor de prueba y ocho semanas libres en `http://127.0.0.1:18749`. Guardá los bytes de `config.test_importar_guia.pdf_ocho_semanas()` en `output/playwright/mwb_S_202703-ficticio.pdf`. El recorrido simula la pérdida de la solicitud y la pérdida de la respuesta, crea ocho borradores en la base descartable y comprueba que no se repite el envío.

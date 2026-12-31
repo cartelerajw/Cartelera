@@ -1,17 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { mensajeErrorEdicion } from "../lib/api";
 import { fechaLegible, perfil, sumarDias } from "../lib/cartelera";
-import { enviarGuia } from "../lib/guia";
+import { altaConfirmada, comprobarGuia, enviarGuia, RechazoGuia, type Alta, type Lote } from "../lib/guia";
 import { useGuia, type Semana } from "./ImportadorGuia";
 import "./ImportarSemanasGuia.css";
 
 type Acciones = { actualizar: () => void; editar?: (id: number) => void };
 type Opciones = { incluir?: boolean; fecha?: string; hora?: string };
-type Alta = { creados: number; programas: { id: number; fecha: string }[] };
+type Fase = "inicio" | "guardando" | "comprobando" | "pendiente" | "revisar";
+const pausasConsulta = [0, 1500, 4000];
 
 const dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const fechas = new Intl.DateTimeFormat("es-UY", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+
+function Progreso({ cantidad, comprobando }: { cantidad: number; comprobando: boolean }) {
+  const [segundos, setSegundos] = useState(0);
+  useEffect(() => {
+    const inicio = Date.now();
+    const reloj = window.setInterval(() => setSegundos(Math.floor((Date.now() - inicio) / 1000)), 1000);
+    return () => window.clearInterval(reloj);
+  }, []);
+  return <div className="guia-progreso">
+    <strong role="status">{comprobando ? "Comprobando el guardado…" :
+      cantidad === 1 ? "Guardando 1 borrador…" : `Guardando ${cantidad} borradores…`}</strong>
+    <progress aria-label="Creación de borradores" />
+    {segundos >= 5 && <small className="ayuda">
+      <span aria-hidden="true">{segundos} s · </span>No hace falta enviar la Guía de nuevo.
+    </small>}
+  </div>;
+}
 
 function Partes({ semana, minutos }: { semana: Semana; minutos: string }) {
   const puestos = semana.partes.reduce((n, p) => n + p.asignaciones.length, 0);
@@ -45,18 +62,26 @@ function DialogoGuia({ actualizar, editar, cerrar }: Acciones & { cerrar: () => 
   const dialogo = useRef<HTMLDialogElement>(null);
   const contenido = useRef<HTMLDivElement>(null);
   const solicitud = useRef<AbortController | null>(null);
+  const temporizador = useRef<number | undefined>(undefined);
+  const lotePendiente = useRef<Lote | null>(null);
   const guia = useGuia();
   const { resultado, archivo, anio } = guia;
   const [dia, setDia] = useState(4);
   const [hora, setHora] = useState(perfil.entre_semana);
   const [minutos, setMinutos] = useState("");
   const [opciones, setOpciones] = useState<Record<string, Opciones>>({});
-  const [guardando, setGuardando] = useState(false);
+  const [fase, setFase] = useState<Fase>("inicio");
+  const guardando = fase === "guardando" || fase === "comprobando";
   const [error, setError] = useState("");
   const [alta, setAlta] = useState<Alta>();
   useEffect(() => {
     dialogo.current?.showModal();
-    return () => solicitud.current?.abort();
+    return () => {
+      window.clearTimeout(temporizador.current);
+      lotePendiente.current = null;
+      solicitud.current?.abort();
+      solicitud.current = null;
+    };
   }, []);
   useEffect(() => {
     if (contenido.current) contenido.current.scrollTop = 0;
@@ -90,29 +115,60 @@ function DialogoGuia({ actualizar, editar, cerrar }: Acciones & { cerrar: () => 
     setOpciones({});
     guia.reiniciar();
   }
-  async function crear() {
-    if (guardando || !crearHabilitado || !archivo || !resultado) return;
+  function crear() {
+    if (lotePendiente.current || !crearHabilitado || !archivo || !resultado) return;
+    const lote = { revision: resultado.revision, seleccion, minutosIntermedia: minutos };
+    lotePendiente.current = lote;
+    setError("");
+    void enviar(lote, 0);
+  }
+  // Solo el paso inicial crea borradores. A partir de ahí consultamos el mismo lote.
+  async function enviar(lote: Lote, paso: number) {
+    if (solicitud.current || !archivo || lotePendiente.current !== lote) return;
     const controller = new AbortController();
     solicitud.current = controller;
-    setGuardando(true);
-    setError("");
+    const crearLote = paso === 0;
+    setFase(crearLote ? "guardando" : "comprobando");
+    temporizador.current = window.setTimeout(() => controller.abort(), crearLote ? 25000 : 5000);
+    let datos: unknown;
     try {
-      const datos = await enviarGuia<Alta>(archivo, anio, controller.signal, {
-        revision: resultado.revision, seleccion, minutosIntermedia: minutos,
-      });
-      if (controller.signal.aborted) return;
-      if (datos.creados !== cantidad || datos.programas?.length !== cantidad)
-        throw new Error("No se pudo confirmar la creación. Volvé a analizar la Guía para comprobar qué semanas ya existen.");
-      setAlta(datos);
-      actualizar();
+      datos = crearLote ? await enviarGuia(archivo, anio, controller.signal, lote)
+        : await comprobarGuia(lote, controller.signal);
     } catch (e) {
-      if (!controller.signal.aborted) setError(mensajeErrorEdicion(e));
+      if (solicitud.current !== controller) return;
+      if (e instanceof RechazoGuia) {
+        if (crearLote) {
+          lotePendiente.current = null;
+          setError(e.message);
+          setFase("inicio");
+        } else setFase("revisar");
+        return;
+      }
     } finally {
-      if (!controller.signal.aborted) setGuardando(false);
+      window.clearTimeout(temporizador.current);
+      solicitud.current = null;
     }
+    if (lotePendiente.current !== lote) return;
+    if (altaConfirmada(datos, lote)) {
+      lotePendiente.current = null;
+      setAlta(datos);
+      setFase("inicio");
+      actualizar();
+      return;
+    }
+    const espera = pausasConsulta[paso];
+    if (espera === undefined) {
+      setFase("pendiente");
+      return;
+    }
+    setFase("comprobando");
+    temporizador.current = window.setTimeout(() => void enviar(lote, paso + 1), espera);
   }
   return <dialog ref={dialogo} className="historial-asignaciones guia-lote no-imprimir"
-    aria-labelledby="guia-lote-titulo" onClose={cerrar} onCancel={e => { if (guardando) e.preventDefault(); }}>
+    aria-labelledby="guia-lote-titulo" onClose={() => {
+      cerrar();
+      if (lotePendiente.current) actualizar();
+    }} onCancel={e => { if (guardando) e.preventDefault(); }}>
     <h2 id="guia-lote-titulo">Importar Guía (PDF)</h2>
     <div className="guia-contenido" ref={contenido} tabIndex={-1}>
       {alta ? <>
@@ -130,7 +186,7 @@ function DialogoGuia({ actualizar, editar, cerrar }: Acciones & { cerrar: () => 
           {guia.error && <p role="alert" className="aviso error">{guia.error}</p>}
           {guia.ocupado && <p role="status">Leyendo el PDF…</p>}
         </div>
-        {resultado && <fieldset disabled={guardando}>
+        {resultado && <fieldset disabled={fase !== "inicio"}>
           <div className="guia-archivo-elegido">
             <span>{archivo?.name} · {anio}</span>
             <button type="button" className="enlace-boton" onClick={cambiarArchivo}>Cambiar PDF o año</button>
@@ -207,15 +263,26 @@ function DialogoGuia({ actualizar, editar, cerrar }: Acciones & { cerrar: () => 
       </>}
     </div>
     <div className="acciones guia-acciones">
-      {resultado && !alta && disponibles > 0 && <span role="status" className="ayuda">
-        {guardando ? "Creando borradores…" : "No se publicará nada."}
-      </span>}
-      <button type="button" className="boton secundario" disabled={guardando}
-        onClick={() => dialogo.current?.close()}>{alta || (resultado && !disponibles) ? "Listo" : "Cancelar"}</button>
-      {!resultado && <button type="button" className="boton" disabled={!guia.puedeAnalizar || guia.ocupado}
-        onClick={() => void guia.analizar()}>Analizar Guía</button>}
-      {resultado && !alta && disponibles > 0 && <button className="boton" type="button" disabled={guardando || !crearHabilitado}
-        onClick={() => void crear()}>{cantidad === 1 ? "Crear 1 borrador" : `Crear ${cantidad} borradores`}</button>}
+      {guardando ? <Progreso cantidad={cantidad} comprobando={fase === "comprobando"} /> :
+        fase === "pendiente" || fase === "revisar" ? <>
+          <p role="alert" className="guia-pendiente">
+            {fase === "pendiente" ? "No se pudo confirmar el guardado. Comprobalo cuando tengas conexión o cerrá y revisá los borradores."
+              : "Ya no se puede comprobar el guardado desde acá. Cerrá y revisá los borradores antes de volver a importar."}
+          </p>
+          <button type="button" className={fase === "revisar" ? "boton" : "boton secundario"}
+            autoFocus={fase === "revisar"} onClick={() => dialogo.current?.close()}>Cerrar</button>
+          {fase === "pendiente" && <button type="button" className="boton" autoFocus onClick={() => {
+            if (lotePendiente.current) void enviar(lotePendiente.current, pausasConsulta.length);
+          }}>Comprobar guardado</button>}
+        </> : <>
+          {resultado && !alta && disponibles > 0 && <span className="ayuda">No se publicará nada.</span>}
+          <button type="button" className="boton secundario"
+            onClick={() => dialogo.current?.close()}>{alta || (resultado && !disponibles) ? "Listo" : "Cancelar"}</button>
+          {!resultado && <button type="button" className="boton" disabled={!guia.puedeAnalizar || guia.ocupado}
+            onClick={() => void guia.analizar()}>Analizar Guía</button>}
+          {resultado && !alta && disponibles > 0 && <button className="boton" type="button" disabled={!crearHabilitado}
+            onClick={crear}>{cantidad === 1 ? "Crear 1 borrador" : `Crear ${cantidad} borradores`}</button>}
+        </>}
     </div>
   </dialog>;
 }

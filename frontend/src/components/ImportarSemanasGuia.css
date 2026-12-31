@@ -83,7 +83,10 @@
   align-items: center;
   padding: .8rem var(--margen-guia);
 }
-.guia-acciones span { margin-inline-end: auto; }
+.guia-acciones > span { margin-inline-end: auto; }
+.guia-progreso { display: grid; gap: .3rem; flex-basis: 100%; min-width: 0; }
+.guia-progreso progress { width: 100%; accent-color: var(--enlace-oscuro, #174e70); }
+.guia-lote .guia-pendiente { flex-basis: 100%; margin: 0; }
 @media (max-width: 36rem) {
   .historial-asignaciones.guia-lote { width: calc(100% - 1rem); max-height: 95dvh; }
   .guia-archivo { grid-template-columns: minmax(0, 1fr); }
@@ -91,7 +94,7 @@
   .guia-horario > label:last-child { grid-column: 1 / -1; }
   .guia-fecha { width: 100%; gap: .4rem; }
   .guia-acciones { gap: .4rem; }
-  .guia-acciones span { flex-basis: 100%; }
+  .guia-acciones > span { flex-basis: 100%; }
   .guia-acciones button { flex: auto; padding-inline: .55rem; }
 }
 @media (max-width: 22rem) {

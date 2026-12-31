@@ -7,8 +7,9 @@ from django.contrib.admin.models import ADDITION, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
 from django.test import TestCase, Client
+from django.test.utils import CaptureQueriesContext
 from reportlab.pdfgen.canvas import Canvas
 
 from reuniones.models import Asignacion, Parte, Reunion
@@ -31,6 +32,40 @@ def pdf_ficticio():
         pdf.drawString(30, 800, f"{dia}-{dia + 6} DE NOVIEMBRE TEXTO {dia}")
         for i, linea in enumerate(SEMANA.splitlines(), 1):
             pdf.drawString(30, 800 - 17 * i, linea)
+        pdf.showPage()
+    pdf.save()
+    return archivo.getvalue()
+
+
+def pdf_ocho_semanas():
+    """Volumen del ejemplo de marzo y abril, con contenido ficticio."""
+    archivo = BytesIO()
+    pdf = Canvas(archivo)
+    for i, intervalo in enumerate((
+        "1-7 DE MARZO", "8-14 DE MARZO", "15-21 DE MARZO",
+        "29 DE MARZO A 4 DE ABRIL", "5-11 DE ABRIL", "12-18 DE ABRIL",
+        "19-25 DE ABRIL", "26 DE ABRIL A 2 DE MAYO",
+    )):
+        cantidad = 9 if i < 5 else 8
+        lineas = [
+            f"{intervalo} TEXTO DE PRUEBA",
+            "Canción 1 y oración Palabras de introducción (1 min.)",
+            "TESOROS DE LA BIBLIA",
+            "1. Tema de prueba (10 mins.)",
+            "2. Busquemos perlas escondidas (10 mins.)",
+            "3. Lectura de la Biblia (4 mins.)",
+            "SEAMOS MEJORES MAESTROS",
+            "4. Demostración (2 mins.)",
+            "5. Demostración (3 mins.)",
+            "6. Demostración (5 mins.)" if i < 6 else "6. Discurso (5 mins.)",
+            "NUESTRA VIDA CRISTIANA",
+            "Canción 10",
+            *(f"{n}. Tema de prueba (5 mins.)" for n in range(7, cantidad)),
+            f"{cantidad}. Estudio bíblico de la congregación (30 mins.)",
+            "Palabras de conclusión (3 mins.) Canción 30 y oración",
+        ]
+        for j, linea in enumerate(lineas):
+            pdf.drawString(30, 800 - 18 * j, linea)
         pdf.showPage()
     pdf.save()
     return archivo.getvalue()
@@ -145,6 +180,7 @@ class LoteGuiaTests(TestCase):
         ]))
         self.client.force_login(self.editor)
         self.pdf = pdf_ficticio()
+        self.anio = 2026
         self.seleccion = [
             {"inicio": "2026-11-02", "fecha": "2026-11-06", "hora": "19:30"},
             {"inicio": "2026-11-09", "fecha": "2026-11-10", "hora": "18:15"},
@@ -152,7 +188,7 @@ class LoteGuiaTests(TestCase):
 
     def enviar(self, **datos):
         archivo = SimpleUploadedFile("guia.pdf", self.pdf, content_type="application/pdf")
-        return self.client.post(self.url, {"archivo": archivo, "anio": 2026, **datos})
+        return self.client.post(self.url, {"archivo": archivo, "anio": self.anio, **datos})
 
     def analizar(self):
         respuesta = self.enviar()
@@ -165,6 +201,80 @@ class LoteGuiaTests(TestCase):
             "accion": "crear", "revision": self.revision,
             "seleccion": json.dumps(self.seleccion), **datos,
         })
+
+    def comprobar(self, **datos):
+        return self.client.post(self.url, {
+            "accion": "comprobar", "revision": self.revision,
+            "seleccion": json.dumps(self.seleccion), **datos,
+        })
+
+    def test_ocho_semanas_en_cuatro_inserciones_con_auditoria_completa(self):
+        self.pdf = pdf_ocho_semanas()
+        self.anio = 2027
+        self.seleccion = [
+            {"inicio": s["inicio"], "fecha": s["inicio"], "hora": "19:30"}
+            for s in self.analizar()
+        ]
+        with CaptureQueriesContext(connection) as consultas:
+            respuesta = self.crear()
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        self.assertEqual(respuesta.json()["creados"], 8)
+        self.assertEqual(sum(c["sql"].startswith("INSERT") for c in consultas), 4)
+        self.assertLess(len(consultas), 40)
+        for modelo, cantidad in ((Reunion, 8), (Parte, 117), (Asignacion, 131)):
+            self.assertEqual(modelo.objects.count(), cantidad)
+            altas = LogEntry.objects.filter(
+                user=self.editor, action_flag=ADDITION, content_type__model=modelo._meta.model_name
+            )
+            self.assertCountEqual(altas.values_list("object_id", flat=True),
+                                  [str(pk) for pk in modelo.objects.values_list("pk", flat=True)])
+        self.assertFalse(Reunion.objects.exclude(estado="borrador").exists())
+        self.assertFalse(Asignacion.objects.exclude(persona=None, requerido=None).exists())
+        self.assertEqual(self.comprobar().json(), respuesta.json())
+
+    def test_recupera_solo_el_lote_confirmado_sin_releer_pdf_ni_escribir(self):
+        self.analizar()
+        self.seleccion.reverse()
+        self.assertEqual(self.comprobar(minutos_intermedia=4).status_code, 202)
+        alta = self.crear(minutos_intermedia=4)
+        self.assertEqual(alta.status_code, 201)
+        with patch("config.importar_guia.leer_pdf") as leer, CaptureQueriesContext(connection) as consultas:
+            r = self.comprobar(minutos_intermedia=4)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json(), alta.json())
+            self.assertIn("no-store", r["Cache-Control"])
+            leer.assert_not_called()
+        self.assertFalse(any(c["sql"].startswith(("INSERT", "UPDATE", "DELETE")) for c in consultas))
+        self.assertEqual(self.comprobar().status_code, 202)
+        self.seleccion[0]["hora"] = "20:00"
+        self.assertEqual(self.comprobar(minutos_intermedia=4).json(), {"pendiente": True})
+        self.seleccion[0]["hora"] = "18:15"
+        Reunion.objects.filter(pk=alta.json()["programas"][0]["id"]).update(estado="publicado")
+        self.assertEqual(self.comprobar(minutos_intermedia=4).status_code, 202)
+
+    def test_comprobacion_privada_y_con_revision_vigente(self):
+        with patch("django.core.signing.TimestampSigner.timestamp", return_value="1"):
+            self.analizar()
+        self.assertEqual(self.comprobar().status_code, 400)
+        self.analizar()
+        self.assertEqual(self.crear().status_code, 201)
+        estricto = Client(enforce_csrf_checks=True)
+        estricto.force_login(self.editor)
+        r = estricto.post(self.url, {
+            "accion": "comprobar", "revision": self.revision, "seleccion": json.dumps(self.seleccion),
+        })
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.comprobar(revision="invalida").status_code, 400)
+        self.assertEqual(self.comprobar(seleccion="[]").status_code, 400)
+        with patch("config.importar_guia.actual") as actual:
+            actual.return_value.esquema = "otra"
+            self.assertEqual(self.comprobar().status_code, 202)
+        self.client.force_login(get_user_model().objects.create_superuser("otra_cuenta"))
+        self.assertEqual(self.comprobar().status_code, 202)
+        self.client.force_login(get_user_model().objects.create_user("sin_permiso"))
+        self.assertEqual(self.comprobar().status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.comprobar().status_code, 403)
 
     def test_lote_editor_sin_permisos_privados_ni_administracion(self):
         self.analizar()
@@ -271,6 +381,12 @@ class LoteGuiaTests(TestCase):
         self.assertIn("09/11/2026", str(r.json()))
         for modelo in (Reunion, Parte, Asignacion, LogEntry):
             self.assertFalse(modelo.objects.exists())
-        with patch.object(LogEntry.objects, "log_actions", side_effect=IntegrityError):
+
+    def test_error_en_auditoria_revierte_el_lote_completo(self):
+        self.analizar()
+        with patch.object(LogEntry.objects, "log_actions", side_effect=IntegrityError) as registrar:
             self.assertEqual(self.crear().status_code, 400)
-        self.assertFalse(Reunion.objects.exists())
+            registrar.assert_called_once()
+        for modelo in (Reunion, Parte, Asignacion, LogEntry):
+            self.assertFalse(modelo.objects.exists())
+        self.assertEqual(self.comprobar().status_code, 202)

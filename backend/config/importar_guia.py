@@ -5,8 +5,9 @@ import json
 from collections import defaultdict
 from datetime import date, timedelta
 
+from django.contrib.admin.models import ADDITION, LogEntry
+from django.contrib.contenttypes.models import ContentType
 from django.core import signing
-from django.core.exceptions import ValidationError as ErrorModelo
 from django.db import IntegrityError, transaction
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -17,13 +18,20 @@ from rest_framework.response import Response
 
 from reuniones.guia import leer_pdf, MAX_PDF_BYTES, SECCIONES
 from reuniones.models import Reunion, Parte, Asignacion, Apoyo
-from reuniones.publicacion import mensajes_revision
 from . import editor_reuniones
 from .instancia import actual
+from .lote_guia import crear_borradores
 from .panel import bloquear_edicion, permitido
 
 
-class Opciones(editor_reuniones.Estricto):
+class ConsultaLote(editor_reuniones.Estricto):
+    accion = serializers.ChoiceField(choices=("comprobar",))
+    revision = serializers.CharField(max_length=512)
+    seleccion = serializers.CharField(max_length=8192)
+    minutos_intermedia = serializers.IntegerField(required=False, min_value=1, max_value=32767)
+
+
+class Opciones(ConsultaLote):
     archivo = serializers.FileField(
         error_messages={"required": "Selecciona una Guía en PDF de hasta 10 MB."}
     )
@@ -31,7 +39,6 @@ class Opciones(editor_reuniones.Estricto):
     accion = serializers.ChoiceField(choices=("analizar", "crear"), default="analizar")
     revision = serializers.CharField(required=False, max_length=512)
     seleccion = serializers.CharField(required=False, max_length=8192)
-    minutos_intermedia = serializers.IntegerField(required=False, min_value=1, max_value=32767)
 
 
 class Eleccion(editor_reuniones.Estricto):
@@ -40,17 +47,21 @@ class Eleccion(editor_reuniones.Estricto):
     hora = serializers.RegexField(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
 
 
-def seleccionar(texto, semanas):
+def elecciones_validas(texto, limite):
     try:
         datos = json.loads(texto)
     except (ValueError, RecursionError) as exc:
         raise ValidationError("Revisá la selección de semanas.") from exc
-    elecciones = Eleccion(data=datos, many=True, allow_empty=False, max_length=len(semanas))
+    elecciones = Eleccion(data=datos, many=True, allow_empty=False, max_length=limite)
     if not elecciones.is_valid():
         raise ValidationError("Elegí semanas válidas con fecha y hora en formato de 24 horas.")
+    return elecciones.validated_data
+
+
+def seleccionar(texto, semanas):
     disponibles = {s["inicio"]: s for s in semanas}
     seleccion = []
-    for opcion in elecciones.validated_data:
+    for opcion in elecciones_validas(texto, len(semanas)):
         semana = disponibles.pop(opcion["inicio"].isoformat(), None)
         if not semana:
             raise ValidationError("Una semana está repetida o no figura en esta Guía.")
@@ -87,8 +98,37 @@ def partes_semana(semana, minutos_intermedia):
     ]
 
 
+def referencia_lote(usuario, datos):
+    # La referencia vincula la revisión firmada y las opciones exactas. Dos
+    # programas con las mismas fechas no demuestran que esta importación terminó.
+    contenido = [actual().esquema, usuario.pk, datos["revision"],
+                 datos.get("seleccion"), datos.get("minutos_intermedia")]
+    clave = hashlib.sha256(json.dumps(contenido).encode()).hexdigest()
+    return f"Importación de Guía PDF · {clave}"
+
+
+def comprobar(usuario, datos, mensaje):
+    # Las altas se auditan en la misma transacción. Una segunda petición
+    # nunca ve un lote a medio guardar ni tiene que volver a procesar el PDF.
+    seleccion = elecciones_validas(datos["seleccion"], 32)
+    altas = LogEntry.objects.filter(
+        user_id=usuario.pk, content_type=ContentType.objects.get_for_model(Reunion),
+        action_flag=ADDITION, change_message=mensaje,
+    ).order_by("pk").values_list("object_id", flat=True)
+    ids = [int(pk) for pk in altas]
+    if len(ids) == len(seleccion):
+        fechas = dict(Reunion.objects.filter(
+            pk__in=ids, tipo="entre_semana", estado="borrador",
+        ).values_list("pk", "fecha"))
+        if all(fechas.get(pk) == semana["fecha"] for pk, semana in zip(ids, seleccion)):
+            return Response({"creados": len(ids), "programas": [
+                {"id": pk, "fecha": fechas[pk]} for pk in ids
+            ]})
+    return Response({"pendiente": True}, status=202)
+
+
 @transaction.atomic
-def guardar(usuario, seleccion, minutos_intermedia):
+def guardar(usuario, seleccion, minutos_intermedia, *, mensaje):
     # Compartir el bloqueo del editor, Admin y planillas cierra la carrera
     # entre comprobar si la semana sigue libre y crear el último borrador.
     bloquear_edicion(Reunion)
@@ -99,24 +139,17 @@ def guardar(usuario, seleccion, minutos_intermedia):
             f"Ya hay un programa en la semana del {lunes:%d/%m/%Y}. "
             "Volvé a analizar la Guía. No se guardó ningún borrador."
         )
-    creados = []
-    for semana, opcion in seleccion:
-        programa = Reunion()
-        entrada = {
+    entradas = [
+        {
             "accion": "borrador", "tipo": "entre_semana", "titulo": "Vida y Ministerio Cristianos",
             "fecha": opcion["fecha"], "hora": opcion["hora"],
             "partes": partes_semana(semana, minutos_intermedia),
             "notas": "", "usa_imagenes": False, "apoyos": [],
         }
-        try:
-            editor_reuniones.procesar_programa(usuario, entrada, programa)
-        except (ValidationError, ErrorModelo) as exc:
-            errores = mensajes_revision(exc.detail) if isinstance(exc, ValidationError) else exc.messages
-            raise ValidationError(
-                f"Semana del {opcion['inicio']:%d/%m/%Y} · {' '.join(errores)}"
-            ) from exc
-        creados.append({"id": programa.pk, "fecha": programa.fecha})
-    return creados
+        for semana, opcion in seleccion
+    ]
+    programas = crear_borradores(usuario, entradas, mensaje=mensaje)
+    return [{"id": programa.pk, "fecha": programa.fecha} for programa in programas]
 
 
 @never_cache
@@ -129,20 +162,24 @@ def analizar(request):
         for model in (Reunion, Parte, Asignacion, Apoyo)
     ):
         raise PermissionDenied("No tienes permisos para preparar programas nuevos.")
-    opciones = Opciones(data=request.data)
+    consulta = isinstance(request.data, dict) and request.data.get("accion") == "comprobar"
+    opciones = (ConsultaLote if consulta else Opciones)(data=request.data)
     opciones.is_valid(raise_exception=True)
     datos = opciones.validated_data
+    crear = datos["accion"] == "crear"
+    if crear or consulta:
+        try:
+            revision = signing.loads(datos.get("revision", ""), salt="guia.v1", max_age=1800)
+        except signing.BadSignature as exc:
+            raise ValidationError("Volvé a analizar la Guía antes de crear borradores.") from exc
+        mensaje = referencia_lote(request.user, datos)
+        if consulta:
+            return comprobar(request.user, datos, mensaje)
     archivo = datos["archivo"]
     if len(request.FILES.getlist("archivo")) != 1:
         raise ValidationError("Selecciona una Guía en PDF de hasta 10 MB.")
     if archivo.size > MAX_PDF_BYTES:
         raise ValidationError("La Guía supera el máximo de 10 MB. Selecciona un PDF más pequeño.")
-    crear = datos["accion"] == "crear"
-    if crear:
-        try:
-            revision = signing.loads(datos.get("revision", ""), salt="guia.v1", max_age=1800)
-        except signing.BadSignature as exc:
-            raise ValidationError("Volvé a analizar la Guía antes de crear borradores.") from exc
     contenido = archivo.read()
     try:
         resultado = leer_pdf(contenido, datos["anio"])
@@ -163,7 +200,7 @@ def analizar(request):
             raise ValidationError("La Guía cambió. Volvé a analizarla antes de guardar.")
         seleccion = seleccionar(datos.get("seleccion", ""), semanas)
         try:
-            creados = guardar(request.user, seleccion, datos.get("minutos_intermedia"))
+            creados = guardar(request.user, seleccion, datos.get("minutos_intermedia"), mensaje=mensaje)
         except IntegrityError as exc:
             raise ValidationError("No se guardó el lote. Revisá los programas existentes.") from exc
         return Response({"creados": len(creados), "programas": creados}, status=201)

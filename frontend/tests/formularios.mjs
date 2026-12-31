@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorFormulario, comprobarRespuestaEdicion, mensajeErrorEdicion, leerTokenCsrf } from "../src/lib/api.ts";
-import { ERROR_TAMANO_GUIA, MAX_PDF_BYTES, anioGuia, enviarGuia, leerRespuestaGuia } from "../src/lib/guia.ts";
+import {
+  ERROR_TAMANO_GUIA, MAX_PDF_BYTES, RechazoGuia, altaConfirmada, anioGuia,
+  comprobarGuia, enviarGuia, leerRespuestaGuia,
+} from "../src/lib/guia.ts";
 import { tramosDeSeccion, colorSeccion } from "../src/lib/presentacionReunion.ts";
 import { firmaFormulario, firmaReunion, firmaSalidas, horaComparable } from "../src/lib/cambiosEdicion.ts";
 import { obtener } from "../src/lib/cartelera.ts";
@@ -247,6 +250,78 @@ test("la Guía separa el análisis de la creación y envía solo las semanas con
     assert.deepEqual(solicitudes[1], lote);
     await enviarGuia(pdf, "2027", signal, { revision, seleccion, minutosIntermedia: "3" });
     assert.deepEqual(solicitudes[2], { ...lote, minutos_intermedia: "3" });
+  } finally {
+    globalThis.fetch = peticion;
+    if (anterior === undefined) delete globalThis.document;
+    else globalThis.document = anterior;
+  }
+});
+
+const loteGuia = {
+  revision: "revision-ficticia",
+  seleccion: [
+    { inicio: "2027-03-01", fecha: "2027-03-02", hora: "19:30" },
+    { inicio: "2027-03-08", fecha: "2027-03-09", hora: "20:00" },
+  ],
+  minutosIntermedia: "3",
+};
+const altaGuia = { creados: 2, programas: [{ id: 7, fecha: "2027-03-02" }, { id: 8, fecha: "2027-03-09" }] };
+
+test("comprobar la Guía conserva la selección sin reenviar el PDF ni el año", async () => {
+  const anterior = globalThis.document;
+  const peticion = globalThis.fetch;
+  const signal = new AbortController().signal;
+  try {
+    globalThis.document = { cookie: "csrftoken=ficticio" };
+    for (const status of [202, 200]) {
+      const datos = status === 202 ? { pendiente: true } : altaGuia;
+      globalThis.fetch = async (ruta, opciones) => {
+        assert.equal(ruta, "/api/editores/reuniones/guia/");
+        assert.equal(opciones.method, "POST");
+        assert.equal(opciones.headers["X-CSRFToken"], "ficticio");
+        assert.equal(opciones.signal, signal);
+        assert.deepEqual(Object.fromEntries(opciones.body), {
+          accion: "comprobar", revision: loteGuia.revision,
+          seleccion: JSON.stringify(loteGuia.seleccion), minutos_intermedia: "3",
+        });
+        return Response.json(datos, { status });
+      };
+      assert.deepEqual(await comprobarGuia(loteGuia, signal), datos);
+    }
+  } finally {
+    globalThis.fetch = peticion;
+    if (anterior === undefined) delete globalThis.document;
+    else globalThis.document = anterior;
+  }
+});
+
+test("la Guía solo confirma un borrador distinto por cada fecha seleccionada", () => {
+  assert.equal(altaConfirmada(altaGuia, loteGuia), true);
+  const [primero, segundo] = altaGuia.programas;
+  for (const datos of [null, { pendiente: true }, { ...altaGuia, creados: 1 }, { creados: 2, programas: [primero] }])
+    assert.equal(altaConfirmada(datos, loteGuia), false);
+  for (const otro of [null, { ...segundo, id: primero.id }, { ...segundo, id: 0 },
+    { ...segundo, fecha: primero.fecha }, { ...segundo, fecha: "2027-03-16" }])
+    assert.equal(altaConfirmada({ creados: 2, programas: [primero, otro] }, loteGuia), false);
+});
+
+test("la Guía distingue un rechazo explícito de un guardado sin confirmar", async () => {
+  const anterior = globalThis.document;
+  const peticion = globalThis.fetch;
+  const pdf = new File(["%PDF-ficticio"], "mwb_S_202703.pdf");
+  const crear = () => enviarGuia(pdf, "2027", new AbortController().signal, loteGuia);
+  try {
+    globalThis.document = { cookie: "csrftoken=ficticio" };
+    for (const status of [400, 403, 409, 413]) {
+      globalThis.fetch = async () => Response.json({ detail: "Selección rechazada." }, { status });
+      await assert.rejects(crear(), RechazoGuia);
+    }
+    for (const status of [408, 500, 502, 504]) {
+      globalThis.fetch = async () => Response.json({ detail: "Error del servidor." }, { status });
+      await assert.rejects(crear(), e => !(e instanceof RechazoGuia));
+    }
+    globalThis.fetch = async () => new Response("<html>Proxy</html>");
+    await assert.rejects(crear(), e => !(e instanceof RechazoGuia));
   } finally {
     globalThis.fetch = peticion;
     if (anterior === undefined) delete globalThis.document;
