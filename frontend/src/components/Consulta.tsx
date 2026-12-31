@@ -1,4 +1,5 @@
 import { ProgramasProximos } from "./ProgramasProximos";
+import { BotonAvisos } from "./BotonAvisos";
 import { useEffect, useRef, useState } from "react";
 import {
   endpoints,
@@ -128,9 +129,18 @@ export function Consulta({
         nuevo: !r,
       });
   }
+  function verBorradores() {
+    if (!tareaPagina) return;
+    setEdicion({
+      tarea: tareaPagina,
+      soloBorradores: true,
+      // En Apoyo el listado reúne los tres tipos de reunión.
+      tipo: paginaDeReuniones ? tipoPagina : undefined,
+    });
+  }
   function cerrarEdicion() {
     if (edicion?.desdeBorradores) {
-      setEdicion({ tarea: "reuniones", tipo: "entre_semana", soloBorradores: true });
+      verBorradores();
       return;
     }
     setEdicion(null);
@@ -390,11 +400,7 @@ export function Consulta({
                 type="button"
                 id="ver-borradores-cartelera"
                 className="boton secundario"
-                onClick={() => setEdicion({
-                  tarea: tareaPagina,
-                  soloBorradores: true,
-                  tipo: paginaDeReuniones ? tipoPagina : undefined,
-                })}
+                onClick={verBorradores}
               >
                 Ver borradores
               </button>
@@ -446,6 +452,7 @@ export function Consulta({
       )}
       {!edicion && puedeEditar && paginaDeReuniones && (
         <ProgramasProximos key={seccion} tipo={tipoPagina} revision={revision}
+          puedeAvisar={permisos?.avisos_reuniones}
           puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
           busqueda={busquedaProgramas} cambiarBusqueda={setBusquedaProgramas}
           editar={id => setEdicion({ tarea: "reuniones", tipo: tipoPagina, registro: id, desdeListado: true })} />
@@ -454,6 +461,7 @@ export function Consulta({
         <div className="edicion-en-cartelera">
           {edicion.tarea === "reuniones" && !edicion.soloBorradores ? (
             <EditorReunion
+              puedeAvisar={permisos?.avisos_reuniones}
               key={`reunion-${edicion.registro || "nuevo"}`}
               puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
               integrado
@@ -472,6 +480,7 @@ export function Consulta({
           ) : edicion.tarea === "salidas" && !edicion.soloBorradores ? (
             <EditorPredicacion
               integrado
+              puedeAvisar={permisos?.avisos_salidas}
               puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
               fechaInicial={edicion.fecha || periodo.desde}
               volver={cerrarEdicion}
@@ -485,10 +494,12 @@ export function Consulta({
               onVerBorradores={seccion === "exhibidores" && puedeEditar
                 ? () => setEdicion({ tarea: "exhibidores", soloBorradores: true }) : undefined}
               onEditarBorrador={["reuniones", "salidas"].includes(edicion.tarea) ? (r, completarPendientes) => {
+                const tipoFila = edicion.tarea === "reuniones" && r !== "nuevo" ? r.datos.tipo : undefined;
                 setEdicion({
                   tarea: edicion.tarea,
-                  tipo: edicion.tipo,
-                  desdeBorradores: edicion.soloBorradores && edicion.tipo === "entre_semana" && r !== "nuevo",
+                  tipo: tipoFila === "entre_semana" || tipoFila === "publica" || tipoFila === "especial"
+                    ? tipoFila : edicion.tipo,
+                  desdeBorradores: edicion.soloBorradores && edicion.tarea === "reuniones",
                   completarPendientes,
                   nuevo: r === "nuevo",
                   registro: r === "nuevo" ? undefined : r.id,
@@ -646,6 +657,12 @@ export function Consulta({
                           siguiente={r.id === siguienteApoyo}
                           semanaActual={r.id === rotacionActual?.id}
                         />}
+                        {!edicion && tareaPagina === "reuniones" && permisos?.avisos_reuniones &&
+                          (!puedeEditar || seccion === "apoyo") &&
+                          <div className="acciones no-imprimir"><BotonAvisos id={r.id} /></div>}
+                        {!edicion && tareaPagina === "salidas" && permisos?.avisos_salidas &&
+                          (r.estado === "publicado" || r.estado === "cancelado" || r.retiro_con_avisos) &&
+                          <div className="acciones no-imprimir"><BotonAvisos id={r.id} seccion="predicacion" /></div>}
                         {!edicion && puedeEditar && (!esRotacion || r.id > 0) &&
                           (puedePublicar || puedeRetirar || r.estado === "borrador") && (
                           <div className="acciones no-imprimir editar-registro">

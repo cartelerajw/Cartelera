@@ -417,7 +417,15 @@ export function Panel({
         return;
       }
     }
-    setValores((v) => ({ ...v, [nombre]: valor }));
+    setValores((v) => {
+      const anterior = edicion && edicion !== "nuevo" ? edicion.datos.canal_avisos : "";
+      const revocar = tarea?.id === "personas" && v.canal_avisos && (
+        (nombre === "activo" && !valor) ||
+        (anterior === v.canal_avisos && nombre === "telefono" && anterior === "whatsapp") ||
+        (anterior === v.canal_avisos && nombre === "email" && anterior === "correo")
+      );
+      return { ...v, [nombre]: valor, ...(revocar ? { canal_avisos: "" } : {}) };
+    });
   }
   const admiteLote = Boolean(puedePublicar && tarea?.editar && tareasPublicables.has(tarea.id));
   const seleccionados = admiteLote
@@ -791,6 +799,10 @@ export function Panel({
                   ? "El texto completo está restringido. En Reunión Pública, el enlace, ID y contraseña de Zoom son públicos; no incluyas otras credenciales."
                   : "Solo visible para quienes tengan permiso. No se publica en la cartelera."}
               </p>
+              {tarea.id === "personas" && edicion && edicion !== "nuevo" &&
+                ((edicion.datos.canal_avisos === "whatsapp" && edicion.datos.telefono !== valores.telefono) ||
+                 (edicion.datos.canal_avisos === "correo" && edicion.datos.email !== valores.email)) &&
+                <p role="status" className="aviso">Al cambiar el destino se retira la autorización anterior. Guardá la ficha y volvé a elegir el canal cuando la persona confirme el nuevo dato.</p>}
               {lista.campos
                 .filter((c) => c.privado)
                 .map((campo) => (

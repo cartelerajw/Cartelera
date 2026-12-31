@@ -20,6 +20,7 @@ from . import editor_manzanas
 from . import editor_limites
 from . import importar_guia
 from . import coincidencias
+from .avisos_asignaciones import avisos_reunion, avisos_salida
 from . import historial_asignaciones
 from . import historial_cambios
 from predicacion.telefonos import consultar as telefonos_salida
@@ -39,6 +40,8 @@ urlpatterns = [
     path("api/editores/reuniones/", editor_reuniones.lista),
     path("api/editores/reuniones/guia/", importar_guia.analizar),
     path("api/editores/reuniones/coincidencias/", coincidencias.consultar),
+    path("api/editores/reuniones/<int:pk>/avisos/", avisos_reunion),
+    path("api/editores/predicacion/<int:pk>/avisos/", avisos_salida),
     path("api/personas/<int:pk>/asignaciones/", historial_asignaciones.consultar),
     path("api/editores/reuniones/previsualizar/", editor_reuniones.previsualizar),
     path("api/editores/reuniones/<int:pk>/", editor_reuniones.detalle),

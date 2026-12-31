@@ -15,6 +15,8 @@ class SalidaSerializer(serializers.ModelSerializer):
 
     def to_representation(self, obj):
         datos = super().to_representation(obj)
+        if obj.estado == "borrador" and getattr(obj, "con_avisos", False):
+            datos["retiro_con_avisos"] = True
         if puede_informar(self.context.get("usuario"), obj) and datos["territorios"]:
             datos["puede_informar"] = True
             datos["trabajo_registrado"] = obj.trabajo_registrado
@@ -188,12 +190,22 @@ class ReunionSerializer(serializers.ModelSerializer):
 
 
 class GrupoSerializer(serializers.ModelSerializer):
-    superintendente = serializers.StringRelatedField()
-    auxiliar = serializers.StringRelatedField()
+    """Grupo actual en Grupos y Mi ficha. Se conservan los vínculos históricos."""
+
+    superintendente = serializers.SerializerMethodField()
+    auxiliar = serializers.SerializerMethodField()
     integrantes = serializers.SerializerMethodField()
 
+    def get_superintendente(self, obj):
+        persona = obj.superintendente
+        return str(persona) if persona and persona.activo else None
+
+    def get_auxiliar(self, obj):
+        persona = obj.auxiliar
+        return str(persona) if persona and persona.activo else None
+
     def get_integrantes(self, obj):
-        return [str(m.persona) for m in obj.integrante_set.all() if m.activo]
+        return [str(m.persona) for m in obj.integrante_set.all() if m.activo and m.persona.activo]
 
     class Meta:
         model = Grupo

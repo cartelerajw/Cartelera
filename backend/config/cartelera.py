@@ -17,6 +17,7 @@ from organizacion.rotacion import completar_rotacion
 from predicacion.models import Manzana, Salida, Territorio, TrabajoTerritorial, TurnoExhibidor
 from predicacion.trabajo import campanias_del_periodo, nombres_campanias
 from reuniones.models import Reunion
+from .avisos_asignaciones import con_marcas_salidas, puede_avisar_salidas
 from .serializers import (
     AgasajoSerializer,
     AnuncioSerializer,
@@ -99,6 +100,7 @@ def salidas(request):
     )
 
 
+@never_cache
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def borradores(request):
@@ -107,11 +109,10 @@ def borradores(request):
             "Necesitas permiso para consultar los borradores de salidas."
         )
     start, end = periodo(request)
-    return paginar(
-        request,
-        salidas_queryset().filter(estado="borrador", fecha__range=(start, end)),
-        SalidaSerializer,
-    )
+    pendientes = salidas_queryset().filter(estado="borrador", fecha__range=(start, end))
+    if puede_avisar_salidas(request.user):
+        pendientes = con_marcas_salidas(pendientes)
+    return paginar(request, pendientes, SalidaSerializer)
 
 
 @api_view(["GET"])

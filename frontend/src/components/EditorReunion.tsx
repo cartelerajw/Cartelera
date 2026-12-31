@@ -1,4 +1,5 @@
 import { HojaPreparacionReunion } from "./HojaPreparacionReunion";
+import { BotonAvisos } from "./BotonAvisos";
 import { OradorPublica } from "./OradorPublica";
 import { coincideRolPublica } from "../lib/programaPublica";
 import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
@@ -61,6 +62,7 @@ export type Documento = {
   apoyos: { funcion: string; persona: number }[];
 };
 type Catalogo = {
+  retiros_con_avisos?: number[];
   borradores?: Borrador[];
   puede_acceso_virtual: boolean;
   registros: { id: number; fecha: string; titulo: string; estado: string }[];
@@ -107,6 +109,7 @@ export function EditorReunion({
   copiaInicial,
   puedePublicar = true,
   puedeRetirar = true,
+  puedeAvisar = false,
   nuevoInicial = false,
   elegirBaseInicial = false,
   onGuardado,
@@ -122,6 +125,7 @@ export function EditorReunion({
   copiaInicial?: CopiaReunion;
   puedePublicar?: boolean;
   puedeRetirar?: boolean;
+  puedeAvisar?: boolean;
   nuevoInicial?: boolean;
   elegirBaseInicial?: boolean;
   onGuardado?: () => void;
@@ -903,6 +907,9 @@ export function EditorReunion({
                 </button>
               )}
               {continuar}
+              {puedeAvisar && doc.id && !preview && !dirty &&
+                (doc.estado !== "borrador" || catalogo?.retiros_con_avisos?.includes(doc.id)) &&
+                <BotonAvisos id={doc.id} />}
               {!soloRetiro && <button id="revisar-publicacion-reunion" onClick={() => void enviar("previsualizar")}>
                 {puedePublicar ? "Revisar para publicar" : "Vista previa"}
               </button>}

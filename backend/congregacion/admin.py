@@ -47,7 +47,7 @@ class PersonaAdmin(IntegridadAdmin, admin.ModelAdmin):
         (None, {"fields": ["nombre", "procedencia", "activo", "nombramiento"]}),
         (
             "Datos privados y cuenta personal",
-            {"fields": ["telefono", "email", "usuario"]},
+            {"fields": ["telefono", "email", "canal_avisos", "usuario"]},
         ),
     ]
 

@@ -107,7 +107,7 @@ MODULOS = {
         Persona,
         "Personas y grupos",
         "Personas",
-        "nombre procedencia activo nombramiento telefono email",
+        "nombre procedencia activo nombramiento telefono email canal_avisos",
         "nombre",
     ),
     "congregaciones": (
@@ -511,7 +511,9 @@ def descripcion(form, user):
                 "tipo": tipo,
                 "obligatorio": field.required,
                 "ayuda": str(field.help_text),
-                "privado": "privad" in str(field.label).lower() or (isinstance(form.instance, Persona) and name in CONTACTO),
+                "privado": "privad" in str(field.label).lower() or (
+                    isinstance(form.instance, Persona) and name in (*CONTACTO, "canal_avisos")
+                ),
                 "opciones": opciones,
             }
         )
@@ -1174,6 +1176,8 @@ def guardar(request, config, instance=None, base=None):
             instance.tipo_actividad if instance else "sin_clasificar"
         )
     if config[0] is Persona and instance:
+        if "canal_avisos" not in request.data:
+            values["canal_avisos"] = instance.canal_avisos
         if "procedencia" not in request.data:
             values["procedencia"] = instance.procedencia_id or ""
         if "nombramiento" not in request.data:

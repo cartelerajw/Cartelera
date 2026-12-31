@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Documento, Catalogos, Fila } from "./EditorPredicacion";
 import { SelectorPersonaIntegrado } from "./SelectorPersonaIntegrado";
 import { personasParaSalida } from "../lib/predicacion";
@@ -7,8 +7,9 @@ import { SelectorTerritorios } from "./SelectorTerritorios";
 import { CampoEncuentro } from "./CampoEncuentro";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 
-export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemanaAnterior, quitarSalidaNueva, guardarSalida, puedePublicar }: {
+export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemanaAnterior, quitarSalidaNueva, guardarSalida, puedePublicar, botonAvisos }: {
   puedePublicar: boolean;
+  botonAvisos: (salida: Fila) => ReactNode;
   doc: Documento; catalogos: Catalogos; cambiar: (filas: Fila[]) => void;
   usarSemanaAnterior: () => void;
   quitarSalidaNueva: (indice: number) => void;
@@ -32,7 +33,7 @@ export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemana
   }
   return <div className="hoja-preparacion hoja-tabla-contenedor">
     <table className="hoja-tabla hoja-tabla-predicacion"><caption>Salidas de la semana · edición directa</caption>
-      <thead><tr><th scope="col">Fecha / hora</th><th scope="col">Modalidad</th><th scope="col">Encuentro</th><th scope="col">Responsables</th><th scope="col">Territorios</th><th scope="col">Guardar</th></tr></thead>
+      <thead><tr><th scope="col">Fecha / hora</th><th scope="col">Modalidad</th><th scope="col">Encuentro</th><th scope="col">Responsables</th><th scope="col">Territorios</th><th scope="col">Acciones</th></tr></thead>
       <tbody>{doc.filas.map((f, i) => !puedePublicar && f.estado !== "borrador"
         ? <tr key={f.id} id={`salida-editor-${i}`} tabIndex={-1}>
           <td>{f.fecha} · {f.hora.slice(0, 5)}<small>{f.estado}</small></td>
@@ -40,7 +41,7 @@ export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemana
           <td>{f.lugar ? catalogos.lugares.find(l => l.id === f.lugar)?.nombre || "Lugar anterior" : f.encuentro}</td>
           <td>{[f.conductor, f.auxiliar].map(id => catalogos.personas.find(p => p.id === id)?.nombre).filter(Boolean).join(", ")}</td>
           <td>{f.territorios.map(id => catalogos.territorios.find(t => t.id === id)?.codigo).join(", ")}</td>
-          <td>Solo lectura</td>
+          <td>{botonAvisos(f) ?? "Solo lectura"}</td>
         </tr>
         : <tr key={f.id ?? `nueva-${revisionFilasNuevas}-${i}`} id={`salida-editor-${i}`} tabIndex={-1}>
         <td><label>Fecha<input type="date" value={f.fecha} min={doc.desde} max={doc.hasta} onChange={e => fila(i, { fecha: e.target.value })} /></label><SelectorHoraSalida hora={f.hora} cambiar={hora => fila(i, { hora })} /><small>{f.estado}</small>
@@ -55,8 +56,11 @@ export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemana
         <td><SelectorTerritorios territorios={catalogos.territorios} seleccionados={f.territorios}
           encuentro={f.modalidad === "presencial" ? f.encuentro : ""}
           onChange={territorios => fila(i, { territorios })} /></td>
-        <td>{f.estado === "borrador" && <button type="button" data-guardar-salida
-          aria-label={`Guardar salida ${i + 1}`} onClick={() => guardarSalida(i)}>Guardar salida</button>}</td>
+        <td>
+          {f.estado === "borrador" && <button type="button" data-guardar-salida
+            aria-label={`Guardar salida ${i + 1}`} onClick={() => guardarSalida(i)}>Guardar salida</button>}
+          {botonAvisos(f)}
+        </td>
       </tr>)}</tbody>
     </table>
     {!doc.filas.length && (

@@ -4,7 +4,8 @@ import math
 from django.core.exceptions import ValidationError
 from django.db import models
 from config.dominio import ESTADOS
-from congregacion.models import Persona
+from congregacion.models import MarcaAviso, Persona
+from congregacion.avisos import destino_aviso
 
 
 def validar_geometria(value):
@@ -280,6 +281,7 @@ class Salida(models.Model):
             ("publicar_salida", "Puede publicar y corregir salidas"),
             ("quitar_salidas_borrador", "Puede quitar salidas en borrador"),
             ("retirar_salidas", "Puede retirar o cancelar salidas explícitamente"),
+            ("avisar_salidas", "Puede avisar asignaciones de predicación y consultar el contacto autorizado"),
         ]
 
     def clean(self):
@@ -308,6 +310,21 @@ class Salida(models.Model):
 
     def __str__(self):
         return f"{self.fecha} {self.hora:%H:%M} — {self.get_modalidad_display()}"
+
+
+class AvisoSalida(MarcaAviso):
+    salida = models.ForeignKey(Salida, on_delete=models.CASCADE, related_name="avisos")
+
+    @classmethod
+    def hay_retiros_pendientes(cls, salidas):
+        # Consultar la última marca vigente por salida y ficha, igual que en la revisión.
+        ultimas = cls.objects.filter(salida_id__in=salidas, anulado__isnull=True).select_related(
+            "persona"
+        ).order_by("salida_id", "persona_id", "-pk").distinct("salida_id", "persona_id")
+        return any(m.evento in ("asignacion", "cambio") and destino_aviso(m.persona) for m in ultimas)
+
+    class Meta(MarcaAviso.Meta):
+        indexes = [models.Index(fields=["salida", "persona", "-id"], name="avisos_salida_persona")]
 
 
 class TurnoExhibidor(models.Model):

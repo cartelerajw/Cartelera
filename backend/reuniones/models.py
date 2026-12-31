@@ -3,7 +3,7 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from config.dominio import ESTADOS
-from congregacion.models import Persona, TipoNombramiento
+from congregacion.models import MarcaAviso, Persona, TipoNombramiento
 
 
 class Reunion(models.Model):
@@ -32,6 +32,7 @@ class Reunion(models.Model):
         verbose_name_plural = "reuniones"
         permissions = [
             ("publicar_reunion", "Puede publicar y corregir reuniones"),
+            ("avisar_asignaciones", "Puede avisar asignaciones de reuniones y consultar el contacto autorizado"),
             (
                 "quitar_componentes_borrador",
                 "Puede quitar componentes de reuniones en borrador",
@@ -51,6 +52,13 @@ class Reunion(models.Model):
             asignaciones__orador_externo__isnull=False
         ).exists():
             raise ValidationError("Una reunión con orador invitado debe ser pública.")
+
+
+class AvisoReunion(MarcaAviso):
+    reunion = models.ForeignKey(Reunion, on_delete=models.CASCADE, related_name="avisos")
+
+    class Meta(MarcaAviso.Meta):
+        indexes = [models.Index(fields=["reunion", "persona", "-id"], name="avisos_reunion_persona")]
 
 
 class RequisitoPuesto(models.Model):

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { coincideBusquedaPrograma, fechaLegible, fechaLocal, obtener, sumarDias } from "../lib/cartelera";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
+import { BotonAvisos } from "./BotonAvisos";
 
 type Programa = { id: number; fecha: string; titulo: string; estado: string };
-export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, editar, puedePublicar, puedeRetirar }: {
+export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, editar, puedePublicar, puedeRetirar, puedeAvisar }: {
   tipo: "entre_semana" | "publica";
   revision: number;
   busqueda: string;
@@ -11,8 +12,10 @@ export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, e
   editar: (id: number) => void;
   puedePublicar: boolean;
   puedeRetirar: boolean;
+  puedeAvisar?: boolean;
 }) {
   const [programas, setProgramas] = useState<Programa[]>([]);
+  const [retiros, setRetiros] = useState<number[]>([]);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
   const [intento, setIntento] = useState(0);
@@ -21,8 +24,12 @@ export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, e
     setCargando(true);
     setError("");
     setProgramas([]);
-    void obtener<{ registros: Programa[] }>(`/api/editores/reuniones/?tipo=${tipo}`, controller.signal)
-      .then(r => { if (!controller.signal.aborted) setProgramas(r.registros); })
+    void obtener<{ registros: Programa[]; retiros_con_avisos?: number[] }>(`/api/editores/reuniones/?tipo=${tipo}`, controller.signal)
+      .then(r => {
+        if (controller.signal.aborted) return;
+        setProgramas(r.registros);
+        setRetiros(r.retiros_con_avisos ?? []);
+      })
       .catch((e: Error) => { if (!controller.signal.aborted) setError(e.message); })
       .finally(() => { if (!controller.signal.aborted) setCargando(false); });
     return () => controller.abort();
@@ -57,10 +64,13 @@ export function ProgramasProximos({ tipo, revision, busqueda, cambiarBusqueda, e
     {!cargando && !error && !buscando && !visibles.length && <p>No hay programas para esta semana o las siguientes. Podés crear uno o buscar en los programas anteriores.</p>}
     {visibles.map(p => <article key={p.id}>
       <div><strong>{fechaLegible(p.fecha)}</strong><p>{p.titulo} · {p.estado === "borrador" ? "Borrador · aún no visible al público" : p.estado}</p></div>
-      {(puedePublicar || puedeRetirar || p.estado === "borrador") &&
-        <button type="button" onClick={() => editar(p.id)}>
-          {!puedePublicar && p.estado !== "borrador" ? "Retirar o cancelar" : "Editar"}
-        </button>}
+      <div className="acciones">
+        {puedeAvisar && (p.estado !== "borrador" || retiros.includes(p.id)) && <BotonAvisos id={p.id} />}
+        {(puedePublicar || puedeRetirar || p.estado === "borrador") &&
+          <button type="button" className="boton secundario" onClick={() => editar(p.id)}>
+            {!puedePublicar && p.estado !== "borrador" ? "Retirar o cancelar" : "Editar"}
+          </button>}
+      </div>
     </article>)}
   </section>;
 }

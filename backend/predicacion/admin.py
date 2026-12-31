@@ -9,6 +9,7 @@ from .telefonos import manzanas_autorizadas
 from .models import TelefonoManzana
 from .models import Campania
 from .models import (
+    AvisoSalida,
     Lugar,
     Manzana,
     RestriccionVisita,
@@ -181,6 +182,7 @@ class SalidaAdmin(ProgramaConLugarAdmin):
             super().has_delete_permission(request, obj)
             and obj is not None
             and obj.estado == "borrador"
+            and not AvisoSalida.hay_retiros_pendientes([obj.pk])
         )
 
     list_display = ["fecha", "hora", "modalidad", "punto_encuentro", "conductor", "estado"]

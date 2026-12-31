@@ -155,6 +155,7 @@ export interface Geometria {
   coordinates: number[][][] | number[][][][];
 }
 export interface Registro {
+  retiro_con_avisos?: boolean;
   zoom_publico?: { enlace: string; id_reunion: string; contrasena: string } | null;
   fin_previsto?: string | null;
   telefonos_disponibles?: boolean;
@@ -212,6 +213,8 @@ export interface Permisos {
   clave_recuperacion?: string;
   administracion?: boolean;
   accesos?: boolean;
+  avisos_reuniones?: boolean;
+  avisos_salidas?: boolean;
   publicacion?: Record<string, boolean>;
   retiro?: Record<string, boolean>;
   traslados?: boolean;

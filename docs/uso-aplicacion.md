@@ -89,6 +89,28 @@ Los puntos **Compartidos** se pueden elegir desde cualquiera de las dos activida
 
 Para cambiar el uso, clasificar un punto pendiente o editar un lugar compartido necesitás **Editar** en ambas actividades. Cambiar el uso o desactivar un lugar conserva su vínculo con los programas anteriores. Las nuevas salidas y turnos solo ofrecen los lugares activos de esa actividad y los compartidos.
 
+## Avisos de asignaciones
+
+En Vida y Ministerio, Reunión Pública y reuniones especiales, cada persona recibe un mensaje con todas sus partes y apoyos. En Predicación, el conductor y el auxiliar tienen un mensaje individual por salida, con su función, horario, modalidad, punto de encuentro presencial y territorios publicados. Se usa exclusivamente el contacto autorizado en **Personas**. No se incluyen teléfonos de la salida, documentos privados, notas ni accesos virtuales.
+
+El envío se hace desde WhatsApp o desde tu aplicación de correo. No hay envíos automáticos. La persona asignada puede recibir el mensaje aunque no tenga cuenta en Cartelera.
+
+1. En **Administración → Personas → Editar → Información privada**, comprobá el teléfono o el correo. En **Avisos de asignaciones**, elegí el canal que la persona autorizó. La opción inicial es **Sin avisos**. Para retirar la autorización, volvé a elegir esa opción. Si cambia el destino, guardá la ficha y elegí nuevamente el canal una vez confirmado con la persona.
+2. Publicá el programa y elegí **Revisar avisos**. En reuniones, buscá el botón en el programa guardado, en la lista de próximos programas o en **Audio · Video · Acomodadores**. En **Salidas de predicación** aparece junto a cada salida y en el editor semanal. Al importar o guardar un borrador nuevo no se generan avisos. Si estás editando una corrección, confirmá la publicación antes de avisar.
+3. Elegí a la persona, leé el texto y pulsá **Preparar aviso**. Se comprueban los permisos, la asignación y el contacto vigente. Verificá el destinatario y pulsá **Abrir WhatsApp** o **Abrir correo**. El envío requiere tu confirmación en esa aplicación. Si cambiás de pestaña o pasa un minuto, prepará el aviso otra vez para volver a ver el contacto.
+4. Después del envío, marcá **Ya avisé**. Podés usar **Deshacer marca** si te equivocaste. La marca permite coordinarse con otros responsables. No confirma recepción, lectura ni asistencia.
+
+**Por revisar** incluye casos sin contacto válido, autorización o ficha. Coordiná por separado con los oradores invitados escritos a mano. Las vacantes quedan fuera. Los avisos de Exhibidores y su opción de avisar a través de otra persona mantienen su propio funcionamiento.
+
+Al cambiar la hora o las tareas, revisá los nuevos avisos para las personas afectadas. Si alguien ya avisado deja de tener asignaciones, aparece una baja. La cancelación o el retiro del programa permite avisar a quienes tenían una marca vigente. Un programa retirado se puede volver a abrir desde **Ver borradores**. La fecha del aviso de retiro es la que se había comunicado, aunque el borrador haya cambiado.
+
+En Predicación, si cambiás el punto de encuentro, la modalidad o los territorios, revisá el aviso de cambio. Si reemplazás al auxiliar, la marca del conductor se mantiene. Para informar el retiro de una salida, buscala en **Borrador para conductores** o en el editor semanal. Si hay avisos de retiro pendientes con canal autorizado, resolvelos antes de quitar esa salida.
+
+Para delegar los avisos, en **Administración → Roles y permisos → Permisos especiales** elegí el permiso del área que corresponda. Los dos requieren **Ver** en Personas y son independientes de la edición y publicación.
+
+- **Puede avisar asignaciones de reuniones y consultar el contacto autorizado** requiere además **Ver** en Reuniones, Partes del programa, Personas asignadas a partes y Audio, video y acomodadores.
+- **Puede avisar asignaciones de predicación y consultar el contacto autorizado** requiere además **Ver** en Salidas y borradores para conductores.
+
 ## Historial de cambios
 
 En **Administración → Congregación → Historial de cambios**, los superusuarios con acceso administrativo pueden consultar quién guardó, publicó o modificó un registro. La lista empieza por los cambios más recientes y muestra la hora local de la congregación.

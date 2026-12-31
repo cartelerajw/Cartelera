@@ -24,6 +24,7 @@ from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
 from reuniones.publicacion import auditar_clasificacion, pendientes_puestos, validar_puestos
 from django.core.exceptions import ValidationError as ErrorDjango
 from .mensajes_historial import auditar
+from .avisos_asignaciones import puede_avisar_reuniones
 from .panel import permitido, bloquear_edicion
 from .publicacion import exigir_publicacion
 
@@ -303,6 +304,12 @@ def lista(request):
     # El recorrido cronológico debe incluir también los borradores que ya no
     # aparecen entre las 100 reuniones recientes.
     recorrido = {}
+    if puede_avisar_reuniones(request.user):
+        # Un programa retirado vuelve a ser borrador, pero puede necesitar un aviso de baja.
+        recorrido["retiros_con_avisos"] = list(
+            reuniones.filter(estado="borrador", avisos__anulado__isnull=True, avisos__isnull=False)
+            .order_by().values_list("pk", flat=True).distinct()
+        )
     if tipo == "entre_semana" and permitido(request.user, Reunion, "change"):
         recorrido["borradores"] = list(
             reuniones.filter(estado="borrador")

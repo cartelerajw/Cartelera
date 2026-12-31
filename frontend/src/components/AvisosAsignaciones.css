@@ -1,0 +1,89 @@
+.historial-asignaciones.avisos-reunion {
+  --avisos-borde: var(--borde-oscuro, #d6e1e7);
+  --avisos-relleno: var(--superficie-elevada-oscura, #f0f5f7);
+  --avisos-acento: var(--enlace-oscuro, #136655);
+  --avisos-margen: clamp(.85rem, 3vw, 1.4rem);
+  overflow-wrap: anywhere;
+  text-align: left;
+  width: min(58rem, calc(100% - 1rem));
+  max-height: 93dvh;
+  padding: 0;
+}
+.avisos-reunion[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.avisos-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: .9rem var(--avisos-margen);
+  border-bottom: 1px solid var(--avisos-borde);
+}
+.avisos-reunion :is(h2, h3) { margin: 0; line-height: 1.25; }
+.avisos-cabecera button { flex: none; white-space: nowrap; }
+.avisos-reunion .avisos-selector { display: none; }
+.avisos-reunion .boton { min-height: 2.75rem; padding: .6rem .85rem; }
+.avisos-contenido {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--avisos-margen);
+}
+.avisos-contenido p { margin: 0 0 .8rem; }
+.avisos-contenido p:last-child { margin-bottom: 0; }
+.avisos-fecha { line-height: 1.6; }
+.avisos-progreso { font-weight: 600; color: var(--avisos-acento); font-size: .95rem; }
+.avisos-detalle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  border: 1px solid var(--avisos-borde);
+  border-radius: .75rem;
+}
+.avisos-personas {
+  padding: .55rem;
+  border-right: 1px solid var(--avisos-borde);
+  max-height: 54dvh;
+  overflow-y: auto;
+  scroll-padding-block: .55rem;
+}
+.avisos-personas button {
+  display: grid;
+  gap: .2rem;
+  width: 100%;
+  text-align: start;
+  padding: .65rem .75rem;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-radius: .45rem;
+}
+.avisos-personas button:hover,
+.avisos-personas button[aria-pressed="true"] { background: var(--avisos-relleno); }
+.avisos-personas button[aria-pressed="true"] { box-shadow: inset .25rem 0 var(--avisos-acento); }
+.avisos-personas button small { color: var(--texto-secundario-oscuro, #4c6375); }
+.avisos-ficha { padding: var(--avisos-margen); min-width: 0; }
+.avisos-ficha h3 { margin-bottom: .35rem; }
+.avisos-ficha p { margin-top: .9rem; }
+.avisos-ficha .acciones { margin-top: 1rem; }
+.avisos-mensaje {
+  padding: .95rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  background: var(--avisos-relleno);
+  border-radius: .6rem;
+}
+.alto-contraste .avisos-reunion { --avisos-borde: black; --avisos-acento: black; }
+.alto-contraste .avisos-personas button[aria-pressed="true"] { outline: 2px solid; }
+@media (max-width: 43rem) {
+  .avisos-detalle { grid-template-columns: minmax(0, 1fr); }
+  .avisos-personas { display: none; }
+  .avisos-reunion .avisos-selector { display: grid; min-width: 0; gap: .35rem; padding: var(--avisos-margen) var(--avisos-margen) 0; }
+  .avisos-selector select { width: 100%; min-width: 0; min-height: 44px; text-overflow: ellipsis; }
+  .avisos-mensaje { padding: .75rem; }
+  .avisos-ficha h3 { display: none; }
+  .avisos-ficha p { margin-top: .6rem; }
+  .avisos-ficha .acciones { margin-top: .6rem; }
+  .avisos-ficha .boton { flex: 1 1 auto; }
+}

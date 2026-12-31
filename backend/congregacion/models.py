@@ -6,6 +6,8 @@ from django.contrib.postgres.functions import RandomUUID
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from .avisos import destino_aviso, preparar_autorizacion
+
 
 def codigo_nombramiento():
     return "n_" + uuid.uuid4().hex[:18]
@@ -86,6 +88,13 @@ class Persona(models.Model):
     activo = models.BooleanField("activo", default=True)
     telefono = models.CharField("teléfono privado", max_length=50, blank=True)
     email = models.EmailField("correo privado", blank=True)
+    canal_avisos = models.CharField(
+        "avisos de asignaciones", max_length=8, blank=True, default="", db_default="",
+        choices=[("", "Sin avisos"), ("whatsapp", "WhatsApp"), ("correo", "Correo electrónico")],
+        help_text="Elegí un medio solo si la persona autorizó recibir avisos por ese canal. "
+                  "Si cambia el destino, se quita la autorización. Para retirarla, elegí «Sin avisos».",
+    )
+    autorizacion_avisos = models.CharField(max_length=64, editable=False, default="", db_default="")
     usuario = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         verbose_name="cuenta para su ficha",
@@ -106,6 +115,7 @@ class Persona(models.Model):
         ]
 
     def clean(self):
+        preparar_autorizacion(self)
         if self.procedencia_id and (self.usuario_id or self.trasladada or (self.pk and (
             Integrante.objects.filter(persona=self, activo=True, grupo__activo=True).exists()
             or Grupo.objects.filter(models.Q(superintendente=self) | models.Q(auxiliar=self), activo=True).exists()
@@ -116,6 +126,20 @@ class Persona(models.Model):
         if (self.nombramiento and self.nombramiento not in self.Nombramiento.values
                 and not TipoNombramiento.objects.filter(codigo=self.nombramiento).exists()):
             raise ValidationError({"nombramiento": "El nombramiento no pertenece a esta congregación."})
+
+    def save(self, *args, **kwargs):
+        # Un cambio parcial desde Exhibidores o Traslados puede revocar, pero
+        # nunca reactivar la preferencia de una versión anterior de la ficha.
+        campos = kwargs.get("update_fields")
+        if campos is None or "canal_avisos" in campos:
+            preparar_autorizacion(self)
+            if campos is not None:
+                kwargs["update_fields"] = set(campos) | {"autorizacion_avisos"}
+        elif ({"telefono", "email", "activo", "trasladada"}.intersection(campos)
+              and self.canal_avisos and not destino_aviso(self)):
+            self.canal_avisos = self.autorizacion_avisos = ""
+            kwargs["update_fields"] = set(campos) | {"canal_avisos", "autorizacion_avisos"}
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.nombre
@@ -231,6 +255,26 @@ class Integrante(models.Model):
 
     def __str__(self):
         return str(self.persona)
+
+
+class MarcaAviso(models.Model):
+    """Marca manual sin guardar el contacto ni el mensaje. No acredita la entrega."""
+
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name="+")
+    evento = models.CharField(max_length=20)
+    canal = models.CharField(max_length=12)
+    huella = models.CharField(max_length=64)
+    # Si el programa se mueve o retira hay que identificar la fecha ya comunicada.
+    fecha = models.DateField()
+    hora = models.TimeField()
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    marcado = models.DateTimeField(auto_now_add=True)
+    anulado = models.DateTimeField(null=True)
+    anulado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+
+    class Meta:
+        abstract = True
+        default_permissions = ()
 
 
 class Precursor(models.Model):

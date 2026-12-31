@@ -1,4 +1,5 @@
 import { HojaPreparacionPredicacion } from "./HojaPreparacionPredicacion";
+import { BotonAvisos } from "./BotonAvisos";
 import { PieEdicionPrograma } from "./PieEdicionPrograma";
 import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
 import { useEffect, useRef, useState } from "react";
@@ -41,6 +42,7 @@ export type Documento = {
   hasta: string;
   version: string;
   filas: Fila[];
+  retiros_con_avisos?: number[];
 };
 export type Catalogos = {
   puede_privado: boolean;
@@ -61,6 +63,7 @@ export function EditorPredicacion({
   integrado = false,
   puedePublicar = true,
   puedeRetirar = true,
+  puedeAvisar = false,
   fechaInicial,
   onGuardado,
 }: {
@@ -68,6 +71,7 @@ export function EditorPredicacion({
   integrado?: boolean;
   puedePublicar?: boolean;
   puedeRetirar?: boolean;
+  puedeAvisar?: boolean;
   fechaInicial?: string;
   onGuardado?: () => void;
 }) {
@@ -357,6 +361,12 @@ export function EditorPredicacion({
     setPreview(null);
     devolverFocoEdicion(`#salida-editor-${indice}`, "#revisar-publicacion-predicacion");
   }
+  function botonAvisos({ id, estado }: Fila) {
+    if (!puedeAvisar || !id || dirty || busy || preview || doc?.desde !== desde) return null;
+    const retirada = estado === "borrador" && doc.retiros_con_avisos?.includes(id);
+    if (estado !== "publicado" && estado !== "cancelado" && !retirada) return null;
+    return <BotonAvisos id={id} seccion="predicacion" />;
+  }
   function abrirSemana(fecha: string) {
     if (busy || !fecha) return;
     const siguiente = lunes(fecha);
@@ -525,6 +535,7 @@ export function EditorPredicacion({
           )}
           {!preview && !masOpciones && <HojaPreparacionPredicacion doc={doc} catalogos={catalogos} cambiar={cambiar}
             puedePublicar={puedePublicar}
+            botonAvisos={botonAvisos}
             guardarSalida={i => void enviar("guardar_salida", [], i)}
             usarSemanaAnterior={() => void copiar(sumarDias(desde, -7), { desdeHoja: true })} quitarSalidaNueva={quitarSalidaNueva} />}
           {preview ? (
@@ -670,6 +681,7 @@ export function EditorPredicacion({
                     </fieldset>
                   {(
                     <div className="acciones admin-acciones-secundarias">
+                      {botonAvisos(f)}
                       {f.estado === "borrador" && <button type="button" data-guardar-salida
                         onClick={() => void enviar("guardar_salida", [], i)}>Guardar salida</button>}
                       <button

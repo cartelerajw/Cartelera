@@ -14,11 +14,12 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Persona
-from predicacion.models import Salida, Lugar, Territorio
+from predicacion.models import AvisoSalida, Salida, Lugar, Territorio
 from predicacion.permisos_lugares import puede_lugar
 from predicacion.forms import errores_edicion_salida, habilitados_predicacion, validar_territorios_publicacion
 from predicacion.privacidad import autorizado, comprobar, CAMPOS_SALIDA
 from django.utils.crypto import salted_hmac
+from .avisos_asignaciones import con_marcas_salidas, puede_avisar_salidas
 from .panel import permitido, bloquear_edicion
 from .publicacion import exigir_publicacion
 from .mensajes_historial import auditar
@@ -104,15 +105,19 @@ def conjunto(desde, hasta):
 
 
 def documento(desde, hasta, user=None):
+    salidas = conjunto(desde, hasta).prefetch_related(
+        Prefetch("territorios", queryset=Territorio.objects.order_by("pk"))
+    )
+    mostrar_avisos = user is not None and puede_avisar_salidas(user)
+    if mostrar_avisos:
+        salidas = con_marcas_salidas(salidas)
     filas = [
         {
             **model_to_dict(s, fields=[c for c in CAMPOS if c != "territorios"]),
             "id": s.pk,
             "territorios": [t.pk for t in s.territorios.all()],
         }
-        for s in conjunto(desde, hasta).prefetch_related(
-            Prefetch("territorios", queryset=Territorio.objects.order_by("pk"))
-        )
+        for s in salidas
     ]
     version = hashlib.sha256(
         json.dumps(filas, sort_keys=True, default=str).encode()
@@ -124,7 +129,10 @@ def documento(desde, hasta, user=None):
         filas = [
             {k: v for k, v in fila.items() if k not in CAMPOS_SALIDA} for fila in filas
         ]
-    return {"desde": desde, "hasta": hasta, "filas": filas, "version": version}
+    resultado = {"desde": desde, "hasta": hasta, "filas": filas, "version": version}
+    if mostrar_avisos:
+        resultado["retiros_con_avisos"] = [s.pk for s in salidas if s.estado == "borrador" and s.con_avisos]
+    return resultado
 
 
 @never_cache
@@ -297,6 +305,10 @@ def guardar(request):
     ):
         raise PermissionDenied(
             "Solo puedes quitar salidas en borrador con permiso específico."
+        )
+    if eliminar and AvisoSalida.hay_retiros_pendientes(eliminar):
+        raise ValidationError(
+            "Antes de quitar una salida ya comunicada, revisá los avisos de retiro pendientes con el responsable."
         )
     if accion == "previsualizar":
         bloqueos = []

@@ -10,6 +10,7 @@ from congregacion.traslados import habilitado
 from predicacion.models import Lugar
 from predicacion.permisos_lugares import puede_lugar
 from .accesos import administra_accesos
+from .avisos_asignaciones import puede_avisar_reuniones, puede_avisar_salidas
 from .instancia import actual
 from .mapa import puede_consultar_mapa
 from .panel import MODULOS, PUBLICACION_LOTE, catalogos_exhibidores, permitido
@@ -80,6 +81,8 @@ def permisos(request):
         {
             "administracion": request.user.is_staff,
             "accesos": administra_accesos(request.user),
+            "avisos_reuniones": puede_avisar_reuniones(request.user),
+            "avisos_salidas": puede_avisar_salidas(request.user),
             "retiro": {
                 "reuniones": request.user.has_perm("reuniones.retirar_programa"),
                 "salidas": request.user.has_perm("predicacion.retirar_salidas"),
