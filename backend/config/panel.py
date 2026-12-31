@@ -30,6 +30,7 @@ from organizacion.models import Agasajo, Anuncio, Limpieza, Responsabilidad
 from uuid import uuid4
 from organizacion.rotacion import datos_grupo
 from predicacion.forms import LugarForm, TrabajoForm, SalidaForm, TurnoExhibidorForm
+from predicacion.permisos_lugares import accesos_panel, puede_lugar, usos_permitidos
 from predicacion.models import Campania, ContactoExhibidor
 from predicacion.models import (
     Lugar,
@@ -245,6 +246,8 @@ def bloquear_edicion(model):
 
 
 def permitido(user, model, action):
+    if model is Lugar:
+        return bool(usos_permitidos(user, action))
     if model is Congregacion:
         model = Persona
     if model is TipoNombramiento:
@@ -323,6 +326,8 @@ def modulo(request, nombre, action="view"):
     if nombre not in MODULOS:
         raise ValidationError("Tarea desconocida.")
     config = MODULOS[nombre]
+    if config[0] is Salida and not puede_lugar(request.user, "view", Lugar.Uso.PREDICACION):
+        raise PermissionDenied("Falta acceso a los lugares de Predicación.")
     if config[0] is TurnoExhibidor and not catalogos_exhibidores(request.user):
         raise PermissionDenied("Falta acceso a los lugares o a las personas.")
     if config[0] is ListaHabilitados and not permitido(request.user, Persona, "view"):
@@ -347,7 +352,7 @@ def modulo(request, nombre, action="view"):
 
 
 def catalogos_exhibidores(user):
-    return permitido(user, Persona, "view") and permitido(user, Lugar, "view")
+    return permitido(user, Persona, "view") and puede_lugar(user, "view", Lugar.Uso.EXHIBIDORES)
 
 
 CONTACTO = ("trato", "avisar_a", "nota")
@@ -584,6 +589,7 @@ def tareas(request):
             "id": name,
             "grupo": group,
             "titulo": title,
+            **({"usos": accesos_panel(request.user)} if model is Lugar else {}),
             "crear": permitido(request.user, model, "add"),
             "editar": permitido(request.user, model, "change"),
             "reutilizar": permitido(request.user, model, "add")
@@ -597,6 +603,7 @@ def tareas(request):
         }
         for name, (model, group, title, _, _) in MODULOS.items()
         if permitido(request.user, model, "view")
+        and (model is not Salida or puede_lugar(request.user, "view", Lugar.Uso.PREDICACION))
         and (model is not TurnoExhibidor or catalogos_exhibidores(request.user))
         and (model is not ListaHabilitados or permitido(request.user, Persona, "view"))
         and (model is not RestriccionVisita or privado_predicacion(request.user))
@@ -665,7 +672,8 @@ def crear_turno(request, config):
         ):
             raise ValidationError(f"Revisá el lugar y las notas de la ubicación {numero}.")
         if "nuevo_lugar" in fila:
-            modulo(request, "lugares", "add")
+            if not puede_lugar(request.user, "add", Lugar.Uso.EXHIBIDORES):
+                raise PermissionDenied("Falta permiso para crear lugares de Exhibidores.")
             nombre = fila["nuevo_lugar"]
             if lugar or not isinstance(nombre, str) or not nombre.strip():
                 raise ValidationError(f"Escribí el nombre de la ubicación {numero}.")
@@ -713,6 +721,15 @@ def crear_turno(request, config):
     LogEntry.objects.log_actions(user_id=request.user.pk, queryset=TurnoExhibidor.objects.filter(pk__in=ids),
                                  action_flag=ADDITION, change_message="Borrador de exhibidores creado desde la cartelera.")
     return Response({"borradores": ids, "lugares": lugares_nuevos}, status=201)
+
+
+def lugares_visibles(user):
+    actividades = tuple(accesos_panel(user))
+    if not actividades:
+        return ()
+    if len(actividades) == 2:
+        return Lugar.Uso.values
+    return (*actividades, Lugar.Uso.AMBOS)
 
 
 @never_cache
@@ -773,6 +790,10 @@ def lista(request, nombre):
     qs = config[0].objects.all()
     if config[0] is Lugar:
         uso = request.query_params.get("uso", "")
+        visibles = lugares_visibles(request.user)
+        if uso and uso in Lugar.Uso.values and uso not in visibles:
+            raise PermissionDenied("Tu cuenta no puede consultar estos lugares.")
+        qs = qs.filter(uso__in=visibles)
         if uso in (Lugar.Uso.PREDICACION, Lugar.Uso.EXHIBIDORES):
             qs = qs.filter(uso__in=(uso, Lugar.Uso.AMBOS))
         elif uso in (Lugar.Uso.AMBOS, Lugar.Uso.PENDIENTE):
@@ -933,9 +954,13 @@ def editar(request, nombre, pk):
     with transaction.atomic():
         bloquear_edicion(config[0])
         consulta = config[0].objects.select_for_update()
+        if config[0] is Lugar:
+            consulta = consulta.filter(uso__in=lugares_visibles(request.user))
         if config[0] is Manzana:
             consulta = consulta.filter(activa=True, territorio__activo=True)
         instance = get_object_or_404(consulta, pk=pk)
+        if isinstance(instance, Lugar) and not puede_lugar(request.user, "change", instance.uso):
+            raise PermissionDenied("Falta permiso para editar este lugar.")
         if request.headers.get("If-Match") != registro(instance, config, request.user)["version"]:
             return Response(
                 {
@@ -1174,6 +1199,10 @@ def guardar(request, config, instance=None, base=None):
             },
             status=400,
         )
+    if config[0] is Lugar and not puede_lugar(
+        request.user, "change" if instance else "add", form.cleaned_data["uso"]
+    ):
+        raise PermissionDenied("Falta permiso para guardar el lugar en la actividad elegida.")
     destino = form.cleaned_data.get("reunion")
     if config[0] is Asignacion and form.cleaned_data["requerido"] != requerido_anterior:
         if not request.user.has_perm("reuniones.change_reunion"):

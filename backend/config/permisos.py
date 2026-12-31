@@ -1,6 +1,8 @@
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from predicacion.models import Lugar
+from predicacion.permisos_lugares import puede_lugar
 from .mapa import puede_consultar_mapa
 from .panel import MODULOS, PUBLICACION_LOTE, catalogos_exhibidores, permitido
 from .publicacion import puede_publicar
@@ -28,10 +30,9 @@ def permisos(request):
         for nombre in ("partes", "asignaciones", "apoyos")
         for accion in ("view", "add", "change")
     )
-    recursos_salida = request.user.has_perms(
+    recursos_salida = puede_lugar(request.user, "view", Lugar.Uso.PREDICACION) and request.user.has_perms(
         [
             "congregacion.view_persona",
-            "predicacion.view_lugar",
             "predicacion.view_territorio",
             "predicacion.change_salida",
         ]

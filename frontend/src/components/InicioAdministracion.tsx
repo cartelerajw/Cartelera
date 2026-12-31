@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Permisos } from "../lib/cartelera";
+import { accesosLugar } from "../lib/lugares";
 import type { Tarea } from "./Panel";
 import { imagenes } from "./Portada";
 import { EditorLimites } from "./EditorLimites";
@@ -78,10 +79,14 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
       (seccion === "entre-semana" && permisos.creacion?.reuniones ? "importar guia de actividades pdf semanas carga masiva " : "") +
       (tarea !== "limpieza" && permisos?.administracion && permisos.creacion?.[tarea] ? palabrasCSV : "")),
   );
-  const accesos: Acceso[] = tareas.flatMap<Acceso>(tarea => tarea.id === "lugares" ? [
-    { id: "lugares-predicacion", titulo: "Lugares de Predicación", tarea: { ...tarea, usoInicial: "predicacion" } },
-    { id: "lugares-exhibidores", titulo: "Lugares de Exhibidores", tarea: { ...tarea, usoInicial: "exhibidores" } },
-  ] : [{ id: tarea.id, titulo: tarea.titulo, tarea }]);
+  const accesos: Acceso[] = tareas.flatMap<Acceso>(tarea => {
+    if (tarea.id !== "lugares") return [{ id: tarea.id, titulo: tarea.titulo, tarea }];
+    const { visibles, usos } = accesosLugar(tarea);
+    return visibles.map(([uso, nombre]) => ({
+      id: `lugares-${uso}`, titulo: `Lugares de ${nombre}`,
+      tarea: { ...tarea, ...usos[uso], usoInicial: uso },
+    }));
+  });
   if (permisos?.accesos) accesos.push(
     { id: "usuarios", titulo: "Usuarios", href: "/panel/?accesos=usuarios" },
     { id: "roles", titulo: "Roles y permisos", href: "/panel/?accesos=roles" },

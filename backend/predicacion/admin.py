@@ -3,6 +3,8 @@ from config.admin_integridad import IntegridadAdmin
 from config.publicacion import PublicacionAdmin
 from django.contrib import admin
 from .forms import LugarForm, TrabajoForm, SalidaForm, TurnoExhibidorForm
+from .permisos_lugares import puede_lugar, usos_permitidos
+from .privacidad import autorizado
 from .telefonos import manzanas_autorizadas
 from .models import TelefonoManzana
 from .models import Campania
@@ -33,6 +35,46 @@ class LugarAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     list_filter = ["uso", "activo"]
     search_fields = ["nombre"]
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(uso__in=usos_permitidos(request.user, "view"))
+
+    def get_list_filter(self, request):
+        if not puede_lugar(request.user, "view", Lugar.Uso.PENDIENTE):
+            return ["activo"]
+        return super().get_list_filter(request)
+
+    def has_view_permission(self, request, obj=None):
+        usos = usos_permitidos(request.user, "view")
+        return obj.uso in usos if obj else bool(usos)
+
+    def has_add_permission(self, request):
+        return bool(usos_permitidos(request.user, "add"))
+
+    def has_change_permission(self, request, obj=None):
+        usos = usos_permitidos(request.user, "change")
+        return obj.uso in usos if obj else bool(usos)
+
+    def has_delete_permission(self, request, obj=None):
+        # La confirmación muestra relaciones privadas. El borrado en lote
+        # (sin objeto) solo se ofrece cuando se pueden borrar ambos catálogos.
+        uso = obj.uso if obj else Lugar.Uso.AMBOS
+        return autorizado(request.user) and puede_lugar(request.user, "delete", uso)
+
+    def get_form(self, request, obj=None, **kwargs):
+        base = super().get_form(request, obj, **kwargs)
+        usos = usos_permitidos(request.user, "change" if obj else "add")
+
+        class FormularioLugar(base):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                if "uso" in self.fields:
+                    campo = self.fields["uso"]
+                    campo.choices = [(v, t) for v, t in campo.choices if not v or v in usos]
+                    if len(usos) == 1:
+                        self.initial["uso"] = usos[0]
+
+        return FormularioLugar
+
     def get_search_results(self, request, queryset, search_term):
         if request.GET.get("field_name") == "lugar":
             uso = {
@@ -40,6 +82,8 @@ class LugarAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
                 "turnoexhibidor": Lugar.Uso.EXHIBIDORES,
             }.get(request.GET.get("model_name", "").lower())
             if uso:
+                if not puede_lugar(request.user, "view", uso):
+                    return queryset.none(), False
                 queryset = queryset.filter(pk__in=Lugar.disponibles(uso))
         return super().get_search_results(request, queryset, search_term)
 
@@ -91,8 +135,33 @@ class TelefonoAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
+class ProgramaConLugarAdmin(PrivacidadAdmin, PublicacionAdmin, IntegridadAdmin, admin.ModelAdmin):
+    def ve_lugares(self, request):
+        return puede_lugar(request.user, "view", self.uso_lugar)
+
+    def has_view_permission(self, request, obj=None):
+        return self.ve_lugares(request) and super().has_view_permission(request, obj)
+
+    def has_add_permission(self, request):
+        return self.ve_lugares(request) and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.ve_lugares(request) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return self.ve_lugares(request) and super().has_delete_permission(request, obj)
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "lugar" and campo:
+            campo.widget.can_add_related = puede_lugar(request.user, "add", self.uso_lugar)
+            campo.widget.can_change_related = puede_lugar(request.user, "change", self.uso_lugar)
+        return campo
+
+
 @admin.register(Salida)
-class SalidaAdmin(PrivacidadAdmin, PublicacionAdmin, IntegridadAdmin, admin.ModelAdmin):
+class SalidaAdmin(ProgramaConLugarAdmin):
+    uso_lugar = Lugar.Uso.PREDICACION
     form = SalidaForm
 
     def formfield_for_choice_field(self, db_field, request, **kwargs):
@@ -156,11 +225,19 @@ class SalidaAdmin(PrivacidadAdmin, PublicacionAdmin, IntegridadAdmin, admin.Mode
     ]
 
 
+class FiltroLugarTurno(admin.RelatedFieldListFilter):
+    def field_choices(self, field, request, model_admin):
+        return list(Lugar.objects.filter(
+            uso__in=(Lugar.Uso.EXHIBIDORES, Lugar.Uso.AMBOS)
+        ).values_list("pk", "nombre"))
+
+
 @admin.register(TurnoExhibidor)
-class TurnoExhibidorAdmin(PrivacidadAdmin, PublicacionAdmin, IntegridadAdmin, admin.ModelAdmin):
+class TurnoExhibidorAdmin(ProgramaConLugarAdmin):
+    uso_lugar = Lugar.Uso.EXHIBIDORES
     form = TurnoExhibidorForm
     list_display = ["fecha", "inicio", "fin", "lugar", "estado"]
-    list_filter = ["estado", "lugar"]
+    list_filter = ["estado", ("lugar", FiltroLugarTurno)]
     search_fields = ["lugar__nombre", "participantes__nombre"]
     autocomplete_fields = ["lugar", "participantes"]
     date_hierarchy = "fecha"
@@ -187,18 +264,12 @@ class CampaniaAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
 @admin.register(RestriccionVisita)
 class RestriccionAdmin(PrivacidadAdmin, IntegridadAdmin, admin.ModelAdmin):
     def has_view_permission(self, request, obj=None):
-        from .privacidad import autorizado
-
         return autorizado(request.user) and super().has_view_permission(request, obj)
 
     def has_change_permission(self, request, obj=None):
-        from .privacidad import autorizado
-
         return autorizado(request.user) and super().has_change_permission(request, obj)
 
     def has_add_permission(self, request):
-        from .privacidad import autorizado
-
         return autorizado(request.user) and super().has_add_permission(request)
 
     list_display = ["territorio", "direccion", "activo"]

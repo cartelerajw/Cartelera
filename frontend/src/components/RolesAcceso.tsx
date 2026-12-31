@@ -87,11 +87,16 @@ function EditorRol({ datos, guardar, ocupado, alModificar, inicial, cerrar }: Pr
   useEffect(() => { alModificar(cambios); }, [cambios, alModificar]);
   useEffect(() => { if (error) aviso.current?.focus(); }, [error]);
 
-  function marcar(codigo: string, activo: boolean) {
+  function marcar(codigo: string, activo: boolean, fila?: FilaAcceso) {
     setError("");
     const nuevos = new Set(permisos);
     if (activo) nuevos.add(codigo);
     else nuevos.delete(codigo);
+    const lectura = fila?.acciones.ver;
+    if (fila && lectura?.startsWith("predicacion.view_lugar_")) {
+      if (activo) nuevos.add(lectura);
+      else if (codigo === lectura) Object.values(fila.acciones).forEach(permiso => nuevos.delete(permiso));
+    }
     setPermisos(nuevos);
   }
 
@@ -138,11 +143,14 @@ function EditorRol({ datos, guardar, ocupado, alModificar, inicial, cerrar }: Pr
       <p className="ayuda">Para publicar se necesitan también los permisos de creación o edición correspondientes. Concedé «Eliminar» solo a quienes deban borrar registros.</p>
       <details className="roles-ayuda">
         <summary>Permisos necesarios para preparar programas</summary>
-        <p>Los editores necesitan ver las personas que pueden asignar. Para reuniones también necesitan ver, crear y editar las partes, las asignaciones y los apoyos. Para salidas necesitan ver lugares y territorios, y editar salidas.</p>
+        <p>Los editores necesitan ver las personas que pueden asignar. Para reuniones también necesitan ver, crear y editar las partes, las asignaciones y los apoyos. Para salidas necesitan ver los lugares de Predicación y los territorios, y editar salidas. Para turnos necesitan ver los lugares de Exhibidores.</p>
         <p>Estos permisos pueden provenir de distintos roles. Revisá cada casilla antes de guardar.</p>
       </details>
       {porArea(datos.matriz).map(([area, filas]) => (
         <table key={area} className="roles-matriz" aria-label={area}>
+          {filas.some(f => f.acciones.ver?.startsWith("predicacion.view_lugar_")) && (
+            <caption className="ayuda">Para editar lugares compartidos, marcá «Editar» en ambas actividades. En las filas de lugares, quitar «Ver» desmarca la fila.</caption>
+          )}
           <thead>
             <tr>
               <th scope="col">{area}</th>
@@ -158,7 +166,7 @@ function EditorRol({ datos, guardar, ocupado, alModificar, inicial, cerrar }: Pr
                   {codigo ? <label>
                     <input type="checkbox" checked={permisos.has(codigo)}
                       aria-label={`${titulo} · ${fila.nombre}`}
-                      onChange={e => marcar(codigo, e.target.checked)} />
+                      onChange={e => marcar(codigo, e.target.checked, fila)} />
                     <span>{titulo}</span>
                   </label> : <span aria-label="No corresponde">—</span>}
                 </td>;

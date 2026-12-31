@@ -15,6 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from congregacion.models import Persona
 from predicacion.models import Salida, Lugar, Territorio
+from predicacion.permisos_lugares import puede_lugar
 from predicacion.forms import errores_edicion_salida, habilitados_predicacion, validar_territorios_publicacion
 from predicacion.privacidad import autorizado, comprobar, CAMPOS_SALIDA
 from django.utils.crypto import salted_hmac
@@ -76,7 +77,9 @@ class Fila(serializers.ModelSerializer):
 
 
 def acceso(user):
-    for model in (Salida, Persona, Lugar, Territorio):
+    if not puede_lugar(user, "view", Lugar.Uso.PREDICACION):
+        raise PermissionDenied("Falta acceso a los lugares de Predicación.")
+    for model in (Salida, Persona, Territorio):
         if not permitido(user, model, "view"):
             raise PermissionDenied("Faltan permisos para el editor de predicación.")
 

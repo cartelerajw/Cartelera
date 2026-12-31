@@ -240,6 +240,61 @@ class AccesosTests(TestCase):
         self.assertTrue(usuario.has_perm("reuniones.publicar_reunion"))
         self.assertFalse(usuario.has_perm("reuniones.change_reunion"))
 
+    def test_matriz_de_lugares_separa_actividades_sin_duplicar_permisos(self):
+        datos = self.datos()
+        filas = {f["nombre"]: f["acciones"] for f in datos["matriz"]}
+        self.assertNotIn("Lugares de encuentro", filas)
+        for nombre, uso in (("Predicación", "predicacion"), ("Exhibidores", "exhibidores")):
+            self.assertEqual(filas[f"Lugares de {nombre}"], {
+                "ver": f"predicacion.view_lugar_{uso}", "crear": f"predicacion.add_lugar_{uso}",
+                "editar": f"predicacion.change_lugar_{uso}", "eliminar": f"predicacion.delete_lugar_{uso}",
+            })
+        self.assertFalse(any("_lugar" in p["codigo"] for p in datos["especiales"]))
+        self.enviar(self.rol_nuevo(permisos=["predicacion.view_lugar"]), 400)
+        permisos = ["predicacion.view_lugar_predicacion", "predicacion.view_lugar_exhibidores",
+                    "predicacion.change_lugar_exhibidores"]
+        alta = self.enviar(self.rol_nuevo(permisos=permisos), 201)
+        rol = Group.objects.get(pk=alta["id"])
+        self.assertCountEqual(rol.permissions.values_list("codename", flat=True),
+                              [p.split(".")[1] for p in permisos])
+        self.assertCountEqual(self.buscar(alta["datos"]["roles"], rol)["permisos"], permisos)
+
+    def test_restringir_lugares_de_rol_anterior_sin_perder_permisos_ajenos(self):
+        generales = [f"{a}_lugar" for a in ("view", "add", "change", "delete")]
+        originales = [*generales, "view_lugar_predicacion", "view_group"]
+        self.rol.permissions.add(*Permission.objects.filter(codename__in=originales))
+        self.editor.user_permissions.add(Permission.objects.get(codename="view_lugar"))
+        self.editor.groups.add(self.rol)
+        inicial = self.buscar(self.datos()["roles"], self.rol)
+        self.assertCountEqual(inicial["permisos"], [
+            f"predicacion.{p}_{uso}" for uso in ("predicacion", "exhibidores") for p in generales
+        ])
+        self.assertEqual(inicial["adicionales"], ["auth.view_group"])
+
+        # Cambiar el nombre conserva incluso la combinación de permisos generales y específicos.
+        cambio = self.rol_nuevo(id=self.rol.pk, version=inicial["version"], permisos=inicial["permisos"])
+        datos = self.enviar(cambio, 200)["datos"]
+        self.assertCountEqual(self.rol.permissions.values_list("codename", flat=True), originales)
+        anterior = self.buscar(datos["roles"], self.rol)
+        solo_exhibidores = [f"predicacion.{p}_exhibidores" for p in generales]
+        datos = self.enviar({**cambio, "version": anterior["version"], "permisos": solo_exhibidores}, 200)["datos"]
+        self.assertCountEqual(self.rol.permissions.values_list("codename", flat=True),
+                              ["view_group", *(f"{p}_exhibidores" for p in generales)])
+        self.assertCountEqual(self.buscar(datos["roles"], self.rol)["permisos"], solo_exhibidores)
+        self.assertEqual(self.buscar(datos["usuarios"], self.editor)["directos"], ["predicacion.view_lugar"])
+        self.enviar({**cambio, "version": anterior["version"]}, 409)
+
+    def test_version_de_rol_detecta_cambio_aunque_se_vean_las_mismas_casillas(self):
+        self.rol.permissions.add(Permission.objects.get(codename="view_lugar"))
+        original = self.buscar(self.datos()["roles"], self.rol)
+        self.rol.permissions.set(Permission.objects.filter(
+            codename__in=["view_lugar_predicacion", "view_lugar_exhibidores"]
+        ))
+        actual = self.buscar(self.datos()["roles"], self.rol)
+        self.assertEqual(original["permisos"], actual["permisos"])
+        self.assertNotEqual(original["version"], actual["version"])
+        self.enviar(self.rol_nuevo(id=self.rol.pk, version=original["version"], permisos=[]), 409)
+
     def test_matriz_crea_y_restringe_permisos_reales_sin_perder_los_adicionales(self):
         datos = self.datos()
         self.assertTrue(any(

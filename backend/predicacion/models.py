@@ -77,6 +77,16 @@ class Lugar(models.Model):
         ordering = ["nombre", "pk"]
         verbose_name = "lugar"
         verbose_name_plural = "lugares"
+        permissions = [
+            ("view_lugar_predicacion", "Puede ver lugares de Predicación"),
+            ("add_lugar_predicacion", "Puede crear lugares de Predicación"),
+            ("change_lugar_predicacion", "Puede editar lugares de Predicación"),
+            ("delete_lugar_predicacion", "Puede eliminar lugares de Predicación"),
+            ("view_lugar_exhibidores", "Puede ver lugares de Exhibidores"),
+            ("add_lugar_exhibidores", "Puede crear lugares de Exhibidores"),
+            ("change_lugar_exhibidores", "Puede editar lugares de Exhibidores"),
+            ("delete_lugar_exhibidores", "Puede eliminar lugares de Exhibidores"),
+        ]
 
     @classmethod
     def _usos_compatibles(cls, uso):

@@ -10,6 +10,7 @@ import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { firmaFormulario } from "../lib/cambiosEdicion";
 import { fechaLegible, obtener } from "../lib/cartelera";
 import type { Permisos } from "../lib/cartelera";
+import { accesosLugar, actividadesLugar, type ActividadLugar, type PermisosLugar } from "../lib/lugares";
 
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
 import { SelectorOpciones } from "./SelectorOpciones";
@@ -31,16 +32,13 @@ export interface Tarea {
   crear: boolean;
   editar: boolean;
   reutilizar: boolean;
-  usoInicial?: "predicacion" | "exhibidores";
+  usoInicial?: ActividadLugar;
+  usos?: PermisosLugar;
 }
 const tareasPublicables = new Set(["anuncios", "reuniones", "salidas", "limpieza", "agasajo", "exhibidores"]);
-const usosLugar = [
-  ["predicacion", "Predicación"], ["exhibidores", "Exhibidores"], ["ambos", "Compartidos"],
-  ["pendiente", "Por clasificar"], ["", "Todos"],
-] as const;
 
 function etiquetaUsoLugar(uso: Valor) {
-  return uso === "ambos" ? "Ambas actividades" : usosLugar.find(([codigo]) => codigo === uso)?.[1] ?? "Por clasificar";
+  return uso === "ambos" ? "Ambas actividades" : actividadesLugar.find(([codigo]) => codigo === uso)?.[1] ?? "Por clasificar";
 }
 
 interface Campo {
@@ -127,6 +125,8 @@ export function Panel({
   const [filtro, setFiltro] = useState("");
   const [ordenPersonas, setOrdenPersonas] = useState("nombre");
   const [usoLugar, setUsoLugar] = useState("");
+  const lugares = tarea?.id === "lugares" ? accesosLugar(tarea) : null;
+  const puedeCrear = lugares ? lugares.puedeCrear(usoLugar) : tarea?.crear;
   const [filtrosTurnos, setFiltrosTurnos] = useState(filtrosIniciales);
   const vistaTurnos = tarea?.id === "exhibidores" && !contexto?.registro && !contexto?.nuevo;
   const [origen, setOrigen] = useState("local");
@@ -145,6 +145,7 @@ export function Panel({
   const [confirmacionPublicacion, setConfirmacionPublicacion] = useState<"individual" | "lote" | "baja">("individual");
   const dialogoPublicacion = useRef<HTMLDialogElement>(null);
   const [edicion, setEdicion] = useState<Registro | "nuevo" | null>(null);
+  const usoFijo = edicion === "nuevo" ? lugares?.usoFijoCrear : lugares?.usoFijoEditar;
   const [archivoPdf, setArchivoPdf] = useState<File | null>(null);
   const [importandoPdf, setImportandoPdf] = useState(false);
   const [quitarPdf, setQuitarPdf] = useState(false);
@@ -245,9 +246,14 @@ export function Panel({
     void carga
       .then((r) => {
         if (controller.signal.aborted) return;
+        if (lugares?.usoFijoCrear) r.iniciales = { ...r.iniciales, uso: lugares.usoFijoCrear };
         setLista(r);
         if (contexto) {
           if (contexto.nuevo) {
+            if (lugares && !puedeCrear) {
+              setError("Tu cuenta no puede crear lugares para esta actividad.");
+              return;
+            }
             setEdicion("nuevo");
             setValores(r.iniciales);
             setFirmaInicial(firmaFormulario(r.iniciales, r.campos));
@@ -255,7 +261,9 @@ export function Panel({
             const registro = r.registros.find(
               (v) => v.id === contexto.registro,
             );
-            if (registro && !puedePublicar && registro.datos.estado !== "borrador") {
+            if (registro && lugares && !lugares.puedeEditar(registro.datos.uso)) {
+              setError("Tu cuenta no puede editar este lugar.");
+            } else if (registro && !puedePublicar && registro.datos.estado !== "borrador") {
               setError("Tu cuenta solo puede editar borradores de esta sección.");
             } else if (registro) {
               setEdicion(registro);
@@ -594,7 +602,7 @@ export function Panel({
     }
     return <NuevoTurno horario={contexto?.horario} puedePublicar={puedePublicar}
       personas={opciones("participantes")} lugares={opciones("lugar")}
-      puedeCrearLugar={!!tareas?.some(t => t.id === "lugares" && t.crear)}
+      puedeCrearLugar={!!tareas?.some(t => t.id === "lugares" && accesosLugar(t).puedeCrear("exhibidores"))}
       volver={contexto?.nuevo && onCerrar ? onCerrar : volverLista}
       verBorradores={onVerBorradores ?? (!contexto && tarea.editar ? volverLista : undefined)}
       onGuardado={onGuardado} />;
@@ -617,6 +625,7 @@ export function Panel({
           ? edicion === "nuevo" ? "Crear nombramiento" : "Editar nombramiento"
           : tarea.id === "grupos"
           ? edicion === "nuevo" ? "Crear grupo" : "Editar grupo"
+          : usoFijo ? `${edicion === "nuevo" ? "Crear" : "Editar"} lugar de ${etiquetaUsoLugar(usoFijo)}`
           : edicion === "nuevo" ? "Crear nuevo" : "Editar registro"}</h3>
         {tarea.id === "nombramientos" && edicion !== "nuevo" && edicion.base && (
           <p className="aviso">Este nombramiento conserva las reglas de «{edicion.base}» aunque cambies su nombre.
@@ -743,6 +752,7 @@ export function Panel({
             </div>
           )}
           {lista.campos
+            .filter((c) => !usoFijo || c.nombre !== "uso")
             .filter((c) => !c.privado && (c.nombre !== "estado" || (tarea.id !== "anuncios" && puedePublicar)))
             .map((campo) => campo.nombre === "miembros" ? (
               <IntegrantesGrupo
@@ -958,11 +968,13 @@ export function Panel({
         </p>
       )}
       {tarea && (contexto ? <h2>{tarea.titulo}</h2> : (
-        <h1 id="titulo-tarea-administracion" tabIndex={-1}>{tarea.titulo}</h1>
+        <h1 id="titulo-tarea-administracion" tabIndex={-1}>
+          {lugares?.visibles.length === 1 ? `Lugares de ${lugares.visibles[0][1]}` : tarea.titulo}
+        </h1>
       ))}
-      {tarea?.id === "lugares" && <>
+      {lugares && <>
         <div className="filtros-lugares" role="group" aria-label="Filtrar por uso">
-          {usosLugar.map(([codigo, titulo]) => (
+          {lugares.filtros.map(([codigo, titulo]) => (
             <button type="button" key={codigo} aria-pressed={usoLugar === codigo}
               disabled={!!edicion} onClick={() => {
                 setUsoLugar(codigo);
@@ -973,9 +985,11 @@ export function Panel({
         </div>
         <p className="ayuda">
           {usoLugar === "pendiente"
-            ? "Estos lugares no estarán disponibles en nuevas salidas o turnos hasta que les asignes un uso."
+            ? "Estos lugares necesitan un uso antes de aparecer en nuevas salidas o turnos."
             : "Los lugares compartidos aparecen tanto en Predicación como en Exhibidores."}{" "}
-          Cambiar el uso conserva las salidas y los turnos anteriores.
+          {lugares.puedeEditar("ambos")
+            ? "Cambiar el uso conserva las salidas y los turnos anteriores."
+            : "Para cambiar su uso necesitás permiso de edición en ambas actividades."}
         </p>
       </>}
       {!contexto && permisos?.administracion && tarea?.crear && !edicion && !seleccionBorradores.length &&
@@ -1081,7 +1095,7 @@ export function Panel({
                 </select>
               </label>
             )}
-            {tarea.crear && !contexto?.soloBajas && (
+            {puedeCrear && !contexto?.soloBajas && (
               <button
                 className="boton"
                 disabled={!!edicion || !lista || enLote}
@@ -1135,7 +1149,7 @@ export function Panel({
           )}
           {!lista.registros.length && (
             <p>{personas && filtro ? "No hay personas que coincidan con la búsqueda." :
-              "No hay registros." + (tarea.crear ? " Puedes crear el primero." : "")}</p>
+              "No hay registros." + (puedeCrear ? " Puedes crear el primero." : "")}</p>
           )}
           {personas ? (
             <ListaPersonas lista={lista} edicion={edicion} bloqueada={guardando || !!edicion}
@@ -1172,7 +1186,7 @@ export function Panel({
                 ) : r.titulo}
                 editando={edicion !== null && edicion.id === r.id}
                 acciones={
-                  tarea.editar && (puedePublicar || r.datos.estado === "borrador") && (tarea.id === "anuncios" || tarea.id === "nombramientos" ? (
+                  (lugares ? lugares.puedeEditar(r.datos.uso) : tarea.editar) && (puedePublicar || r.datos.estado === "borrador") && (tarea.id === "anuncios" || tarea.id === "nombramientos" ? (
                     <button className="boton secundario admin-lapiz editar-anuncio" type="button"
                       aria-label={`Editar ${r.titulo}`} disabled={guardando || !!edicion}
                       onClick={() => onEditarBorrador ? onEditarBorrador(r) : abrir(r)}>Editar</button>

@@ -17,6 +17,8 @@ from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
 from congregacion.models import Persona
+from predicacion.models import Lugar
+from predicacion.permisos_lugares import ACTIVIDADES
 from .instancia import actual
 from .panel import MODULOS, bloquear_edicion
 
@@ -41,6 +43,15 @@ def _codigo(permiso):
     return f"{permiso.content_type.app_label}.{permiso.codename}"
 
 
+def _equivalencias_lugar(disponibles):
+    # El permiso general de Django equivale a marcar las dos actividades.
+    for accion in Lugar._meta.default_permissions:
+        general = f"predicacion.{accion}_lugar"
+        ambos = {f"{general}_{uso}" for uso in ACTIVIDADES}
+        if ambos.issubset(disponibles):
+            yield general, ambos
+
+
 def _catalogo():
     # Solo los modelos operativos del panel. Los permisos de auth, administración,
     # sesiones y otros modelos internos no se ofrecen como casillas delegables.
@@ -55,15 +66,21 @@ def _catalogo():
     }
     for modelo, area, nombre, *_ in MODULOS.values():
         meta = modelo._meta
-        fila = {}
-        for titulo, accion in acciones.items():
-            codigo = f"{accion}_{meta.model_name}"
-            permiso = permisos.get((meta.app_label, meta.model_name, codigo))
-            if permiso and (accion in meta.default_permissions or codigo in dict(meta.permissions)):
-                fila[titulo] = _codigo(permiso)
-                disponibles[_codigo(permiso)] = permiso.pk
-        if fila:
-            matriz.append({"area": area, "nombre": nombre, "acciones": fila})
+        declarados = {f"{accion}_{meta.model_name}" for accion in meta.default_permissions}
+        declarados.update(codigo for codigo, _ in meta.permissions)
+        filas = [(nombre, "")]
+        if modelo is Lugar:
+            filas = [(f"Lugares de {uso.label}", f"_{uso}") for uso in ACTIVIDADES]
+        for etiqueta, sufijo in filas:
+            fila = {}
+            for titulo, accion in acciones.items():
+                codigo = f"{accion}_{meta.model_name}{sufijo}"
+                permiso = permisos.get((meta.app_label, meta.model_name, codigo))
+                if permiso and codigo in declarados:
+                    fila[titulo] = _codigo(permiso)
+                    disponibles[_codigo(permiso)] = permiso.pk
+            if fila:
+                matriz.append({"area": area, "nombre": etiqueta, "acciones": fila})
         for codigo, descripcion in meta.permissions:
             permiso = permisos.get((meta.app_label, meta.model_name, codigo))
             if permiso and _codigo(permiso) not in disponibles:
@@ -80,13 +97,18 @@ def _grupos():
 
 def _rol(rol, disponibles):
     permisos = sorted(_codigo(p) for p in rol.permissions.all())
+    visibles = set(permisos)
+    for general, ambos in _equivalencias_lugar(disponibles):
+        if general in visibles:
+            visibles.remove(general)
+            visibles.update(ambos)
     miembros = sorted(u.pk for u in rol.user_set.all())
     return {
         "id": rol.pk, "nombre": rol.name,
         "version": _firma("rol", rol.pk, rol.name, permisos, miembros),
         "usuarios": len(miembros),
-        "permisos": [p for p in permisos if p in disponibles],
-        "adicionales": [p for p in permisos if p not in disponibles],
+        "permisos": sorted(visibles.intersection(disponibles)),
+        "adicionales": sorted(visibles.difference(disponibles)),
     }
 
 
@@ -156,9 +178,20 @@ def _guardar_rol(datos, disponibles):
         raise ValidationError("Ya existe un rol con ese nombre.")
     rol.full_clean()
     rol.save()
-    # Conservar los permisos que se administran únicamente desde Django.
-    adicionales = set(rol.permissions.exclude(pk__in=disponibles.values()).values_list("pk", flat=True))
-    rol.permissions.set(adicionales | {disponibles[n] for n in nombres})
+    # Mantener los permisos avanzados y la representación original de cada
+    # permiso general de lugares hasta que se desmarque alguna actividad.
+    actuales = list(rol.permissions.all())
+    previos = {_codigo(p): p.pk for p in actuales}
+    adicionales = {p.pk for p in actuales}.difference(disponibles.values())
+    elegidos = set(nombres)
+    for general, ambos in _equivalencias_lugar(disponibles):
+        if general not in previos:
+            continue
+        if ambos <= elegidos:
+            elegidos -= ambos.difference(previos)
+        else:
+            adicionales.remove(previos[general])
+    rol.permissions.set(adicionales | {disponibles[n] for n in elegidos})
     return rol
 
 

@@ -218,7 +218,7 @@ export function NuevoTurno({ horario, personas, lugares, puedeCrearLugar, volver
             {f.nuevo ? <label>Nombre público del lugar
               <input required maxLength={150} value={f.nombre} placeholder="Calle y esquina o punto de encuentro"
                 onChange={e => cambiar(f.id, { nombre: e.target.value })} />
-              <small className="ayuda">Se creará solo para Exhibidores. Podés compartirlo después desde Administración → Lugares de Exhibidores.</small>
+              <small className="ayuda">El lugar se creará solo para Exhibidores.</small>
             </label> : <>
               <label htmlFor={`lugar-${f.id}`}>Lugar</label>
               <SelectorOpciones id={`lugar-${f.id}`} etiqueta="Lugar" obligatorio opciones={opciones}

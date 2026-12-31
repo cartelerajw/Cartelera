@@ -4,6 +4,7 @@ from io import BytesIO, StringIO
 from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
@@ -43,6 +44,97 @@ class LugaresTests(TestCase):
             f"{url}{registro['id']}/", {**registro["datos"], **cambios},
             content_type="application/json", HTTP_IF_MATCH=registro["version"],
         )
+
+    def cuenta(self, nombre, *codigos, personal=True):
+        usuario = get_user_model().objects.create_user(nombre, is_staff=personal)
+        usuario.user_permissions.set(Permission.objects.filter(codename__in=codigos))
+        self.client.force_login(usuario)
+        return usuario
+
+    def tareas(self):
+        return {t["id"]: t for t in self.client.get("/api/panel/").json()["tareas"]}
+
+    def test_gestion_por_actividad_filtra_busquedas_y_revalida_origen_y_destino(self):
+        for propio, ajeno in ((self.pred, self.exh), (self.exh, self.pred)):
+            with self.subTest(uso=propio.uso):
+                self.cuenta(propio.uso, *(f"{a}_lugar_{propio.uso}" for a in ("view", "add", "change")))
+                self.assertEqual(self.tareas()["lugares"]["usos"], {
+                    propio.uso: {"crear": True, "editar": True},
+                })
+                registros = self.client.get(self.lugares).json()["registros"]
+                filas = {r["id"]: r for r in registros}
+                self.assertCountEqual(filas, [propio.pk, self.ambos.pk])
+                for filtro in ({"buscar": ajeno.nombre}, {"registro": ajeno.pk}):
+                    self.assertEqual(self.client.get(self.lugares, filtro).json()["total"], 0)
+                for uso in (ajeno.uso, "pendiente"):
+                    self.assertEqual(self.client.get(self.lugares, {"uso": uso}).status_code, 403)
+                for uso in (ajeno.uso, "ambos"):
+                    datos = {"uso": uso, "nombre": "Fuera de alcance"}
+                    self.assertEqual(self.enviar(self.lugares, datos).status_code, 403)
+                    self.assertEqual(self.editar(self.lugares, filas[propio.pk], **datos).status_code, 403)
+                self.assertEqual(self.editar(self.lugares, filas[self.ambos.pk], uso=propio.uso).status_code, 403)
+                self.assertEqual(self.editar(self.lugares, filas[self.ambos.pk], activo=False).status_code, 403)
+                self.assertEqual(self.client.put(
+                    f"{self.lugares}{ajeno.pk}/", {"uso": propio.uso}, content_type="application/json",
+                ).status_code, 404)
+                self.assertEqual(self.editar(self.lugares, filas[propio.pk], direccion="Calle ficticia").status_code, 200)
+                nuevo = self.enviar(self.lugares, {"nombre": "Nuevo", "uso": propio.uso, "activo": True})
+                self.assertEqual(nuevo.status_code, 201)
+                Lugar.objects.filter(pk=nuevo.json()["registro"]["id"]).delete()
+        self.ambos.refresh_from_db()
+        self.assertEqual((self.ambos.uso, self.ambos.activo), ("ambos", True))
+        self.assertFalse(Lugar.objects.filter(nombre="Fuera de alcance").exists())
+
+    def test_los_permisos_se_suman_por_accion_y_conservan_los_generales(self):
+        usuario = self.cuenta("mixto", "view_lugar", "add_lugar_predicacion", "change_lugar_exhibidores")
+        self.assertEqual(self.tareas()["lugares"]["usos"], {
+            "predicacion": {"crear": True, "editar": False},
+            "exhibidores": {"crear": False, "editar": True},
+        })
+        filas = {r["id"]: r for r in self.client.get(self.lugares).json()["registros"]}
+        self.assertEqual(self.editar(self.lugares, filas[self.pred.pk], activo=False).status_code, 403)
+        self.assertEqual(self.editar(self.lugares, filas[self.pendiente.pk], uso="exhibidores").status_code, 403)
+        self.assertEqual(self.editar(self.lugares, filas[self.exh.pk], uso="predicacion").status_code, 403)
+        self.assertEqual(self.editar(self.lugares, filas[self.exh.pk], activo=False).status_code, 200)
+        rol = Group.objects.create(name="Edición complementaria")
+        rol.permissions.add(Permission.objects.get(codename="change_lugar_predicacion"))
+        usuario.groups.add(rol)
+        self.assertEqual(self.editar(self.lugares, filas[self.pendiente.pk], uso="ambos").status_code, 200)
+        self.assertEqual(self.enviar(self.lugares, {"uso": "ambos", "nombre": "Nuevo"}).status_code, 403)
+
+    def test_lectura_para_editores_y_planillas_corresponde_a_cada_actividad(self):
+        comunes = ("view_persona", "view_territorio", "view_salida", "change_salida", "add_salida",
+                   "view_turnoexhibidor", "change_turnoexhibidor", "add_turnoexhibidor")
+        for uso in ("predicacion", "exhibidores"):
+            with self.subTest(uso=uso):
+                self.cuenta(uso, *comunes, f"view_lugar_{uso}")
+                permisos = self.client.get("/api/permisos/").json()
+                tareas = self.tareas()
+                for seccion, actividad in (("salidas", "predicacion"), ("exhibidores", "exhibidores")):
+                    visible = actividad == uso
+                    self.assertEqual(seccion in tareas, visible)
+                    self.assertEqual(permisos["edicion"][seccion], visible)
+                    self.assertEqual(permisos["creacion"][seccion], visible)
+                    estado = 200 if visible else 403
+                    self.assertEqual(self.client.get(f"/api/panel/{seccion}/").status_code, estado)
+                    self.assertEqual(self.client.get(f"/api/planillas/{actividad}/").status_code, estado)
+                r = self.client.get(self.editor, self.periodo)
+                self.assertEqual(r.status_code, 200 if uso == "predicacion" else 403)
+
+    def test_alta_rapida_exige_crear_en_exhibidores_y_ver_no_da_gestion(self):
+        cuenta = self.cuenta("turnos", "view_persona", "view_turnoexhibidor", "add_turnoexhibidor",
+                             "view_lugar", "add_lugar_predicacion", personal=False)
+        self.assertEqual(list(self.tareas()["lugares"]["usos"]), ["predicacion"])
+        datos = {**self.horario, "ubicaciones": [{"nuevo_lugar": "Parque de prueba"}]}
+        self.assertEqual(self.enviar(self.turnos, datos).status_code, 403)
+        self.assertFalse(TurnoExhibidor.objects.exists())
+        self.assertFalse(Lugar.objects.filter(nombre="Parque de prueba").exists())
+        cuenta.user_permissions.remove(Permission.objects.get(codename="add_lugar_predicacion"))
+        self.assertNotIn("lugares", self.tareas())
+        self.assertEqual(self.client.get(self.lugares).status_code, 403)
+        cuenta.user_permissions.add(Permission.objects.get(codename="add_lugar_exhibidores"))
+        self.assertEqual(self.enviar(self.turnos, datos).status_code, 201)
+        self.assertEqual(TurnoExhibidor.objects.get().lugar.uso, "exhibidores")
 
     def test_migracion_clasifica_por_referencias_y_conserva_lugares_sin_uso(self):
         Lugar.objects.update(uso="ambos")

@@ -83,11 +83,11 @@ Las relaciones con personas, lugares y territorios usados están protegidas fren
 
 ### Lugares de Predicación y de Exhibidores
 
-En **Administración → Predicación y mapa**, abrí **Lugares de Predicación** o **Lugares de Exhibidores**. Al crear un lugar se propone la actividad elegida. Si el mismo punto sirve para las dos, seleccioná **Ambas actividades** y guardalo una sola vez. Los lugares que crees al preparar un turno quedan asignados a Exhibidores.
+En **Administración → Predicación y mapa**, abrí **Lugares de Predicación** o **Lugares de Exhibidores**. Solo aparecen las listas que podés consultar. Cuando tenés permiso para crear en una sola actividad, el formulario la selecciona automáticamente. Si podés crear en las dos y el mismo punto sirve para ambas, elegí **Ambas actividades** y guardalo una sola vez. Los lugares que crees al preparar un turno quedan asignados a Exhibidores.
 
-El filtro **Compartidos** muestra los lugares de ambas actividades. **Todos** permite revisar el catálogo completo. La actualización clasifica los lugares ya registrados según sus salidas y turnos, incluidos los borradores. Los puntos sin referencias quedan en **Por clasificar**. Editá cada uno, elegí su **Uso** y guardá para habilitarlo en nuevas asignaciones.
+Los puntos **Compartidos** se pueden elegir desde cualquiera de las dos actividades. Si tenés acceso a ambas listas, también podés revisar **Todos** y **Por clasificar**. Este último filtro reúne los puntos anteriores sin referencias a salidas ni turnos. Para habilitarlos, editá cada uno, elegí su **Uso** y guardá.
 
-Cambiar el uso o desactivar el lugar conserva su vínculo con los programas existentes. Al elegir un lugar para una nueva salida o turno solo se ofrecen los activos de esa actividad y los compartidos. Ambos listados se administran con los permisos de **Lugares de encuentro**.
+Para cambiar el uso, clasificar un punto pendiente o editar un lugar compartido necesitás **Editar** en ambas actividades. Cambiar el uso o desactivar un lugar conserva su vínculo con los programas anteriores. Las nuevas salidas y turnos solo ofrecen los lugares activos de esa actividad y los compartidos.
 
 ## Usuarios, roles y permisos
 
@@ -97,6 +97,8 @@ Con una cuenta de superusuario activa y con acceso administrativo, abrí **Admin
 - En **Personas → Cuenta**, abrí el usuario vinculado. Si todavía no hay vínculo, podés seleccionar una cuenta existente sin ficha o crear una para esa persona. Las fichas externas, trasladadas u ocupadas no están disponibles para vínculos nuevos. Una ficha inactiva conserva su vínculo previo y no se puede elegir para uno nuevo.
 - En **Roles y permisos**, elegí **Crear rol** o **Editar**. La matriz corresponde a los grupos de permisos de Django. Los grupos de predicación, los nombramientos y las listas de habilitados se mantienen por separado. Las casillas suman permisos entre todos los roles y los permisos individuales de la cuenta. Al guardar un rol, el cambio afecta a todos sus usuarios.
 - **Cuenta activa** controla el ingreso, sin borrar el historial ni la ficha. **Acceso a Administración** habilita el panel según los permisos asignados. La gestión de superusuarios, permisos individuales y permisos fuera de la matriz sigue en **Configuración avanzada**. El editor integrado conserva esos permisos.
+
+En **Roles y permisos → Territorios y lugares**, configurá por separado **Lugares de Predicación** y **Lugares de Exhibidores**. Para elegir un punto al preparar una salida o turno alcanza con **Ver** en la fila correspondiente, además de los permisos del programa. Para agregar puntos nuevos, marcá **Crear**. Para modificar los existentes, marcá **Editar**. En estas filas, quitar **Ver** desmarca las demás acciones. Los permisos generales anteriores aparecen marcados en ambas filas. Si restringís una actividad, revisá también los demás roles y permisos individuales de la cuenta.
 
 **Publicar** permite publicar y modificar lo ya publicado en reuniones, salidas, turnos de exhibidores, limpieza, agasajo y anuncios. Para preparar reuniones sin publicarlas, otorgá **Ver** en Personas y **Ver**, **Crear** y **Editar** en Reuniones, Partes del programa, Personas asignadas a partes y Audio, video y acomodadores. Revisá que ningún otro rol ni permiso individual conceda la publicación. Retirar programas, quitar componentes de borradores y consultar información privada tienen permisos específicos. **Eliminar** concede el permiso de eliminación de Django, sujeto a las restricciones de cada registro.
 
