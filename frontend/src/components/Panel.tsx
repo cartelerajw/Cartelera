@@ -10,6 +10,7 @@ import { devolverFocoEdicion } from "../lib/focoEdicion";
 import { firmaFormulario } from "../lib/cambiosEdicion";
 import { fechaLegible, obtener } from "../lib/cartelera";
 import type { Permisos } from "../lib/cartelera";
+import { resumenAvance, type Avance } from "../lib/avanceReuniones";
 import { accesosLugar, actividadesLugar, type ActividadLugar, type PermisosLugar } from "../lib/lugares";
 
 import { BotonEditar, RenglonAdministrativo } from "./RenglonAdministrativo";
@@ -58,6 +59,7 @@ export interface Registro {
   version: string;
   pdf_nombre?: string;
   version_publicacion?: string;
+  avance?: Avance;
   previstos?: number[];
   trasladada?: boolean;
   cuenta_vinculada?: boolean;
@@ -107,7 +109,7 @@ export function Panel({
   onCerrar?: () => void;
   onGuardado?: () => void;
   onVerBorradores?: () => void;
-  onEditarBorrador?: (registro: Registro | "nuevo") => void;
+  onEditarBorrador?: (registro: Registro | "nuevo", completarPendientes?: boolean) => void;
   permisos?: Permisos | null;
 } = {}) {
   const focoRetorno = useRef<{
@@ -1181,9 +1183,9 @@ export function Panel({
                         const marcado = e.target.checked;
                         setSeleccionBorradores((ids) => marcado ? [...ids, r.id] : ids.filter((id) => id !== r.id));
                       }} />
-                    <span>{r.titulo}</span>
+                    <span>{tituloBorrador(r)}</span>
                   </label>
-                ) : r.titulo}
+                ) : tituloBorrador(r)}
                 editando={edicion !== null && edicion.id === r.id}
                 acciones={
                   (lugares ? lugares.puedeEditar(r.datos.uso) : tarea.editar) && (puedePublicar || r.datos.estado === "borrador") && (tarea.id === "anuncios" || tarea.id === "nombramientos" ? (
@@ -1204,28 +1206,31 @@ export function Panel({
                     Ver personas de {r.titulo}
                   </button> : tarea.id === "nombramientos" ? null :
                   <>
-                    {r.contexto && <p className="ayuda">{r.contexto}</p>}
-                    <dl className="admin-valores">
-                      {lista.campos
-                        .filter((c) => !c.privado && (tarea.id !== "lugares" || c.nombre !== "uso"))
-                        .map((c) => (
-                          <div key={c.nombre}>
-                            <dt>{c.etiqueta}</dt>
-                            <dd>{tarea.id === "anuncios" && c.nombre === "documento" && r.pdf_nombre
-                              ? `PDF adjunto: ${r.pdf_nombre}` : mostrarValor(c, r.datos[c.nombre])}</dd>
-                          </div>
-                        ))}
-                    </dl>
-                    {tarea.reutilizar && (
-                      <button
-                        type="button"
-                        disabled={!!edicion}
-                        className="enlace-boton"
-                        onClick={() => usarBase(r)}
-                      >
-                        Usar como base
-                      </button>
-                    )}
+                    {r.contexto && !r.avance && <p className="ayuda">{r.contexto}</p>}
+                    <AvanceReunion avance={r.avance} disabled={guardando || !!edicion}
+                      completar={tarea.editar && onEditarBorrador ? () => onEditarBorrador(r, true) : undefined}>
+                      <dl className="admin-valores">
+                        {lista.campos
+                          .filter((c) => !c.privado && (tarea.id !== "lugares" || c.nombre !== "uso"))
+                          .map((c) => (
+                            <div key={c.nombre}>
+                              <dt>{c.etiqueta}</dt>
+                              <dd>{tarea.id === "anuncios" && c.nombre === "documento" && r.pdf_nombre
+                                ? `PDF adjunto: ${r.pdf_nombre}` : mostrarValor(c, r.datos[c.nombre])}</dd>
+                            </div>
+                          ))}
+                      </dl>
+                      {tarea.reutilizar && (
+                        <button
+                          type="button"
+                          disabled={!!edicion}
+                          className="enlace-boton"
+                          onClick={() => usarBase(r)}
+                        >
+                          Usar como base
+                        </button>
+                      )}
+                    </AvanceReunion>
                   </>
                 }
               >
@@ -1462,6 +1467,44 @@ function CampoEditor({
         </p>
       )}
     </div>
+  );
+}
+
+function tituloBorrador(r: Registro) {
+  if (!r.avance) return r.titulo;
+  const titulo = String(r.datos.titulo || "");
+  return <>{fechaLegible(String(r.datos.fecha))} · {String(r.datos.hora).slice(0, 5)}
+    {titulo && titulo !== "Vida y Ministerio Cristianos" && <small className="titulo-borrador">{titulo}</small>}
+  </>;
+}
+
+function AvanceReunion({ avance, completar, disabled, children }: {
+  avance?: Avance;
+  completar?: () => void;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  if (!avance) return children;
+  const { estado, pendientes } = resumenAvance(avance);
+  return (
+    <>
+      <div className="avance-reunion">
+        <div>
+          <strong>{estado}</strong>
+          {avance.total > 0 && <> · {avance.asignados} de {avance.total} puestos asignados</>}
+          {pendientes && <div className="ayuda">Por asignar · {pendientes}</div>}
+        </div>
+        {pendientes && completar && (
+          <button type="button" className="boton secundario" disabled={disabled} onClick={completar}>
+            Completar pendientes
+          </button>
+        )}
+      </div>
+      <details>
+        <summary>Datos de la reunión</summary>
+        {children}
+      </details>
+    </>
   );
 }
 

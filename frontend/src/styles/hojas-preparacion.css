@@ -35,6 +35,18 @@
 .hoja-apoyo-breve summary { grid-column: 1 / -1; }
 .modo-preparacion button[aria-pressed="true"] { font-weight: 700; border-color: #806600; }
 .barra-editor .puestos-necesarios-editor { align-items: center; margin-top: .25rem; }
+.avance-reunion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  margin-block: .5rem;
+}
+.avance-reunion + details > summary { font-size: .9rem; cursor: pointer; }
+.avance-reunion + details { margin: .25rem 0 0; }
+.titulo-borrador { display: block; font-weight: normal; }
+.avance-reunion .boton { max-width: 100%; white-space: normal; }
 .elegir-base-reunion { display: grid; justify-items: start; gap: .55rem; min-width: 0; }
 .elegir-base-reunion select { width: 100%; min-width: 0; }
 .elegir-base-reunion p { margin: .1rem 0; }

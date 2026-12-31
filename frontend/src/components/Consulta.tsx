@@ -79,6 +79,9 @@ export function Consulta({
     grupo?: number;
     horario?: Horario;
     soloBorradores?: boolean;
+    desdeBorradores?: boolean;
+    completarPendientes?: boolean;
+    loteGuia?: number[];
     soloBajas?: boolean;
   } | null>(null);
   const tareas: Partial<Record<Seccion, string>> = {
@@ -123,6 +126,10 @@ export function Consulta({
       });
   }
   function cerrarEdicion() {
+    if (edicion?.desdeBorradores) {
+      setEdicion({ tarea: "reuniones", tipo: "entre_semana", soloBorradores: true });
+      return;
+    }
     setEdicion(null);
     setRevision((r) => r + 1);
     if (edicion?.soloBorradores)
@@ -370,7 +377,7 @@ export function Consulta({
             )}
             {seccion === "entre-semana" && puedeCrear && (
               <ImportarSemanasGuia actualizar={() => setRevision(r => r + 1)}
-                editar={puedeEditar ? id => setEdicion({ tarea: "reuniones", tipo: "entre_semana", registro: id }) : undefined} />
+                editar={puedeEditar ? (id, loteGuia) => setEdicion({ tarea: "reuniones", tipo: "entre_semana", registro: id, loteGuia }) : undefined} />
             )}
             {permisos?.administracion && puedeCrear &&
               (seccion === "entre-semana" || seccion === "reunion-publica" || seccion === "predicacion" || seccion === "exhibidores") &&
@@ -444,6 +451,9 @@ export function Consulta({
               integrado
               tipo={edicion.tipo || tipoPagina}
               registroInicial={edicion.registro}
+              completarPendientes={edicion.completarPendientes}
+              desdeBorradores={edicion.desdeBorradores}
+              loteGuia={edicion.loteGuia}
               nuevoInicial={edicion.nuevo}
               elegirBaseInicial={edicion.elegirBase}
               volver={cerrarEdicion}
@@ -464,10 +474,12 @@ export function Consulta({
               contexto={edicion}
               onVerBorradores={seccion === "exhibidores" && puedeEditar
                 ? () => setEdicion({ tarea: "exhibidores", soloBorradores: true }) : undefined}
-              onEditarBorrador={["reuniones", "salidas"].includes(edicion.tarea) ? (r) => {
+              onEditarBorrador={["reuniones", "salidas"].includes(edicion.tarea) ? (r, completarPendientes) => {
                 setEdicion({
                   tarea: edicion.tarea,
                   tipo: edicion.tipo,
+                  desdeBorradores: edicion.soloBorradores && edicion.tipo === "entre_semana" && r !== "nuevo",
+                  completarPendientes,
                   nuevo: r === "nuevo",
                   registro: r === "nuevo" ? undefined : r.id,
                   fecha: r === "nuevo" ? periodo.desde : String(r.datos.fecha),

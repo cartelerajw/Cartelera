@@ -146,6 +146,9 @@ def documento(obj, user=None):
             "usa_imagenes",
         ],
     )
+    # El orden de Parte y Asignacion está definido en los modelos. Usar all()
+    # conserva ese orden y permite reutilizar la precarga del panel de borradores.
+    partes = list(obj.partes.all())
     datos["partes"] = [
         dict(
             model_to_dict(
@@ -160,15 +163,23 @@ def documento(obj, user=None):
                 ],
             ),
             id=p.pk,
-            asignaciones=list(
-                p.asignaciones.order_by("pk").values(
-                    "id", "rol", "persona", "requerido", "orador_externo"
-                )
-            ),
+            asignaciones=[
+                {
+                    "id": a.pk,
+                    "rol": a.rol,
+                    "persona": a.persona_id,
+                    "requerido": a.requerido,
+                    "orador_externo": a.orador_externo,
+                }
+                for a in p.asignaciones.all()
+            ],
         )
-        for p in obj.partes.order_by("orden", "pk")
+        for p in partes
     ]
-    datos["apoyos"] = list(obj.apoyos.order_by("funcion").values("funcion", "persona"))
+    datos["apoyos"] = [
+        {"funcion": a.funcion, "persona": a.persona_id}
+        for a in sorted(obj.apoyos.all(), key=lambda a: a.funcion)
+    ]
     datos["estado"] = obj.estado
     datos["id"] = obj.pk
     # La versión cubre el secreto para detectar conflictos, sin ofrecer un hash
@@ -178,7 +189,7 @@ def documento(obj, user=None):
         json.dumps(
             {
                 **datos,
-                "ordenes": list(obj.partes.order_by("pk").values_list("pk", "orden")),
+                "ordenes": sorted((p.pk, p.orden) for p in partes),
             },
             default=str,
             sort_keys=True,
@@ -272,11 +283,21 @@ def lista(request):
     locales = set(Integrante.objects.filter(
         activo=True, grupo__activo=True
     ).values_list("persona_id", flat=True)) if tipo == "publica" else set()
+    reuniones = Reunion.objects.filter(tipo=tipo)
+    # El recorrido cronológico debe incluir también los borradores que ya no
+    # aparecen entre las 100 reuniones recientes.
+    recorrido = {}
+    if tipo == "entre_semana" and permitido(request.user, Reunion, "change"):
+        recorrido["borradores"] = list(
+            reuniones.filter(estado="borrador")
+            .order_by("fecha", "hora", "pk")
+            .values("id", "fecha", "hora")
+        )
     return Response(
         {
+            **recorrido,
             "registros": list(
-                Reunion.objects.filter(tipo=tipo)
-                .order_by("-fecha", "-pk")
+                reuniones.order_by("-fecha", "-pk")
                 .values("id", "fecha", "hora", "titulo", "estado")[:100]
             ),
             "personas": list(

@@ -1,0 +1,20 @@
+.coincidencias-reunion:empty { position: absolute; }
+.coincidencia-persona,
+.coincidencias-reunion:not(:empty) {
+  width: 100%;
+  min-width: 0;
+  border-inline-start: .25rem solid #b08129;
+  padding-inline-start: .6rem;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.coincidencia-persona { display: block; margin-top: .25rem; }
+.barra-editor .coincidencias-reunion details { margin: 0; }
+.coincidencias-reunion summary { cursor: pointer; padding-block: .6rem; }
+.coincidencias-reunion ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  max-height: 20vh;
+  overflow-y: auto;
+}
+.coincidencias-reunion li + li { margin-top: .25rem; }

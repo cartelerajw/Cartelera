@@ -11,6 +11,16 @@
 
 Si ya existe un programa de Vida y Ministerio en la semana, incluso en otra fecha, el lote excluye esa semana. Si alguien crea un programa mientras revisás el PDF, se detiene el lote completo para que puedas volver a analizarlo. Ningún registro se reemplaza.
 
+## Completar las semanas
+
+En **Ver borradores** las reuniones aparecen en orden de fecha y hora. Cada una muestra los puestos asignados sobre el total y separa los pendientes en necesarios, opcionales y sin clasificar. **Completa** indica que todos los puestos de las partes tienen participante. Las funciones de apoyo y la revisión para publicar se comprueban por separado.
+
+La Guía indica los puestos de cada parte. Al importar, quedan **sin clasificar** hasta que alguien indique si son necesarios u opcionales.
+
+**Completar pendientes** te lleva al primer puesto vacío. **Guardar y continuar** guarda el borrador y abre el siguiente en la fecha indicada. Si el programa ya está guardado, elegí **Continuar**. Si falla el guardado, permanecés en la misma reunión con los cambios a la vista. Cuando entrás desde **Asignar participantes** al terminar la importación, el recorrido se limita a las semanas de ese lote.
+
+Si una persona tiene otra reunión, una salida de Predicación o un turno de Exhibidores en el mismo horario, se muestra un aviso bajo su nombre y en la barra del editor. Podés guardar igual. Se comprueba el horario de la reunión completa, incluidos los participantes de apoyo. Solo se consultan actividades publicadas y los borradores a los que tenés acceso. Si faltan duraciones, se suman los minutos conocidos. Para una salida sin hora de fin se comprueba únicamente el inicio.
+
 ## Si el guardado demora o se corta la conexión
 
 Mientras se guardan las semanas, la pantalla muestra cuántos borradores pediste y, a partir de los cinco segundos, el tiempo transcurrido. Se guardan todos juntos. Si falla alguna semana, se revierte el lote completo.

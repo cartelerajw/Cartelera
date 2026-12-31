@@ -1,0 +1,180 @@
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.db import connection
+from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
+
+from congregacion.models import Persona
+from predicacion.models import Lugar, Salida, SeguimientoExhibidor, TurnoExhibidor
+from reuniones.models import Apoyo, Asignacion, Parte, Reunion
+
+
+class CoincidenciasTests(TestCase):
+    ruta = "/api/editores/reuniones/coincidencias/"
+    fecha = "2027-03-02"
+
+    def setUp(self):
+        self.usuario = get_user_model().objects.create_user("editor_ficticio")
+        self.permitir(
+            "view_persona", "view_reunion", "change_reunion",
+            "view_parte", "view_asignacion", "view_apoyo",
+        )
+        self.client.force_login(self.usuario)
+        self.persona = Persona.objects.create(nombre="Persona ficticia")
+        self.otra = Persona.objects.create(nombre="Persona ficticia")
+        self.datos = {
+            "fecha": self.fecha, "hora": "19:30", "duracion_minutos": 90,
+            "personas": [self.persona.pk], "reunion": None,
+        }
+
+    def permitir(self, *permisos):
+        self.usuario.user_permissions.add(*Permission.objects.filter(codename__in=permisos))
+
+    def consultar(self, **cambios):
+        return self.client.post(self.ruta, {**self.datos, **cambios}, content_type="application/json")
+
+    def avisos(self, **cambios):
+        respuesta = self.consultar(**cambios)
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        return respuesta.json()["coincidencias"]
+
+    def reunion(self, hora="19:00", minutos=60, estado="borrador"):
+        reunion = Reunion.objects.create(
+            fecha=self.fecha, hora=hora, tipo="publica", titulo="Programa de prueba",
+            acceso_virtual="PRIVADO", estado=estado,
+        )
+        parte = Parte.objects.create(reunion=reunion, orden=1, duracion_minutos=minutos)
+        Asignacion.objects.create(parte=parte, persona=self.persona, rol="Lector")
+        return reunion
+
+    def turno(self, estado="publicado"):
+        turno = TurnoExhibidor.objects.create(
+            fecha=self.fecha, inicio="19:30", fin="20:00", estado=estado,
+            lugar=Lugar.objects.create(nombre="Punto de prueba", enlace="PRIVADO"),
+        )
+        turno.participantes.add(self.persona)
+        return turno
+
+    def test_sesion_permisos_csrf_y_metodo(self):
+        self.assertEqual(self.client.get(self.ruta).status_code, 405)
+        protegido = Client(enforce_csrf_checks=True)
+        protegido.force_login(self.usuario)
+        self.assertEqual(
+            protegido.post(self.ruta, self.datos, content_type="application/json").status_code,
+            403,
+        )
+        self.client.logout()
+        self.assertEqual(self.consultar().status_code, 403)
+        self.client.force_login(self.usuario)
+        self.usuario.user_permissions.remove(Permission.objects.get(codename="change_reunion"))
+        self.assertEqual(self.consultar().status_code, 403)
+        self.permitir("add_reunion")
+        self.assertEqual(self.consultar().status_code, 200)
+        self.usuario.user_permissions.remove(Permission.objects.get(codename="view_persona"))
+        self.assertEqual(self.consultar().status_code, 403)
+
+    def test_validacion(self):
+        for datos in (
+            {"fecha": "2027-02-30"}, {"hora": "25:30"}, {"duracion_minutos": -1},
+            {"duracion_minutos": 999999}, {"personas": [0]}, {"personas": [2**63]},
+            {"personas": [1] * 201}, {"reunion": -1}, {"notas": "campo desconocido"},
+        ):
+            with self.subTest(datos=datos):
+                self.assertEqual(self.consultar(**datos).status_code, 400)
+        self.assertEqual(self.avisos(personas=[]), [])
+
+    def test_programa_completo_apoyos_sin_duplicados_ni_datos_privados(self):
+        reunion = self.reunion(minutos=10)
+        Parte.objects.create(reunion=reunion, orden=2, tipo_actividad="informativa")
+        parte = Parte.objects.create(reunion=reunion, orden=3, duracion_minutos=50)
+        Asignacion.objects.create(parte=parte, persona=self.persona, rol="Lector")
+        Apoyo.objects.create(reunion=reunion, persona=self.persona, funcion="audio")
+        Apoyo.objects.create(reunion=reunion, persona=self.otra, funcion="video")
+        self.reunion(estado="cancelado")
+        personas = [self.persona.pk, self.otra.pk, self.persona.pk]
+        respuesta = self.consultar(personas=personas)
+        self.assertIn("no-store", respuesta["Cache-Control"])
+        self.assertEqual(respuesta.json(), {"coincidencias": [
+            {
+                "persona": pk, "actividad": "Reunión", "fecha": self.fecha,
+                "inicio": "19:00", "fin": "20:00", "estado": "borrador",
+            }
+            for pk in (self.persona.pk, self.otra.pk)
+        ]})
+        self.assertEqual(self.avisos(reunion=reunion.pk, personas=personas), [])
+
+    def test_publicados_visibles_y_borradores_segun_responsabilidad(self):
+        for estado in ("publicado", "borrador", "cancelado"):
+            Salida.objects.create(
+                fecha=self.fecha, hora="19:45", conductor=self.otra, auxiliar=self.persona,
+                estado=estado, notas="PRIVADO",
+            )
+            self.turno(estado)
+        self.assertEqual(self.avisos(), [
+            {
+                "persona": self.persona.pk, "actividad": "Exhibidores", "fecha": self.fecha,
+                "inicio": "19:30", "fin": "20:00", "estado": "publicado",
+            },
+            {
+                "persona": self.persona.pk, "actividad": "Predicación", "fecha": self.fecha,
+                "inicio": "19:45", "fin": None, "estado": "publicado",
+            },
+        ])
+        self.permitir("view_salida", "view_turnoexhibidor")
+        self.assertEqual(len(self.avisos()), 2)
+        self.permitir("change_salida", "add_turnoexhibidor")
+        self.assertEqual(
+            [a["actividad"] for a in self.avisos() if a["estado"] == "borrador"],
+            ["Predicación"],
+        )
+        self.permitir("view_lugar_exhibidores")
+        self.assertEqual(len(self.avisos()), 4)
+
+    def test_cuenta_solo_quienes_se_esperan_en_el_turno(self):
+        turno = self.turno()
+        cambio = SeguimientoExhibidor.objects.create(
+            turno=turno, persona=self.persona, ausente=True, sustituto=self.otra,
+        )
+        personas = [self.persona.pk, self.otra.pk]
+        self.assertEqual([a["persona"] for a in self.avisos(personas=personas)], [self.otra.pk])
+        cambio.sustituto = None
+        cambio.save()
+        self.assertEqual(self.avisos(personas=personas), [])
+
+    def test_consultas_no_crecen_por_programa_ni_participante(self):
+        self.reunion()
+        self.turno()
+        with CaptureQueriesContext(connection) as consultas:
+            self.assertEqual(len(self.avisos()), 2)
+        for _ in range(3):
+            self.reunion()
+            SeguimientoExhibidor.objects.create(
+                turno=self.turno(), persona=self.persona, ausente=True, sustituto=self.otra,
+            )
+        with self.assertNumQueries(len(consultas)):
+            self.assertEqual(len(self.avisos(personas=[self.persona.pk, self.otra.pk])), 8)
+
+    def test_intervalos_contiguos_y_salidas_sin_hora_final(self):
+        self.reunion(hora="18:30")
+        self.reunion(hora="21:00")
+        for hora in ("19:29", "19:30", "20:59", "21:00"):
+            Salida.objects.create(fecha=self.fecha, hora=hora, conductor=self.persona, estado="publicado")
+        self.assertEqual([a["inicio"] for a in self.avisos()], ["19:30", "20:59"])
+        self.assertEqual([a["inicio"] for a in self.avisos(duracion_minutos=None)], ["19:30"])
+
+    def test_duracion_incompleta_usa_solo_minutos_conocidos(self):
+        reunion = self.reunion(minutos=None)
+        self.assertEqual(self.avisos(), [])
+        self.assertEqual(len(self.avisos(hora="19:00", duracion_minutos=None)), 1)
+        Parte.objects.create(reunion=reunion, orden=2, duracion_minutos=45)
+        self.assertEqual([a["fin"] for a in self.avisos(duracion_minutos=None)], [None])
+        self.assertEqual(self.avisos(hora="19:45"), [])
+
+    def test_medianoche_en_ambas_direcciones(self):
+        reunion = self.reunion(hora="23:30", minutos=60, estado="publicado")
+        siguiente = "2027-03-03"
+        Salida.objects.create(fecha=siguiente, hora="00:10", conductor=self.persona, estado="publicado")
+        avisos = self.avisos(fecha=siguiente, hora="00:05", duracion_minutos=None)
+        self.assertEqual([(a["fecha"], a["fin"]) for a in avisos], [(self.fecha, "00:30")])
+        avisos = self.avisos(hora="23:30", duracion_minutos=60, reunion=reunion.pk)
+        self.assertEqual([(a["fecha"], a["inicio"]) for a in avisos], [(siguiente, "00:10")])

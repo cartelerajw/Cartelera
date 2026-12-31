@@ -5,7 +5,7 @@ import { altaConfirmada, comprobarGuia, enviarGuia, RechazoGuia, type Alta, type
 import { useGuia, type Semana } from "./ImportadorGuia";
 import "./ImportarSemanasGuia.css";
 
-type Acciones = { actualizar: () => void; editar?: (id: number) => void };
+type Acciones = { actualizar: () => void; editar?: (id: number, loteGuia: number[]) => void };
 type Opciones = { incluir?: boolean; fecha?: string; hora?: string };
 type Fase = "inicio" | "guardando" | "comprobando" | "pendiente" | "revisar";
 const pausasConsulta = [0, 1500, 4000];
@@ -177,7 +177,7 @@ function DialogoGuia({ actualizar, editar, cerrar }: Acciones & { cerrar: () => 
         {alta.programas.map(p => <div key={p.id} className="guia-creada">
           <span>{fechaLegible(p.fecha)}</span>
           {editar && <button type="button" className="enlace-boton"
-            onClick={() => { dialogo.current?.close(); editar(p.id); }}>Asignar participantes</button>}
+            onClick={() => { dialogo.current?.close(); editar(p.id, alta.programas.map(programa => programa.id)); }}>Asignar participantes</button>}
         </div>)}
       </> : <>
         <div hidden={!!resultado}>

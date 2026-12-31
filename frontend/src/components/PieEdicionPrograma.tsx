@@ -1,7 +1,10 @@
-export function PieEdicionPrograma({ estado, guardar, revisar, puedePublicar }: {
+import type { ReactNode } from "react";
+
+export function PieEdicionPrograma({ estado, guardar, continuar, revisar, puedePublicar }: {
   puedePublicar: boolean;
   estado: string;
   guardar?: () => void;
+  continuar?: ReactNode;
   revisar: () => void;
 }) {
   return (
@@ -13,6 +16,7 @@ export function PieEdicionPrograma({ estado, guardar, revisar, puedePublicar }: 
             Guardar cambios
           </button>
         )}
+        {continuar}
         <button type="button" aria-label={puedePublicar ? "Revisar para publicar desde el final de la hoja" : "Vista previa desde el final de la hoja"} onClick={revisar}>
           {puedePublicar ? "Revisar para publicar" : "Vista previa"}
         </button>

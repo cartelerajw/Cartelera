@@ -580,6 +580,24 @@ def version_publicacion(obj):
     return documento(obj)["version"]
 
 
+def avance_reunion(reunion):
+    asignados = 0
+    pendientes = {True: 0, False: 0, None: 0}
+    for parte in reunion.partes.all():
+        for puesto in parte.asignaciones.all():
+            if puesto.persona_id is not None or puesto.orador_externo:
+                asignados += 1
+            else:
+                pendientes[puesto.requerido] += 1
+    return {
+        "total": asignados + sum(pendientes.values()),
+        "asignados": asignados,
+        "necesarios_pendientes": pendientes[True],
+        "opcionales_pendientes": pendientes[False],
+        "sin_clasificar_pendientes": pendientes[None],
+    }
+
+
 @never_cache
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
@@ -811,11 +829,13 @@ def lista(request, nombre):
         qs = qs.prefetch_related(Prefetch(
             "integrante_set", queryset=pertenencias_editables(), to_attr="pertenencias_panel"
         ))
+    borradores_vm = False
     if nombre in PUBLICACION_LOTE and request.query_params.get("estado") == "borrador":
         modulo(request, nombre, "change")
         qs = qs.filter(estado="borrador")
         if config[0] is Reunion and "tipo" in request.query_params:
             qs = qs.filter(tipo=request.query_params["tipo"])
+            borradores_vm = request.query_params["tipo"] == "entre_semana"
     if config[0] is Anuncio:
         if request.query_params.get("estado") == "cancelado":
             modulo(request, nombre, "change")
@@ -858,6 +878,9 @@ def lista(request, nombre):
         qs = ordenar_personas(qs, request.query_params.get("orden", "nombre"))
     elif config[0] is Congregacion:
         qs = qs.order_by("nombre", "pk")
+    elif borradores_vm:
+        # El avance y la versión de publicación usan los mismos puestos de la página.
+        qs = qs.order_by("fecha", "hora", "pk").prefetch_related("partes__asignaciones", "apoyos")
     else:
         qs = qs.order_by("-pk")
     try:
@@ -880,9 +903,14 @@ def lista(request, nombre):
             if obj.lugar_id and str(obj.lugar_id) not in conocidos:
                 opciones.append({"valor": str(obj.lugar_id), "etiqueta": obj.lugar.nombre, "inactiva": True})
                 conocidos.add(str(obj.lugar_id))
+    incluir_avance = borradores_vm and request.user.has_perms(
+        ["reuniones.view_parte", "reuniones.view_asignacion"]
+    )
     registros = []
     for obj in page:
         fila = registro(obj, config, request.user, incluir_version_publicacion=True)
+        if incluir_avance:
+            fila["avance"] = avance_reunion(obj)
         if incluir_equipo and obj.estado == "publicado":
             fila["previstos"] = [p.pk for p in obj.previstos()]
         registros.append(fila)

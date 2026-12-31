@@ -3,6 +3,8 @@ import { OradorPublica } from "./OradorPublica";
 import { coincideRolPublica } from "../lib/programaPublica";
 import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
 import { PieEdicionPrograma } from "./PieEdicionPrograma";
+import { ProveedorCoincidencias, CoincidenciasReunion } from "./CoincidenciasReunion";
+import { siguienteBorrador, type Borrador } from "../lib/avanceReuniones";
 import { useEffect, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
 import {
@@ -17,7 +19,7 @@ import { colorSeccion, seccionesVida } from "../lib/presentacionReunion";
 import { Programa } from "./Programa";
 import { SelectorPersonaIntegrado as SelectorPersona } from "./SelectorPersonaIntegrado";
 import { ImportadorGuia } from "./ImportadorGuia";
-import { firmaReunion } from "../lib/cambiosEdicion";
+import { firmaReunion, horaComparable } from "../lib/cambiosEdicion";
 import { useRenglonPrograma } from "../lib/useRenglonPrograma";
 import { HojaVidaMinisterio } from "./HojaVidaMinisterio";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
@@ -56,6 +58,7 @@ export type Documento = {
   apoyos: { funcion: string; persona: number }[];
 };
 type Catalogo = {
+  borradores?: Borrador[];
   puede_acceso_virtual: boolean;
   registros: { id: number; fecha: string; titulo: string; estado: string }[];
   personas: Persona[];
@@ -90,6 +93,9 @@ export function EditorReunion({
   volver,
   integrado = false,
   registroInicial,
+  completarPendientes,
+  desdeBorradores,
+  loteGuia,
   puedePublicar = true,
   puedeRetirar = true,
   nuevoInicial = false,
@@ -100,6 +106,9 @@ export function EditorReunion({
   volver: () => void;
   integrado?: boolean;
   registroInicial?: number;
+  completarPendientes?: boolean;
+  desdeBorradores?: boolean;
+  loteGuia?: number[];
   puedePublicar?: boolean;
   puedeRetirar?: boolean;
   nuevoInicial?: boolean;
@@ -126,6 +135,7 @@ export function EditorReunion({
   const [origenId, setOrigenId] = useState("");
   const [revision, setRevision] = useState(0);
   const ultimoPuesto = useRef<PosicionPuesto | null>(null);
+  const enfocarAlAbrir = useRef(completarPendientes ? registroInicial : undefined);
   const [buscarPrograma, setBuscarPrograma] = useState("");
   const [estadoPrograma, setEstadoPrograma] = useState("");
   const [fechaDesde, setFechaDesde] = useState("");
@@ -236,21 +246,31 @@ export function EditorReunion({
     setMensaje("Semana preparada desde la Guía. Revisá el contenido y guardá los cambios para crear el borrador.");
     devolverFocoEdicion('#datos-programa-editor input[type="date"]');
   }
-  async function abrir(id: number, base = false) {
-    if (busy || !descartar()) return;
-    ultimoPuesto.current = null;
+  async function abrir(id: number, { base = false, siguiente }: { base?: boolean; siguiente?: Borrador } = {}) {
+    if (busy) return;
+    if (siguiente) {
+      if (dirty && !await enviar("borrador")) return;
+    } else if (!descartar()) return;
     setBusy(true);
     setError("");
     try {
       const d = await obtener<Documento>(`/api/editores/reuniones/${id}/`);
+      if (siguiente && (d.estado !== "borrador" || d.tipo !== tipo || d.fecha !== siguiente.fecha ||
+          horaComparable(d.hora) !== horaComparable(siguiente.hora))) {
+        setRevision(r => r + 1);
+        setError("El siguiente borrador cambió. Revisá los borradores disponibles antes de continuar.");
+        return;
+      }
       if (base && (d.tipo !== tipo || (elegirBaseInicial && (d.estado === "cancelado" || d.fecha >= fechaLocal())))) {
         setOrigenId("");
         setRevision(r => r + 1);
         setError("El programa elegido ya no está disponible como base. Elegí otro.");
         return;
       }
+      ultimoPuesto.current = null;
+      enfocarAlAbrir.current = siguiente?.id;
       guardado.current = base ? null : firmaReunion(d);
-      if (base) setMasOpciones(false);
+      if (base || siguiente) setMasOpciones(false);
       setDoc(
         base
           ? {
@@ -284,10 +304,11 @@ export function EditorReunion({
       setMensaje(
         base
           ? "Nueva copia independiente: completa otra fecha. El original permanece intacto."
-          : "",
+          : siguiente && dirty ? "Se guardó el borrador anterior." : "",
       );
     } catch (e) {
-      setError((e as Error).message);
+      if (siguiente) setRevision(r => r + 1);
+      setError((siguiente ? "No se pudo abrir el siguiente borrador. " : "") + (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -560,6 +581,21 @@ export function EditorReunion({
   const referencia = doc?.partes.find(
     (p) => p.seccion === "Encabezado" && p.tipo_actividad === "informativa",
   );
+  useEffect(() => {
+    if (!doc?.id || doc.id !== enfocarAlAbrir.current || !catalogo || busy) return;
+    enfocarAlAbrir.current = undefined;
+    if (doc.estado === "borrador" && puestosPendientes.length) enfocarPuesto(puestosPendientes[0]);
+    else enfocarBloque(zonaTrabajo.current);
+  }, [doc, catalogo, busy]);
+  const siguiente = tipo === "entre_semana" && !preview && doc?.id && doc.estado === "borrador" && catalogo?.borradores
+    ? siguienteBorrador({ id: doc.id, fecha: doc.fecha, hora: doc.hora }, catalogo.borradores, loteGuia)
+    : undefined;
+  const continuar = siguiente && (
+    <button type="button" onClick={() => void abrir(siguiente.id, { siguiente })}
+      title={`Abrir el borrador del ${fechaLegible(siguiente.fecha)} a las ${siguiente.hora.slice(0, 5)}`}>
+      {dirty ? "Guardar y continuar" : "Continuar"} · {siguiente.fecha.slice(5).split("-").reverse().join("/")}
+    </button>
+  );
   const horarios: string[] = [];
   let minutos: number | null = doc?.hora
     ? Number(doc.hora.slice(0, 2)) * 60 + Number(doc.hora.slice(3, 5))
@@ -617,7 +653,7 @@ export function EditorReunion({
           if (descartar()) volver();
         }}
       >
-        {integrado
+        {desdeBorradores ? "Volver a borradores" : integrado
           ? "Volver a la cartelera de esta sección"
           : "← Volver al panel"}
       </button>
@@ -660,7 +696,7 @@ export function EditorReunion({
             </select>
             <p>La copia conserva la estructura, los roles, la hora y las duraciones. Completá la nueva fecha y los participantes.</p>
             {opcionesBase}
-            <button type="button" className="boton" disabled={!origen} onClick={() => origen && void abrir(origen.id, true)}>
+            <button type="button" className="boton" disabled={!origen} onClick={() => origen && void abrir(origen.id, { base: true })}>
               {busy ? "Preparando copia…" : "Preparar copia"}
             </button>
           </fieldset>
@@ -764,7 +800,7 @@ export function EditorReunion({
                   <button disabled={busy} onClick={() => void abrir(r.id)}>
                     {!puedePublicar && r.estado !== "borrador" ? "Retirar o cancelar" : "Editar"}
                   </button>}
-                <button disabled={busy} onClick={() => void abrir(r.id, true)}>
+                <button disabled={busy} onClick={() => void abrir(r.id, { base: true })}>
                   Usar como base
                 </button>
               </div>
@@ -777,6 +813,7 @@ export function EditorReunion({
         </>
       )}
       {doc && tieneDocumento && (
+        <ProveedorCoincidencias doc={!soloRetiro && !preview && catalogo && tipo === "entre_semana" ? doc : null}>
         <fieldset disabled={busy}>
           <div
             ref={zonaTrabajo}
@@ -786,6 +823,7 @@ export function EditorReunion({
             aria-label="Guardar y revisar el programa"
           >
             <p role="status">
+              {tipo === "entre_semana" && doc.fecha && <strong>{doc.fecha.split("-").reverse().join("/")} · </strong>}
               {doc.estado} ·{" "}
               {dirty ? "Cambios sin guardar" : mensaje || (doc.id ? "Guardado" : "Aún no guardado")}
               {publicado && " · La versión publicada sigue visible"}
@@ -815,6 +853,7 @@ export function EditorReunion({
                   Guardar cambios
                 </button>
               )}
+              {continuar}
               {!soloRetiro && <button id="revisar-publicacion-reunion" onClick={() => void enviar("previsualizar")}>
                 {puedePublicar ? "Revisar para publicar" : "Vista previa"}
               </button>}
@@ -858,6 +897,7 @@ export function EditorReunion({
                 </select>
               </label>
             )}
+            {catalogo && tipo === "entre_semana" && <CoincidenciasReunion personas={catalogo.personas} />}
           </div>
           {preview && doc.estado !== "cancelado" && (
             <RevisionPublicacion revision={revisionPublicacion} corregir={Boolean(publicado)}
@@ -900,7 +940,7 @@ export function EditorReunion({
                 <ImportadorGuia onPreparado={prepararDesdeGuia} />
               )}
               <div className="acciones modo-preparacion no-imprimir"><button type="button" aria-pressed={!masOpciones} onClick={() => setMasOpciones(false)}>Preparar programa</button><button type="button" aria-pressed={masOpciones} onClick={() => setMasOpciones(true)}>Más opciones del programa</button></div>
-              {!masOpciones && catalogo ? <HojaPreparacionReunion onError={setError} doc={doc} personas={catalogo.personas} funciones={catalogo.funciones}
+              {!masOpciones && catalogo ? <HojaPreparacionReunion key={doc.id} onError={setError} doc={doc} personas={catalogo.personas} funciones={catalogo.funciones}
                 cambiar={cambiar} puedePrivado={catalogo.puede_acceso_virtual} quitarActividadNueva={quitarActividadNueva}
                 moverActividad={mover} /> : tipo === "entre_semana" && catalogo ? (
                 <HojaVidaMinisterio
@@ -1422,10 +1462,12 @@ export function EditorReunion({
               puedePublicar={puedePublicar}
               estado={dirty ? "Cambios sin guardar" : publicado ? "Publicado" : doc.id ? "Guardado" : "Aún no guardado"}
               guardar={publicado ? undefined : () => void enviar("borrador")}
+              continuar={continuar}
               revisar={() => void enviar("previsualizar")}
             />
           )}
         </fieldset>
+        </ProveedorCoincidencias>
       )}
       {tipo === "entre_semana" && preview && (
         <div className="vista-previa-hoja">

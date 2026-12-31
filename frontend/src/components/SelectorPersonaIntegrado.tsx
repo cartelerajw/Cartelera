@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { HistorialAsignaciones } from "./HistorialAsignaciones";
+import { useAvisoPersona } from "./CoincidenciasReunion";
 
 type Persona = { id: number; nombre: string; activo: boolean };
 export const normalizarNombre = (valor: string) =>
@@ -37,6 +38,7 @@ export function SelectorPersonaIntegrado({
   descripcion?: string;
 }) {
   const id = useId();
+  const avisoHorario = useAvisoPersona(valor);
   const input = useRef<HTMLInputElement>(null);
   const lista = useRef<HTMLUListElement>(null);
   const [abierto, setAbierto] = useState(false);
@@ -97,7 +99,7 @@ export function SelectorPersonaIntegrado({
           aria-autocomplete="list"
           aria-expanded={abierto}
           aria-controls={abierto ? `${id}-lista` : undefined}
-          aria-describedby={descripcion}
+          aria-describedby={avisoHorario ? [descripcion, `${id}-horario`].filter(Boolean).join(" ") : descripcion}
           aria-invalid={invalido}
           aria-activedescendant={
             abierto && opciones[activo]
@@ -168,6 +170,7 @@ export function SelectorPersonaIntegrado({
           {asignada.nombre}
         </span>
       )}
+      {avisoHorario && <small className="coincidencia-persona" id={`${id}-horario`}>{avisoHorario}</small>}
       {abierto && (
         <div className="persona-desplegable">
           <p className="ayuda" role="status">
