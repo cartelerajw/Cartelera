@@ -21,6 +21,7 @@ from . import editor_limites
 from . import importar_guia
 from . import coincidencias
 from . import historial_asignaciones
+from . import historial_cambios
 from predicacion.telefonos import consultar as telefonos_salida
 from predicacion import trabajo
 from .permisos import permisos
@@ -34,6 +35,7 @@ admin.site.index_title = "Administración"
 urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("panel/", views.inicio, name="panel"),
+    path("api/historial-cambios/", historial_cambios.consultar),
     path("api/editores/reuniones/", editor_reuniones.lista),
     path("api/editores/reuniones/guia/", importar_guia.analizar),
     path("api/editores/reuniones/coincidencias/", coincidencias.consultar),

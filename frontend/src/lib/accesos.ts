@@ -26,6 +26,14 @@ export type FilaAcceso = {
   acciones: Partial<Record<"ver" | "crear" | "editar" | "publicar" | "eliminar", string>>;
 };
 export type PermisoEspecial = { codigo: string; nombre: string; area: string };
+export type ProgramaAcceso = {
+  id: string;
+  nombre: string;
+  crear: string[];
+  editar: string[];
+  publicar: string;
+  retirar?: string;
+};
 export type DatosAcceso = {
   actual: number;
   usuarios: UsuarioAcceso[];
@@ -33,6 +41,7 @@ export type DatosAcceso = {
   roles: RolAcceso[];
   matriz: FilaAcceso[];
   especiales: PermisoEspecial[];
+  programas: ProgramaAcceso[];
 };
 export type CambioRol = Pick<RolAcceso, "nombre" | "permisos" | "version"> & { id: number | null };
 export const MAX_NOMBRE_ROL = 150;

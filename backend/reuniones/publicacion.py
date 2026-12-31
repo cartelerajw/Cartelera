@@ -41,7 +41,7 @@ def validar_puestos(partes):
         raise ValidationError([e["mensaje"] for e in errores])
 
 
-def auditar_clasificacion(user, puesto, anterior):
+def auditar_clasificacion(user, puesto, anterior, *, parte=None):
     nuevo = puesto.requerido
     if anterior == nuevo:
         return
@@ -56,6 +56,10 @@ def auditar_clasificacion(user, puesto, anterior):
             "clasificacion": {"anterior": anterior, "nuevo": nuevo},
         }
     ]
+    if parte is not None:
+        mensaje[0]["cartelera"] = {
+            "reunion": parte.reunion_id, "orden": parte.orden, "fecha": parte.reunion.fecha.isoformat(),
+        }
     LogEntry.objects.create(
         user_id=user.pk,
         content_type=ContentType.objects.get_for_model(puesto),

@@ -10,6 +10,7 @@ import { Portada } from "../components/Portada";
 import { IconoCabecera, NavegacionCabecera } from "../components/NavegacionCabecera";
 import { antesDeNavegar } from "../lib/useCambiosPendientes";
 const Accesos = lazy(() => import("../components/Accesos"));
+const HistorialCambios = lazy(() => import("../components/HistorialCambios").then(m => ({ default: m.HistorialCambios })));
 
 function leerPreferencia(clave: string) {
   try {
@@ -147,6 +148,8 @@ export function App() {
     </main>
   );
   const mapa = seccion === "territorios";
+  const parametros = new URLSearchParams(location.search);
+  const historial = parametros.get("historial") === "cambios";
   const cuenta = esDemostracionPages ? (
     <strong className="aviso-demostracion">Demostración · Datos ficticios</strong>
   ) : (
@@ -244,14 +247,14 @@ export function App() {
             <h1>Página no disponible</h1>
             <a href="#inicio">Volver al inicio</a>
           </section>
-        ) : seccion === "panel" && new URLSearchParams(location.search).has("accesos") ? (
+        ) : seccion === "panel" && (historial || parametros.has("accesos")) ? (
           !permisos && !errorSesion ? <p role="status">Comprobando permisos…</p> :
           permisos?.accesos ? (
-            <Suspense fallback={<p role="status">Cargando accesos…</p>}>
-              <Accesos />
+            <Suspense fallback={<p role="status">Cargando…</p>}>
+              {historial ? <HistorialCambios /> : <Accesos />}
             </Suspense>
           ) : <section>
-            <h1>Accesos</h1>
+            <h1>{historial ? "Historial de cambios" : "Accesos"}</h1>
             <p>Esta sección requiere una cuenta de superusuario.</p>
             <a href="/panel/">Volver a Administración</a>
           </section>

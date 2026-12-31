@@ -33,6 +33,7 @@
 .usuario-editor { margin-block: 1.25rem; }
 .usuarios-busqueda { margin: 1rem 0; justify-content: flex-start; }
 .usuarios-busqueda input { flex: 1 1 15rem; min-width: 0; max-width: 28rem; }
+.usuarios-busqueda select { min-width: 0; max-width: 100%; width: auto; }
 .usuarios-busqueda span,
 .usuarios-lista small,
 .usuario-editor small {
@@ -50,7 +51,7 @@
 }
 .usuarios-lista li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 6rem 4rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem auto;
   align-items: center;
   gap: .35rem 1rem;
   padding: .85rem 1rem;
@@ -114,9 +115,49 @@
 .usuario-editor details { margin-top: 1rem; }
 .usuario-editor h3 { margin: 1.5rem 0 .75rem; }
 .usuario-botones { justify-content: flex-end; margin-top: 1.5rem; }
+.acciones-cuenta, .resumen-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .85rem;
+  align-items: center;
+}
+.acciones-cuenta button { min-height: 2.75rem; }
+.acciones-cuenta button[aria-expanded="true"] { font-weight: bold; }
+.resumen-usuario {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: .7rem;
+  border: 1px solid var(--admin-borde);
+  border-radius: .7rem;
+  padding: .85rem 1rem;
+  background: var(--admin-papel);
+}
+.usuario-editor .resumen-usuario { margin-top: 1.25rem; }
+.resumen-encabezado { justify-content: space-between; }
+.resumen-usuario :is(p, dl) { margin-block: .4rem; }
+.resumen-usuario summary { padding-block: .5rem; color: var(--enlace-oscuro, #164f78); }
+.resumen-usuario details { margin: .3rem 0 0; }
+.resumen-usuario dl > div {
+  display: grid;
+  grid-template-columns: minmax(9rem, 30%) 1fr;
+  gap: .15rem 1rem;
+  padding-block: .4rem;
+  border-top: 1px solid var(--admin-borde);
+}
+.resumen-usuario dt { font-weight: 600; }
+.resumen-usuario dd { margin: 0; }
+.resumen-usuario .origen-permisos { font-size: .9rem; }
+.resumen-usuario .origen-permisos > div { grid-template-columns: 1fr 1fr; }
+.resumen-usuario .acceso-incompleto { border-left: .2rem solid #b78a30; padding-inline-start: .7rem; }
+.resumen-usuario .acceso-incompleto summary { font-weight: 600; }
+.alto-contraste .resumen-usuario summary { color: inherit; }
 @media (max-width: 44rem) {
   .usuarios-lista li { grid-template-columns: minmax(0, 1fr) auto; padding: .75rem; }
   .usuarios-lista li > span { grid-area: 1 / 2; }
+  .usuarios-lista li > div:nth-child(2), .acciones-cuenta { grid-column: 1 / -1; }
+  .usuarios-busqueda :is(input, select) { flex: 1 1 13rem; max-width: 100%; }
+  .resumen-usuario { padding: .75rem; }
+  .resumen-usuario :is(.acciones-programas, .origen-permisos) > div { grid-template-columns: minmax(0, 1fr); }
   .usuarios-lista button { justify-self: end; }
   .usuario-campos, .usuario-opciones { grid-template-columns: minmax(0, 1fr); }
   .accesos-pestanas button { flex: auto; padding: .7rem .3rem; }

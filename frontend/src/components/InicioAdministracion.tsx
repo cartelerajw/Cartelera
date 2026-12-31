@@ -16,7 +16,7 @@ const grupos = [
   {
     titulo: "Congregación",
     icono: "M15 21v-2a6 6 0 0 0-12 0v2 M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8 M16 4a4 4 0 0 1 0 7 M17 14q5 1 5 7",
-    ids: ["personas", "usuarios", "roles", "congregaciones", "nombramientos", "grupos", "integrantes", "precursores", "anuncios", "traslados"],
+    ids: ["personas", "usuarios", "roles", "historial", "congregaciones", "nombramientos", "grupos", "integrantes", "precursores", "anuncios", "traslados"],
   },
   {
     titulo: "Asignaciones",
@@ -34,6 +34,7 @@ const claves: Record<string, string> = {
   personas: "fichas nombres publicadores roles miembros hermanos contactos exhibidores",
   usuarios: "crear editar cuentas accesos contraseña clave vincular persona permisos roles",
   roles: "crear editar matriz accesos autorizaciones permisos por rol grupos usuarios",
+  historial: "auditoría usuario modificaciones permisos registro actividad",
   congregaciones: "directorio procedencia participantes externos",
   nombramientos: "roles cargos ancianos siervos ministeriales",
   integrantes: "cambiar grupo miembros",
@@ -90,6 +91,7 @@ export function InicioAdministracion({ tareas, permisos, abrirTarea, onGuardado 
   if (permisos?.accesos) accesos.push(
     { id: "usuarios", titulo: "Usuarios", href: "/panel/?accesos=usuarios" },
     { id: "roles", titulo: "Roles y permisos", href: "/panel/?accesos=roles" },
+    { id: "historial", titulo: "Historial de cambios", href: "/panel/?historial=cambios" },
   );
   if (permisos?.traslados) accesos.push({ id: "traslados", titulo: "Traslados de personas", href: "/admin/traslados/" });
   if (permisos?.edicion?.territorios && permisos.edicion.manzanas) {

@@ -1,8 +1,9 @@
 """Edición completa de reuniones: validación y persistencia atómicas."""
 
 import json
+from functools import partial
 
-from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
+from django.contrib.admin.models import ADDITION, CHANGE, DELETION
 from django.db import transaction
 from django.forms.models import model_to_dict
 from django.shortcuts import get_object_or_404
@@ -22,6 +23,7 @@ from reuniones.horarios import calcular
 from reuniones.privacidad import puede_consultar_acceso, comprobar_campo_privado
 from reuniones.publicacion import auditar_clasificacion, pendientes_puestos, validar_puestos
 from django.core.exceptions import ValidationError as ErrorDjango
+from .mensajes_historial import auditar
 from .panel import permitido, bloquear_edicion
 from .publicacion import exigir_publicacion
 
@@ -258,13 +260,27 @@ def vista_publica(datos):
     }
 
 
-def auditar(user, obj, flag):
-    LogEntry.objects.log_actions(
-        user_id=user.pk,
-        queryset=type(obj).objects.filter(pk=obj.pk),
-        action_flag=flag,
-        change_message="Editor integrado de reunión.",
-    )
+def _actualizar(obj, datos):
+    """Compara los campos validados con la fila bloqueada, antes de sobrescribirla."""
+    cambios = []
+    for campo, valor in datos.items():
+        if obj.pk and getattr(obj, campo) != valor:
+            cambios.append(campo)
+        setattr(obj, campo, valor)
+    return cambios
+
+
+def _cambio_puesto(puesto, datos):
+    # El cambio de clasificación tiene su propio registro en auditar_clasificacion.
+    anterior = (puesto.persona_id, puesto.orador_externo or None)
+    nuevo = (datos["persona"].pk if datos["persona"] else None, datos.get("orador_externo") or None)
+    campos = ["rol"] if puesto.pk and puesto.rol != datos["rol"] else []
+    if anterior == nuevo:
+        return ("editar" if puesto.pk else "crear"), campos
+    campos.append("persona")
+    if not any(nuevo):
+        return "vaciar", campos
+    return ("reemplazar" if any(anterior) else "asignar"), campos
 
 
 @never_cache
@@ -423,9 +439,12 @@ def procesar_programa(user, entrada, obj=None, *, solo_validar=False):
             # La cartelera pública también muestra los programas cancelados.
             exigir_publicacion(user, Reunion)
         # Estas acciones no deben guardar accidentalmente cambios pendientes.
-        obj.estado = "borrador" if accion == "retirar" else "cancelado"
+        estado = "borrador" if accion == "retirar" else "cancelado"
+        cambios = _actualizar(obj, {"estado": estado})
+        if not cambios:
+            return
         obj.save(update_fields=["estado"])
-        auditar(user, obj, CHANGE)
+        auditar(user, obj, CHANGE, evento=accion, campos=cambios, reunion=pk, fecha=obj.fecha)
         return
     if obj.estado == "cancelado":
         raise ValidationError(
@@ -519,53 +538,67 @@ def procesar_programa(user, entrada, obj=None, *, solo_validar=False):
             raise PermissionDenied(
                 "Faltan permisos para guardar actividades y asignaciones."
             )
-    for key, value in datos.items():
-        setattr(obj, key, value)
-    obj.estado = "publicado" if accion in ("publicar", "corregir") else "borrador"
+    datos["estado"] = "publicado" if accion in ("publicar", "corregir") else "borrador"
+    cambios_reunion = _actualizar(obj, datos)
     obj.full_clean()
     if solo_validar:
         return
     obj.save()
+    registrar = partial(auditar, user, reunion=obj.pk, fecha=obj.fecha)
     # Desplazar temporalmente evita colisiones de orden al intercambiar posiciones.
     offset = max([p.orden for p in anteriores.values()] + [len(partes)]) + 1
     for i, p in enumerate(anteriores.values()):
         Parte.objects.filter(pk=p.pk).update(orden=offset + i)
     for ident in puestos_quitados:
-        auditar(user, puestos[ident], DELETION)
-        puestos[ident].delete()
+        puesto = puestos[ident]
+        registrar(puesto, DELETION, evento="eliminar", orden=anteriores[puesto.parte_id].orden)
+        puesto.delete()
     for ident in quitados:
-        auditar(user, anteriores[ident], DELETION)
+        registrar(anteriores[ident], DELETION, evento="eliminar", orden=anteriores[ident].orden)
         anteriores[ident].delete()
     for i, p in enumerate(partes):
         asignaciones = p.pop("asignaciones")
         ident = p.pop("id", None)
-        parte = anteriores.get(ident) or Parte(reunion=obj)
-        for key, value in p.items():
-            setattr(parte, key, value)
-        parte.orden = i + 1
+        parte = anteriores.get(ident) or Parte()
+        parte.reunion = obj
+        # El desplazamiento temporal en SQL conservó el orden original en memoria.
+        cambios = _actualizar(parte, {**p, "orden": i + 1})
         parte.full_clean()
         parte.save()
-        auditar(user, parte, CHANGE if ident else ADDITION)
+        if not ident or cambios:
+            registrar(parte, CHANGE if ident else ADDITION, evento="editar" if ident else "crear",
+                      campos=cambios, orden=parte.orden)
         # Vaciar primero permite intercambiar personas sin violar unicidad.
         if ident:
             Asignacion.objects.filter(parte=parte).update(persona=None)
         for a in asignaciones:
             ident = a.pop("id", None)
-            puesto = puestos.get(ident) or Asignacion(parte=parte)
+            puesto = puestos.get(ident) or Asignacion()
+            puesto.parte = parte
+            evento, cambios = _cambio_puesto(puesto, a)
             requerido_anterior = puesto.requerido
             puesto.rol, puesto.persona = a["rol"], a["persona"]
             puesto.orador_externo = a.get("orador_externo") or None
             puesto.requerido = a["requerido"]
             puesto.full_clean()
             puesto.save()
-            auditar_clasificacion(user, puesto, requerido_anterior)
-            auditar(user, puesto, CHANGE if ident else ADDITION)
+            auditar_clasificacion(user, puesto, requerido_anterior, parte=parte)
+            if not ident or cambios:
+                registrar(puesto, CHANGE if ident else ADDITION, evento=evento,
+                          campos=cambios, orden=parte.orden)
     for funcion in apoyo_quitado:
-        auditar(user, viejos_apoyos[funcion], DELETION)
+        registrar(viejos_apoyos[funcion], DELETION, evento="eliminar")
         viejos_apoyos[funcion].delete()
     for a in apoyos:
+        anterior = viejos_apoyos.get(a["funcion"])
+        if anterior and anterior.persona_id == a["persona"].pk:
+            continue
         apoyo, creado = Apoyo.objects.update_or_create(
             reunion=obj, funcion=a["funcion"], defaults={"persona": a["persona"]}
         )
-        auditar(user, apoyo, ADDITION if creado else CHANGE)
-    auditar(user, obj, CHANGE if pk else ADDITION)
+        registrar(apoyo, ADDITION if creado else CHANGE, evento="asignar" if creado else "reemplazar",
+                  campos=["funcion", "persona"] if creado else ["persona"])
+    evento = accion
+    if accion == "borrador":
+        evento = "crear" if not pk else ("editar" if cambios_reunion else "guardar")
+    registrar(obj, CHANGE if pk else ADDITION, evento=evento, campos=cambios_reunion)

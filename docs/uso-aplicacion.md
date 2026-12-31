@@ -89,9 +89,25 @@ Los puntos **Compartidos** se pueden elegir desde cualquiera de las dos activida
 
 Para cambiar el uso, clasificar un punto pendiente o editar un lugar compartido necesitás **Editar** en ambas actividades. Cambiar el uso o desactivar un lugar conserva su vínculo con los programas anteriores. Las nuevas salidas y turnos solo ofrecen los lugares activos de esa actividad y los compartidos.
 
+## Historial de cambios
+
+En **Administración → Congregación → Historial de cambios**, los superusuarios con acceso administrativo pueden consultar quién guardó, publicó o modificó un registro. La lista empieza por los cambios más recientes y muestra la hora local de la congregación.
+
+1. En **Usuario o registro**, escribí el usuario que hizo el cambio, el nombre actual de la cuenta o del rol afectado o un identificador como `#123`. Para encontrar también las partes, asignaciones y apoyos que registraron el número de reunión, elegí **Reuniones** en **Área**.
+2. Combiná **Acción** (alta, modificación o eliminación) con **Desde** y **Hasta**. Las fechas incluyen ambos días y corresponden al momento del cambio. Pulsá **Buscar**.
+3. Abrí **Ver detalles** para consultar los campos afectados, los permisos concedidos o quitados y los cambios de rol, cuando estén disponibles. **Limpiar filtros** vuelve al historial completo.
+
+La vista incluye reuniones, predicación, exhibidores, tareas de organización, usuarios y roles. Cada semana importada desde la Guía se muestra una sola vez. Los registros anteriores y los de configuración avanzada pueden tener menos información. Los nombres de cuentas y roles son los actuales. Si el registro se eliminó, queda su número. El historial es de consulta y omite las contraseñas, las notas, los enlaces de acceso y los nombres de los participantes.
+
 ## Usuarios, roles y permisos
 
 Con una cuenta de superusuario activa y con acceso administrativo, abrí **Administración → Congregación**. También podés buscar «usuarios» o «roles» en el buscador de tareas.
+
+Para saber quién puede publicar reuniones, abrí **Usuarios** y elegí **Reuniones** y **Puede publicar**. Podés combinar esos filtros con el nombre de la cuenta, la persona o el rol. Los filtros por programa o acción solo incluyen cuentas activas que cumplen los requisitos del editor.
+
+Con **Permisos** junto al usuario podés ver qué puede hacer en Reuniones, Predicación, Exhibidores, Limpieza, Agasajo y Anuncios. El resumen distingue la publicación de programas nuevos de la publicación de programas existentes. Desplegá **Faltan permisos** para revisar una configuración incompleta o **Permisos asignados y su origen** para identificar qué aporta cada rol y qué se otorgó individualmente. Al editar la cuenta, el resumen refleja tu selección antes de guardar.
+
+En **Editar rol**, consultá **Usuarios con este rol**. Podés buscar una tarea o mostrar solo las filas con permisos marcados. Filtrar conserva la selección. Antes de guardar, abrí **Revisar permisos** para ver las casillas que cambiaron y qué usuarios ganarían o perderían acciones en los editores de programas. Si otro rol o un permiso individual conserva la acción, no se indica como perdida.
 
 - En **Usuarios**, creá una cuenta o elegí **Editar**. Podés buscar por usuario, nombre de persona o rol. Elegí la ficha por su nombre y número, asigná uno o varios roles y guardá. Una cuenta sin ficha también puede iniciar sesión. Al editar, dejá las dos contraseñas vacías para conservar la actual.
 - En **Personas → Cuenta**, abrí el usuario vinculado. Si todavía no hay vínculo, podés seleccionar una cuenta existente sin ficha o crear una para esa persona. Las fichas externas, trasladadas u ocupadas no están disponibles para vínculos nuevos. Una ficha inactiva conserva su vínculo previo y no se puede elegir para uno nuevo.

@@ -1,0 +1,71 @@
+.historial-cambios { overflow-wrap: anywhere; }
+.historial-filtros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: .8rem 1rem;
+  margin-block: 1.25rem;
+}
+.historial-filtros :is(label, input, select) {
+  min-width: 0;
+  width: 100%;
+}
+.historial-filtros :is(input, select) { font-weight: 400; }
+.historial-botones {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.historial-resultados { scroll-margin-top: 1rem; }
+.historial-resultados > nav { justify-content: center; margin-top: 1rem; }
+.historial-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: var(--admin-papel);
+  border: 1px solid var(--admin-borde);
+  border-radius: .7rem;
+}
+.historial-lista > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: .35rem 1.25rem;
+  padding: .8rem 1rem;
+}
+.historial-lista > li + li { border-top: 1px solid var(--admin-borde); }
+.historial-lista :is(time, small) {
+  display: block;
+  font-size: .9rem;
+  color: var(--texto-secundario-oscuro, #475b70);
+}
+.historial-cambios .historial-lista details { margin: 0; }
+.historial-lista summary {
+  width: fit-content;
+  padding-block: .6rem;
+  color: var(--enlace-oscuro, #164f78);
+}
+.historial-lista summary:hover { text-decoration: underline; }
+.historial-lista ul {
+  padding: .75rem 1rem .75rem 2rem;
+  border-radius: .5rem;
+  background: var(--admin-campo);
+}
+.historial-lista ul li + li { margin-top: .3rem; }
+.alto-contraste .historial-lista :is(time, summary) { color: inherit; }
+
+@media (min-width: 80rem) {
+  .historial-filtros {
+    grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) repeat(2, 10.5rem) auto;
+  }
+}
+@media (max-width: 48rem) {
+  .historial-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .historial-filtros > :is(label:first-child, .historial-botones) { grid-column: 1 / -1; }
+  .historial-lista > li { grid-template-columns: minmax(0, 1fr); padding: .75rem; }
+  .historial-lista time { display: inline; margin-right: .65rem; }
+}
+@media (max-width: 26rem) {
+  .historial-filtros { grid-template-columns: minmax(0, 1fr); }
+  .historial-botones .boton { flex: 1 1 auto; padding-inline: .65rem; }
+}

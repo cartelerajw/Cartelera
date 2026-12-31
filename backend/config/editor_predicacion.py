@@ -21,7 +21,7 @@ from predicacion.privacidad import autorizado, comprobar, CAMPOS_SALIDA
 from django.utils.crypto import salted_hmac
 from .panel import permitido, bloquear_edicion
 from .publicacion import exigir_publicacion
-from .editor_reuniones import auditar
+from .mensajes_historial import auditar
 
 
 CAMPOS = [
@@ -178,7 +178,7 @@ def guardar(request):
         raise ValidationError("Acción inválida.")
     # Serializa también escrituras de Admin/panel y cambios M2M sin entidad semanal.
     bloquear_edicion(Salida)
-    actuales = {s.pk: s for s in conjunto(desde, hasta)}
+    actuales = {s.pk: s for s in conjunto(desde, hasta).prefetch_related("territorios")}
     if (
         accion != "previsualizar"
         and request.headers.get("If-Match") != documento(desde, hasta)["version"]
@@ -215,9 +215,12 @@ def guardar(request):
             exigir_publicacion(request.user, Salida)
         for i in set(objetivos):
             obj = actuales[i]
-            obj.estado = "borrador" if accion == "retirar" else "cancelado"
+            estado = "borrador" if accion == "retirar" else "cancelado"
+            if obj.estado == estado:
+                continue
+            obj.estado = estado
             obj.save(update_fields=["estado"])
-            auditar(request.user, obj, CHANGE)
+            auditar(request.user, obj, CHANGE, evento=accion, campos=["estado"], fecha=obj.fecha)
         return Response(documento(desde, hasta, request.user))
     filas, ids = [], set()
     habilitados = habilitados_predicacion()
@@ -333,7 +336,7 @@ def guardar(request):
             )
         return Response({"resultados": resultado, "revision_publicacion": {"bloqueos": bloqueos, "avisos": []}})
     for ident in eliminar:
-        auditar(request.user, actuales[ident], DELETION)
+        auditar(request.user, actuales[ident], DELETION, evento="eliminar", fecha=actuales[ident].fecha)
         actuales[ident].delete()
     for anterior, data in filas:
         if not anterior and not permitido(request.user, Salida, "add"):
@@ -341,12 +344,23 @@ def guardar(request):
         data.pop("id", None)
         territorios = data.pop("territorios", [])
         obj = anterior or Salida()
+        publicado = obj.estado == "publicado"
+        cambios = []
+        if anterior and {t.pk for t in obj.territorios.all()} != {t.pk for t in territorios}:
+            cambios.append("territorios")
         for k, v in data.items():
+            if anterior and getattr(obj, obj._meta.get_field(k).attname) != getattr(v, "pk", v):
+                cambios.append(k)
             setattr(obj, k, v)
         obj.full_clean()
         obj.save()
         obj.territorios.set(territorios)
-        auditar(request.user, obj, CHANGE if anterior else ADDITION)
+        if not anterior or cambios:
+            evento = "editar" if anterior else "crear"
+            if obj.estado == "publicado":
+                evento = "corregir" if publicado else "publicar"
+            auditar(request.user, obj, CHANGE if anterior else ADDITION,
+                    evento=evento, campos=cambios, fecha=obj.fecha)
     resultado = documento(desde, hasta, request.user)
     if individual:
         resultado["salida_guardada"] = obj.pk

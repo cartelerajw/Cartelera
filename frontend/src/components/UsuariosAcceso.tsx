@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CambioUsuario, DatosAcceso, PersonaAcceso, UsuarioAcceso } from "../lib/accesos";
 import { SelectorOpciones } from "./SelectorOpciones";
+import { ResumenUsuario } from "./ResumenUsuario";
+import { etiquetaPermiso, resumenProgramas, type AccionPrograma } from "../lib/resumenAccesos";
 
 type Props = {
   datos: DatosAcceso;
@@ -17,6 +19,9 @@ export function UsuariosAcceso(props: Props) {
   const { datos, personaId } = props;
   const { usuarios, roles, personas } = datos;
   const [filtro, setFiltro] = useState("");
+  const [programa, setPrograma] = useState("");
+  const [accion, setAccion] = useState<AccionPrograma | "">("");
+  const [detalle, setDetalle] = useState<number | null>(null);
   const [mensaje, setMensaje] = useState("");
   const [edicion, setEdicion] = useState<UsuarioAcceso | "nuevo" | null>(() =>
     personaId !== null ? usuarios.find(u => u.persona === personaId) ?? null : null);
@@ -36,7 +41,14 @@ export function UsuariosAcceso(props: Props) {
     setEdicion(null);
     volverA.current = id ?? "nuevo";
     setMensaje(confirmacion);
-    if (confirmacion) setFiltro("");
+    if (confirmacion) limpiarFiltros();
+  }
+
+  function limpiarFiltros() {
+    setFiltro("");
+    setPrograma("");
+    setAccion("");
+    setDetalle(null);
   }
 
   const fichas = new Map(personas.map(p => [p.id, p]));
@@ -65,11 +77,15 @@ export function UsuariosAcceso(props: Props) {
   }
 
   const consulta = normalizar(filtro.trim());
+  const admiteRetiro = !programa || datos.programas.some(p => p.id === programa && p.retirar);
   const filas = usuarios.map(u => ({
     u, persona: u.persona ? fichas.get(u.persona) : null,
     nombres: u.superusuario ? "Superusuario" : roles.filter(r => u.roles.includes(r.id)).map(r => r.nombre).join(", "),
   })).filter(({ u, persona, nombres }) =>
-    normalizar([u.usuario, persona?.nombre, nombres].join(" ")).includes(consulta));
+    normalizar([u.usuario, persona?.nombre, nombres].join(" ")).includes(consulta) &&
+    ((!programa && !accion) || resumenProgramas(datos, u).some(p =>
+      (!programa || p.id === programa) && (accion ? p[accion] : p.crear || p.editar)
+    )));
 
   return <section className="usuarios-directorio" aria-labelledby="cuentas-titulo">
     <div className="usuarios-cabecera">
@@ -81,7 +97,23 @@ export function UsuariosAcceso(props: Props) {
     <div className="usuarios-busqueda">
       <input type="search" aria-label="Buscar usuario, persona o rol" placeholder="Usuario, persona o rol…"
         value={filtro} onChange={e => setFiltro(e.target.value)} />
+      <select aria-label="Filtrar por programa" value={programa} onChange={e => {
+        const elegido = e.target.value;
+        setPrograma(elegido);
+        if (elegido && accion === "retirar" && !datos.programas.find(p => p.id === elegido)?.retirar) setAccion("");
+      }}>
+        <option value="">Todos los programas</option>
+        {datos.programas.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+      </select>
+      <select aria-label="Filtrar por acción" value={accion} onChange={e => setAccion(e.target.value as AccionPrograma | "")}>
+        <option value="">Todas las acciones</option>
+        <option value="crear">Puede crear</option>
+        <option value="editar">Puede editar</option>
+        <option value="publicar">Puede publicar</option>
+        {admiteRetiro && <option value="retirar">Puede retirar</option>}
+      </select>
       <span role="status">{filas.length} de {usuarios.length}</span>
+      {(filtro || programa || accion) && <button type="button" className="enlace-boton" onClick={limpiarFiltros}>Limpiar filtros</button>}
     </div>
     {!filas.length ? <p>No se encontraron usuarios.</p> :
       <ul className="usuarios-lista">
@@ -89,12 +121,18 @@ export function UsuariosAcceso(props: Props) {
           <div><strong>{u.usuario}{u.id === datos.actual && " (vos)"}</strong>
             <small>{persona ? etiqueta(persona) : "Sin ficha vinculada"}</small></div>
           <div>{nombres || "Sin roles"}
-            {u.personal && !u.superusuario && <small>Acceso a Administración</small>}
+            {u.activo && u.personal && !u.superusuario && <small>Acceso a Administración</small>}
             {!!u.directos.length && <small>Con permisos individuales</small>}</div>
           <span className={u.activo ? "usuario-activo" : ""}>{u.activo ? "Activo" : "Inactivo"}</span>
-          <button type="button" className="enlace-boton" id={`cuenta-${u.id}`}
-            aria-label={`${u.superusuario ? "Ver" : "Editar"} usuario ${u.usuario}`}
-            onClick={() => setEdicion(u)}>{u.superusuario ? "Ver" : "Editar"}</button>
+          <div className="acciones-cuenta">
+            <button type="button" className="enlace-boton" aria-expanded={detalle === u.id}
+              aria-label={`Permisos de ${u.usuario}`}
+              onClick={() => setDetalle(detalle === u.id ? null : u.id)}>Permisos</button>
+            <button type="button" className="enlace-boton" id={`cuenta-${u.id}`}
+              aria-label={`${u.superusuario ? "Ver" : "Editar"} usuario ${u.usuario}`}
+              onClick={() => setEdicion(u)}>{u.superusuario ? "Ver" : "Editar"}</button>
+          </div>
+          {detalle === u.id && <ResumenUsuario datos={datos} cuenta={u} />}
         </li>)}
       </ul>}
   </section>;
@@ -122,7 +160,8 @@ function EditorUsuario({ datos, guardar, ocupado, alModificar, inicial, elegida,
 
   if (inicial?.superusuario) return <section className="usuarios-directorio">
     <h2>Superusuario · {inicial.usuario}</h2>
-    <p>Esta cuenta tiene todos los permisos. Para proteger el acceso al sistema, los superusuarios se gestionan desde Configuración avanzada.</p>
+    <p>Los superusuarios se gestionan desde Configuración avanzada.</p>
+    <ResumenUsuario datos={datos} cuenta={inicial} />
     <p><a href={`/admin/auth/user/${inicial.id}/change/`}>Administrar esta cuenta</a> ·{" "}
       <a href={inicial.persona ? `/admin/congregacion/persona/${inicial.persona}/change/` : "/admin/congregacion/persona/"}>Gestionar vínculo con Personas</a></p>
     <button type="button" className="enlace-boton" onClick={() => cerrar(inicial.id)}>Volver a Usuarios</button>
@@ -196,10 +235,13 @@ function EditorUsuario({ datos, guardar, ocupado, alModificar, inicial, elegida,
           <span>{r.nombre}{!!r.adicionales.length && <small>Incluye permisos avanzados</small>}</span>
         </label>)}
       </div>
+      <ResumenUsuario datos={datos} vistaPrevia={!inicial || cambios} cuenta={{
+        activo, personal, persona, roles, superusuario: false, directos: inicial?.directos ?? [],
+      }} />
       {!!inicial?.directos.length && <details>
         <summary>Permisos individuales ({inicial.directos.length})</summary>
         <p>Se conservan aunque quites los roles. Para cambiarlos, abrí la <a href={`/admin/auth/user/${inicial.id}/change/`}>configuración avanzada de esta cuenta</a>.</p>
-        <ul>{inicial.directos.map(p => <li key={p}>{p}</li>)}</ul>
+        <ul>{inicial.directos.map(p => <li key={p}>{etiquetaPermiso(datos, p)}</li>)}</ul>
       </details>}
       {error && <p role="alert" className="aviso error" tabIndex={-1} ref={aviso}>{error}</p>}
       <div className="usuario-botones">

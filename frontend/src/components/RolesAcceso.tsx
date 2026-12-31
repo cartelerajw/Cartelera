@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MAX_NOMBRE_ROL, nombreCopiaRol, type CambioRol, type DatosAcceso, type FilaAcceso, type RolAcceso } from "../lib/accesos";
+import { UsuariosDelRol, CambiosDelRol } from "./ResumenRol";
+import { filtrarPermisos } from "../lib/resumenAccesos";
 import "./RolesAcceso.css";
 
 type Props = {
@@ -92,12 +94,17 @@ function EditorRol({ datos, guardar, ocupado, alModificar, edicion, cerrar }: Pr
   const [nombreInicial] = useState(() => copiaDe ? nombreCopiaRol(copiaDe.nombre, datos.roles) : inicial?.nombre ?? "");
   const [nombre, setNombre] = useState(nombreInicial);
   const [permisos, setPermisos] = useState(() => new Set(base?.permisos));
+  const [busqueda, setBusqueda] = useState("");
+  const [soloMarcados, setSoloMarcados] = useState(false);
+  const visibles = filtrarPermisos(datos, busqueda, soloMarcados ? permisos : null);
   const campoNombre = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const aviso = useRef<HTMLParagraphElement>(null);
   const originales = base?.permisos ?? [];
-  const cambios = nombre !== nombreInicial || permisos.size !== originales.length ||
+  const cambioPermisos = permisos.size !== originales.length ||
     originales.some(codigo => !permisos.has(codigo));
+  const cambios = nombre !== nombreInicial || cambioPermisos;
+  const fichas = useMemo(() => new Map(datos.personas.map(p => [p.id, p.nombre])), [datos.personas]);
   const repetido = copiaDe && datos.roles.some(r => r.nombre.toLowerCase() === nombre.trim().toLowerCase());
   const puedeGuardar = copiaDe ? !!nombre.trim() && !repetido : cambios;
   useEffect(() => { if (copiaDe) campoNombre.current?.select(); }, [copiaDe]);
@@ -146,8 +153,8 @@ function EditorRol({ datos, guardar, ocupado, alModificar, edicion, cerrar }: Pr
       <div className="roles-cabecera">
         <h2 id="roles-editor-titulo">{copiaDe ? `Duplicar rol «${copiaDe.nombre}»` :
           inicial ? `Editar rol «${inicial.nombre}»` : "Crear rol"}</h2>
-        {!!inicial?.usuarios && <span>Los cambios se aplicarán a {usuarios(inicial.usuarios)}.</span>}
       </div>
+      {inicial && <UsuariosDelRol datos={datos} rol={inicial} fichas={fichas} />}
       {copiaDe && <p className="ayuda">Revisá el nombre y los permisos. El nuevo rol se creará sin usuarios y el original quedará igual.</p>}
       <label className="roles-nombre">Nombre del rol
         <input required autoFocus ref={campoNombre} maxLength={MAX_NOMBRE_ROL} value={nombre}
@@ -167,7 +174,18 @@ function EditorRol({ datos, guardar, ocupado, alModificar, edicion, cerrar }: Pr
         <p>Los editores necesitan ver las personas que pueden asignar. Para reuniones también necesitan ver, crear y editar las partes, las asignaciones y los apoyos. Para salidas necesitan ver los lugares de Predicación y los territorios, y editar salidas. Para turnos necesitan ver los lugares de Exhibidores.</p>
         <p>Estos permisos pueden provenir de distintos roles. Revisá cada casilla antes de guardar.</p>
       </details>
-      {porArea(datos.matriz).map(([area, filas]) => (
+      <div className="roles-filtros">
+        <input type="search" aria-label="Buscar permiso" placeholder="Buscar permiso, tarea o área…"
+          value={busqueda} onChange={e => setBusqueda(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
+        <label><input type="checkbox" checked={soloMarcados} onChange={e => setSoloMarcados(e.target.checked)} />
+          Solo filas con permisos marcados</label>
+        {(busqueda || soloMarcados) && <button type="button" className="enlace-boton"
+          onClick={() => { setBusqueda(""); setSoloMarcados(false); }}>Limpiar filtros</button>}
+      </div>
+      {!visibles.matriz.length && !visibles.especiales.length &&
+        <p role="status">No hay permisos que coincidan con estos filtros.</p>}
+      {porArea(visibles.matriz).map(([area, filas]) => (
         <table key={area} className="roles-matriz" aria-label={area}>
           {filas.some(f => f.acciones.ver?.startsWith("predicacion.view_lugar_")) && (
             <caption className="ayuda">Para editar lugares compartidos, marcá «Editar» en ambas actividades. En las filas de lugares, quitar «Ver» desmarca la fila.</caption>
@@ -196,10 +214,10 @@ function EditorRol({ datos, guardar, ocupado, alModificar, edicion, cerrar }: Pr
           </tbody>
         </table>
       ))}
-      {datos.especiales.length > 0 && <>
+      {visibles.especiales.length > 0 && <>
         <h3>Permisos especiales</h3>
         <div className="roles-especiales">
-          {datos.especiales.map(({ codigo, nombre, area }) => (
+          {visibles.especiales.map(({ codigo, nombre, area }) => (
             <label key={codigo}>
               <input type="checkbox" checked={permisos.has(codigo)}
                 onChange={e => marcar(codigo, e.target.checked)} />
@@ -210,13 +228,16 @@ function EditorRol({ datos, guardar, ocupado, alModificar, edicion, cerrar }: Pr
       </>}
       {error && <p className="aviso error" role="alert" ref={aviso} tabIndex={-1}>{error}</p>}
       <div className="roles-barra">
-        <span role="status">{ocupado ? "Guardando…" :
-          permisos.size === 1 ? "1 permiso seleccionado" : `${permisos.size} permisos seleccionados`}</span>
+        {inicial && cambioPermisos ? (
+          <CambiosDelRol datos={datos} rol={inicial} permisos={permisos} fichas={fichas} />
+        ) : <span role="status">{ocupado ? "Guardando…" :
+          permisos.size === 1 ? "1 permiso seleccionado" : `${permisos.size} permisos seleccionados`}</span>}
         <button type="button" className="boton secundario"
           onClick={() => {
             if (!cambios || window.confirm("¿Descartar los cambios del rol?")) cerrar(inicial?.id ?? null);
           }}>Cancelar</button>
-        <button type="submit" className="boton" disabled={!puedeGuardar}>{copiaDe ? "Crear copia" : "Guardar rol"}</button>
+        <button type="submit" className="boton" disabled={!puedeGuardar}>{copiaDe ? "Crear copia" :
+          inicial && ocupado && cambioPermisos ? "Guardando…" : "Guardar rol"}</button>
       </div>
     </fieldset>
   </form>;

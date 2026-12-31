@@ -20,6 +20,7 @@ from congregacion.models import Persona
 from predicacion.models import Lugar
 from predicacion.permisos_lugares import ACTIVIDADES
 from .instancia import actual
+from .mensajes_historial import mensaje_historial
 from .panel import MODULOS, bloquear_edicion
 
 
@@ -41,6 +42,45 @@ def _firma(*datos):
 
 def _codigo(permiso):
     return f"{permiso.content_type.app_label}.{permiso.codename}"
+
+
+def _programas():
+    """Requisitos de los editores de la cartelera, en los códigos de la matriz."""
+    def codigo(modulo, accion):
+        meta = MODULOS[modulo][0]._meta
+        return f"{meta.app_label}.{accion}_{meta.model_name}"
+
+    personas = codigo("personas", "view")
+    recursos = {
+        "reuniones": [personas] + [
+            codigo(modulo, accion)
+            for modulo in ("partes", "asignaciones", "apoyos")
+            for accion in ("view", "add", "change")
+        ],
+        "salidas": [personas, codigo("territorios", "view"),
+                    f"predicacion.view_lugar_{Lugar.Uso.PREDICACION}"],
+        "exhibidores": [personas, f"predicacion.view_lugar_{Lugar.Uso.EXHIBIDORES}"],
+    }
+    retiros = {"reuniones": "reuniones.retirar_programa", "salidas": "predicacion.retirar_salidas"}
+    programas = []
+    for modulo, nombre in (
+        ("reuniones", "Reuniones"), ("salidas", "Predicación"), ("exhibidores", "Exhibidores"),
+        ("limpieza", "Limpieza"), ("agasajo", "Agasajo"), ("anuncios", "Anuncios"),
+    ):
+        comunes = [codigo(modulo, "view"), *recursos.get(modulo, ())]
+        # La primera posición identifica la acción que se intenta habilitar.
+        crear = [codigo(modulo, "add"), *comunes]
+        if modulo == "salidas":
+            # Preparar una semana también requiere editar las salidas existentes.
+            crear.append(codigo(modulo, "change"))
+        programas.append({
+            "id": modulo, "nombre": nombre,
+            "crear": crear,
+            "editar": [codigo(modulo, "change"), *comunes],
+            "publicar": codigo(modulo, "publicar"),
+            **({"retirar": retiros[modulo]} if modulo in retiros else {}),
+        })
+    return programas
 
 
 def _equivalencias_lugar(disponibles):
@@ -134,7 +174,7 @@ def _datos(user, catalogo):
         "personas": [{k: p[k] for k in ("id", "nombre", "activo")} for p in personas],
         "usuarios": [_usuario(u, vinculadas.get(u.pk)) for u in usuarios],
         "roles": [_rol(g, disponibles) for g in _grupos().order_by("name")],
-        "matriz": matriz, "especiales": especiales,
+        "matriz": matriz, "especiales": especiales, "programas": _programas(),
     }
 
 
@@ -163,6 +203,16 @@ def _verificar(datos, actual):
         raise Conflicto("Este registro cambió. Actualizá la lista y revisá los cambios antes de guardar.")
 
 
+def _diferencias(campo, antes, despues):
+    anteriores, actuales = set(antes), set(despues)
+    cambios = {}
+    if actuales - anteriores:
+        cambios[f"{campo}_agregados"] = sorted(actuales - anteriores)
+    if anteriores - actuales:
+        cambios[f"{campo}_quitados"] = sorted(anteriores - actuales)
+    return cambios
+
+
 def _guardar_rol(datos, disponibles):
     nombres = datos["permisos"]
     if not isinstance(nombres, list) or not all(isinstance(n, str) and n in disponibles for n in nombres):
@@ -170,9 +220,11 @@ def _guardar_rol(datos, disponibles):
     if not isinstance(datos["nombre"], str) or not datos["nombre"].strip():
         raise ValidationError("Escribí el nombre del rol.")
     rol = Group()
+    anterior = {}
     if datos["id"]:
         rol = _grupos().select_for_update().get(pk=datos["id"])
-        _verificar(datos, _rol(rol, disponibles))
+        anterior = _rol(rol, disponibles)
+        _verificar(datos, anterior)
     rol.name = datos["nombre"].strip()
     if Group.objects.exclude(pk=rol.pk).filter(name__iexact=rol.name).exists():
         raise ValidationError("Ya existe un rol con ese nombre.")
@@ -192,7 +244,12 @@ def _guardar_rol(datos, disponibles):
         else:
             adicionales.remove(previos[general])
     rol.permissions.set(adicionales | {disponibles[n] for n in elegidos})
-    return rol
+    # Comparar la matriz visible, no la representación heredada de Lugar en Django.
+    cambios = _diferencias("permisos", anterior.get("permisos", ()), nombres)
+    campos = ["nombre"] if anterior.get("nombre") != rol.name else []
+    if cambios:
+        campos.append("permisos")
+    return rol, mensaje_historial("editar" if anterior else "crear", campos=campos, **cambios)
 
 
 @sensitive_variables("datos")
@@ -207,12 +264,14 @@ def _guardar_usuario(datos, disponibles):
     if not isinstance(roles, list) or not all(_id(g) for g in roles):
         raise ValidationError("Revisá los roles seleccionados.")
     cuenta, anterior = User(), None
+    previa = {}
     if datos["id"]:
         cuenta = User.objects.select_for_update().get(pk=datos["id"])
         if cuenta.is_superuser:
             raise PermissionDenied("Las cuentas de superusuario se gestionan en Configuración avanzada.")
         anterior = Persona.objects.select_for_update().filter(usuario=cuenta).first()
-        _verificar(datos, _usuario(cuenta, anterior.pk if anterior else None))
+        previa = _usuario(cuenta, anterior.pk if anterior else None)
+        _verificar(datos, previa)
     elif not datos["clave"]:
         raise ValidationError("Ingresá una contraseña para la cuenta nueva.")
     if len(datos["clave"]) > 256:
@@ -250,7 +309,21 @@ def _guardar_usuario(datos, disponibles):
         ficha.usuario = cuenta
         ficha.full_clean()
         ficha.save(update_fields=["usuario"])
-    return cuenta
+    # Solo nombres de campos, estados y diferencias de roles. Nunca valores de
+    # identidad, identificadores de fichas, contraseñas ni versiones firmadas.
+    campos = ["usuario"] if previa.get("usuario") != cuenta.username else []
+    cambios = _diferencias("roles", previa.get("roles", ()), roles)
+    if cambios:
+        campos.append("roles")
+    if cambiar:
+        campos.append("persona")
+    for campo in ("activo", "personal"):
+        if previa.get(campo) != datos[campo]:
+            campos.append(campo)
+            cambios[campo] = datos[campo]
+    if previa and datos["clave"]:
+        campos.append("clave")
+    return cuenta, mensaje_historial("editar" if previa else "crear", campos=campos, **cambios)
 
 
 @never_cache
@@ -274,14 +347,14 @@ def accesos(request):
             ).exists():
                 raise PermissionDenied()
             if datos["tipo"] == "rol":
-                objeto = _guardar_rol(datos, catalogo[2])
+                objeto, mensaje = _guardar_rol(datos, catalogo[2])
             else:
-                objeto = _guardar_usuario(datos, catalogo[2])
+                objeto, mensaje = _guardar_usuario(datos, catalogo[2])
             nuevo = datos["id"] is None
             LogEntry.objects.log_actions(
                 user_id=request.user.pk, queryset=[objeto],
                 action_flag=ADDITION if nuevo else CHANGE,
-                change_message="Gestión de accesos desde la cartelera.",
+                change_message=mensaje,
             )
             return Response({"id": objeto.pk, "datos": _datos(request.user, catalogo)},
                             status=201 if nuevo else 200)
