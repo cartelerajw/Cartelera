@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { alcancePublica, comprobarCoincidencias, consultaCoincidencias, type Coincidencia } from "../lib/coincidencias";
+import { createContext, useContext, type ReactNode } from "react";
+import { alcancePublica, comprobarCoincidencias, consultaCoincidencias, detalleHorario, type Coincidencia } from "../lib/coincidencias";
+import { useCoincidencias } from "../lib/useCoincidencias";
 import type { Documento } from "./EditorReunion";
 import "./CoincidenciasReunion.css";
 
@@ -12,39 +13,9 @@ const Horarios = createContext<{
 
 export function ProveedorCoincidencias({ doc, children }: { doc: Documento | null; children: ReactNode }) {
   const consulta = doc && consultaCoincidencias(doc);
-  const [resultado, setResultado] = useState<{ consulta: string; datos: Coincidencia[] | null } | null>(null);
-  const [intento, setIntento] = useState(0);
-
-  useEffect(() => {
-    setResultado(null);
-    if (!consulta) return;
-    const controlador = new AbortController();
-    const espera = window.setTimeout(async () => {
-      try {
-        const signal = AbortSignal.any([controlador.signal, AbortSignal.timeout(15_000)]);
-        const datos = await comprobarCoincidencias(consulta, signal);
-        if (!controlador.signal.aborted) setResultado({ consulta, datos });
-      } catch {
-        if (!controlador.signal.aborted) setResultado({ consulta, datos: null });
-      }
-    }, 350);
-    return () => {
-      window.clearTimeout(espera);
-      controlador.abort();
-    };
-  }, [consulta, intento]);
-
-  const actual = doc && resultado && resultado.consulta === consulta ? {
-    alcance: alcancePublica(doc),
-    fecha: doc.fecha, coincidencias: resultado.datos, reintentar: () => setIntento(i => i + 1),
-  } : null;
+  const resultado = useCoincidencias(consulta, comprobarCoincidencias);
+  const actual = doc && resultado ? { ...resultado, alcance: alcancePublica(doc), fecha: doc.fecha } : null;
   return <Horarios.Provider value={actual}>{children}</Horarios.Provider>;
-}
-
-function detalleHorario(c: Coincidencia, fecha: string) {
-  const dia = c.fecha === fecha ? "" : c.fecha.split("-").reverse().join("/") + " · ";
-  const horas = c.fin ? `${c.inicio}–${c.fin}` : c.inicio;
-  return `${c.actividad} · ${dia}${horas} (${c.estado})`;
 }
 
 export function useAvisoPersona(persona: number | null) {

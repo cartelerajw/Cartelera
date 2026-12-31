@@ -211,6 +211,7 @@ export interface Pagina {
 }
 export interface Permisos {
   clave_recuperacion?: string;
+  clave_recuperacion_salidas?: string;
   administracion?: boolean;
   accesos?: boolean;
   avisos_reuniones?: boolean;

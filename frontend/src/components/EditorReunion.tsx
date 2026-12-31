@@ -6,10 +6,10 @@ import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
 import { PieEdicionPrograma } from "./PieEdicionPrograma";
 import { ProveedorCoincidencias, CoincidenciasReunion } from "./CoincidenciasReunion";
 import { siguienteBorrador, type Borrador } from "../lib/avanceReuniones";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
-import { useCopiaReunion } from "../lib/useCopiaReunion";
-import type { CopiaReunion } from "../lib/copiasReunion";
+import { useCopiaLocal } from "../lib/useCopiaLocal";
+import { guardarCopia, borrarCopia, type CopiaReunion } from "../lib/copiasReunion";
 import { CopiaAnterior } from "./RecuperacionReunion";
 import {
   leerTokenCsrf,
@@ -143,8 +143,9 @@ export function EditorReunion({
   const [dirty, setDirty] = useState(!!copiaNueva);
   const [soloAcceso, setSoloAcceso] = useState(false);
   const [copiaAnterior, setCopiaAnterior] = useState(false);
-  const copia = useCopiaReunion(claveRecuperacion,
-    programaSemanal && doc?.tipo === tipo && dirty && !soloAcceso ? doc : null, copiaNueva);
+  const cambios = useMemo(() => programaSemanal && doc?.tipo === tipo && dirty && !soloAcceso
+    ? { doc } : null, [programaSemanal, doc, tipo, dirty, soloAcceso]);
+  const copia = useCopiaLocal(claveRecuperacion, tipo, cambios, guardarCopia, borrarCopia, copiaNueva);
   const [error, setError] = useState("");
   const [erroresCampos, setErroresCampos] = useState<unknown>(null);
   const avisoError = useRef<HTMLDivElement>(null);

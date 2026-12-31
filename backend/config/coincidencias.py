@@ -1,9 +1,10 @@
-"""Avisos de horario para el editor de reuniones. La consulta nunca guarda cambios."""
+"""Avisos de horario para reuniones y salidas. Las consultas nunca guardan cambios."""
 
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import chain
+from operator import itemgetter
 
 from django.db.models import Count, Prefetch, Q, Sum
 from django.views.decorators.cache import never_cache
@@ -17,9 +18,10 @@ from rest_framework.response import Response
 from congregacion.models import Persona
 from predicacion.models import Salida, SeguimientoExhibidor, TurnoExhibidor
 from reuniones.models import Apoyo, Asignacion, Reunion
+from . import editor_predicacion
 from .editor_reuniones import Estricto, acceso
 from .historial_asignaciones import editor
-from .panel import catalogos_exhibidores
+from .panel import catalogos_exhibidores, permitido
 
 
 MAX_ID = 2**63 - 1
@@ -41,6 +43,38 @@ class Consulta(Estricto):
         if fecha.year in (1, 9999):
             raise ValidationError("La fecha está fuera del intervalo admitido.")
         return fecha
+
+
+class FilaSalida(Estricto):
+    id = serializers.IntegerField(min_value=1, max_value=MAX_ID, allow_null=True, default=None)
+    fecha = serializers.DateField(input_formats=["%Y-%m-%d"], allow_null=True)
+    hora = serializers.TimeField(input_formats=["%H:%M", "%H:%M:%S"], allow_null=True)
+    conductor = serializers.IntegerField(min_value=1, max_value=MAX_ID, allow_null=True)
+    auxiliar = serializers.IntegerField(min_value=1, max_value=MAX_ID, allow_null=True)
+
+    def to_internal_value(self, data):
+        # Una fila en preparación puede tener controles de fecha y hora vacíos.
+        if isinstance(data, dict):
+            data = data.copy()
+            for campo in ("fecha", "hora"):
+                if data.get(campo) == "":
+                    data[campo] = None
+        return super().to_internal_value(data)
+
+
+class ConsultaSalidas(Estricto):
+    desde = serializers.CharField(max_length=10)
+    hasta = serializers.CharField(max_length=10)
+    filas = FilaSalida(many=True, max_length=200)
+
+    def validate(self, data):
+        desde, hasta = editor_predicacion.fechas(data)
+        if desde.year == 1 or hasta.year == 9999:
+            raise ValidationError("La fecha está fuera del intervalo admitido.")
+        for fila in data["filas"]:
+            if fila["fecha"] and not desde <= fila["fecha"] <= hasta:
+                raise ValidationError("La salida queda fuera de la semana.")
+        return {"periodo": (desde, hasta), "filas": data["filas"]}
 
 
 @dataclass
@@ -72,12 +106,15 @@ class Horario:
             }
 
 
-def otras_reuniones(personas, periodo, excluir):
+def otras_reuniones(user, personas, periodo, excluir=None):
     # Incluye programas que empezaron antes de medianoche. Los puestos y apoyos
     # se consultan aparte para no multiplicar los minutos al sumar las partes.
     desde, hasta = periodo
+    borradores = editor(user, Reunion) and user.has_perms(
+        ["reuniones.view_parte", "reuniones.view_asignacion", "reuniones.view_apoyo"]
+    )
     reuniones = Reunion.objects.filter(
-        estado__in=["publicado", "borrador"],
+        estado__in=["publicado", "borrador"] if borradores else ["publicado"],
         fecha__range=(desde - timedelta(days=MAX_DIAS), hasta),
     ).exclude(pk=excluir)
     participantes = defaultdict(set)
@@ -104,7 +141,7 @@ def otras_reuniones(personas, periodo, excluir):
         )
 
 
-def otras_actividades(user, personas, periodo):
+def otras_salidas(user, personas, periodo):
     # Los programas publicados ya muestran conductor, auxiliar y equipo previsto.
     estados = ["publicado", "borrador"] if editor(user, Salida) else ["publicado"]
     salidas = Salida.objects.filter(
@@ -116,6 +153,8 @@ def otras_actividades(user, personas, periodo):
         equipo = personas & {salida.conductor_id, salida.auxiliar_id}
         yield Horario("Predicación", salida.estado, inicio, None, equipo)
 
+
+def turnos_exhibidores(user, personas, periodo):
     borradores = editor(user, TurnoExhibidor) and catalogos_exhibidores(user)
     # previstos() solo necesita los identificadores y la sustitución vigente.
     cambios = SeguimientoExhibidor.objects.select_related("sustituto").only(
@@ -154,11 +193,66 @@ def consultar(request):
     fin = inicio + timedelta(minutes=minutos) if minutos else None
     periodo = (inicio.date(), (fin or inicio).date())
     horarios = chain(
-        otras_reuniones(personas, periodo, datos["reunion"]),
-        otras_actividades(request.user, personas, periodo),
+        otras_reuniones(request.user, personas, periodo, datos["reunion"]),
+        otras_salidas(request.user, personas, periodo),
+        turnos_exhibidores(request.user, personas, periodo),
     )
     resultados = [
         aviso for horario in horarios if horario.coincide(inicio, fin) for aviso in horario.avisos()
     ]
-    resultados.sort(key=lambda r: (r["fecha"], r["inicio"], r["actividad"], r["persona"]))
+    resultados.sort(key=itemgetter("fecha", "inicio", "actividad", "persona"))
     return Response({"coincidencias": resultados})
+
+
+def salidas_en_edicion(filas, periodo):
+    # La hoja reemplaza al periodo completo, incluidas las altas y bajas aún
+    # sin guardar. Del servidor solo necesitamos el estado de cada fila existente.
+    ids = [fila["id"] for fila in filas if fila["id"] is not None]
+    estados = dict(
+        editor_predicacion.conjunto(*periodo).filter(pk__in=ids).values_list("pk", "estado")
+    )
+    if len(estados) != len(ids):
+        raise ValidationError("Hay salidas repetidas o que ya no pertenecen al periodo.")
+    for indice, fila in enumerate(filas):
+        estado = estados.get(fila["id"], "borrador")
+        equipo = {fila["conductor"], fila["auxiliar"]} - {None}
+        if estado == "cancelado" or not equipo or fila["fecha"] is None or fila["hora"] is None:
+            continue
+        inicio = datetime.combine(fila["fecha"], fila["hora"])
+        yield indice, Horario("Predicación", estado, inicio, None, equipo)
+
+
+@never_cache
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([JSONParser])
+def consultar_salidas(request):
+    editor_predicacion.acceso(request.user)
+    if not permitido(request.user, Salida, "change"):
+        raise PermissionDenied("Necesitas permiso para editar salidas.")
+    consulta = ConsultaSalidas(data=request.data)
+    consulta.is_valid(raise_exception=True)
+    periodo = consulta.validated_data["periodo"]
+    salidas = dict(salidas_en_edicion(consulta.validated_data["filas"], periodo))
+    if not salidas:
+        return Response({"coincidencias": []})
+
+    por_persona = defaultdict(list)
+    for indice, salida in salidas.items():
+        for persona in salida.personas:
+            por_persona[persona].append((indice, salida))
+    personas = set(por_persona)
+    horarios = chain(
+        salidas.values(),
+        otras_reuniones(request.user, personas, periodo),
+        turnos_exhibidores(request.user, personas, periodo),
+    )
+    # El mismo aviso puede repetirse si hay varias salidas simultáneas.
+    resultados = {}
+    for horario in horarios:
+        for aviso in horario.avisos():
+            for indice, salida in por_persona[aviso["persona"]]:
+                if salida is not horario and horario.coincide(salida.inicio, None):
+                    resultados[indice, *aviso.values()] = {"fila": indice, **aviso}
+    orden = itemgetter("fila", "fecha", "inicio", "actividad", "persona")
+    return Response({"coincidencias": sorted(resultados.values(), key=orden)})

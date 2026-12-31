@@ -26,6 +26,8 @@ import { EditorReunion } from "./EditorReunion";
 import { RecuperacionReunion } from "./RecuperacionReunion";
 import type { CopiaReunion } from "../lib/copiasReunion";
 import { EditorPredicacion } from "./EditorPredicacion";
+import { RecuperacionPredicacion } from "./RecuperacionPredicacion";
+import type { CopiaPredicacion } from "../lib/copiasPredicacion";
 import { Panel } from "./Panel";
 import { ResponsabilidadesResumen } from "./ResponsabilidadesResumen";
 import { AnuncioCartelera } from "./AnuncioCartelera";
@@ -86,6 +88,7 @@ export function Consulta({
     completarPendientes?: boolean;
     loteGuia?: number[];
     copia?: CopiaReunion;
+    copiaSalidas?: CopiaPredicacion;
     soloBajas?: boolean;
   } | null>(null);
   const tareas: Partial<Record<Seccion, string>> = {
@@ -450,6 +453,10 @@ export function Consulta({
           tarea: "reuniones", tipo: tipoPagina, copia, registro: copia.doc.id, nuevo: !copia.doc.id,
         })} />
       )}
+      {!edicion && tareaPagina === "salidas" && puedeEditar && permisos?.clave_recuperacion_salidas && (
+        <RecuperacionPredicacion clave={permisos.clave_recuperacion_salidas} abrir={copiaSalidas =>
+          setEdicion({ tarea: "salidas", fecha: copiaSalidas.doc.desde, copiaSalidas })} />
+      )}
       {!edicion && puedeEditar && paginaDeReuniones && (
         <ProgramasProximos key={seccion} tipo={tipoPagina} revision={revision}
           puedeAvisar={permisos?.avisos_reuniones}
@@ -480,6 +487,8 @@ export function Consulta({
           ) : edicion.tarea === "salidas" && !edicion.soloBorradores ? (
             <EditorPredicacion
               integrado
+              claveRecuperacion={permisos?.clave_recuperacion_salidas}
+              copiaInicial={edicion.copiaSalidas}
               puedeAvisar={permisos?.avisos_salidas}
               puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
               fechaInicial={edicion.fecha || periodo.desde}

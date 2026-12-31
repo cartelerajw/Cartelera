@@ -79,3 +79,65 @@ class RecuperacionReunionesTests(TestCase):
                 permisos.remove(permiso)
                 self.assertNotEqual(self.clave(), ampliada)
                 self.assertEqual(self.clave(), inicial)
+
+
+class RecuperacionPredicacionTests(TestCase):
+    campo = "clave_recuperacion_salidas"
+
+    def editor(self, nombre):
+        usuario = get_user_model().objects.create_user(username=nombre)
+        usuario.user_permissions.set(Permission.objects.filter(codename__in=[
+            "view_persona", "view_salida", "change_salida", "view_territorio",
+            "view_lugar_predicacion",
+        ]))
+        return usuario
+
+    def setUp(self):
+        self.usuario = self.editor("editor_salidas_ficticio")
+        self.client.force_login(self.usuario)
+
+    def permisos(self):
+        respuesta = self.client.get("/api/permisos/")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn("no-store", respuesta["Cache-Control"])
+        return respuesta.json()
+
+    def test_solo_para_editores_con_acceso_a_catalogos(self):
+        datos = self.permisos()
+        self.assertRegex(datos[self.campo], r"^[a-f0-9]{64}$")
+        self.assertNotIn("clave_recuperacion", datos)
+        permisos = self.usuario.user_permissions
+        for permiso in list(permisos.all()):
+            with self.subTest(permiso=permiso.codename):
+                permisos.remove(permiso)
+                self.assertNotIn(self.campo, self.permisos())
+                permisos.add(permiso)
+
+    def test_separa_secciones_y_permisos_de_edicion(self):
+        permisos = self.usuario.user_permissions
+        clave = self.permisos()[self.campo]
+        permisos.add(*Permission.objects.filter(
+            content_type__app_label="reuniones", codename__regex=r"^(view|add|change)_",
+        ))
+        self.assertEqual(self.permisos()[self.campo], clave)
+        reuniones = self.permisos()["clave_recuperacion"]
+        self.assertNotEqual(reuniones, clave)
+        for codigo in ("add_salida", "publicar_salida", "consultar_informacion_privada",
+                       "retirar_salidas", "quitar_salidas_borrador"):
+            with self.subTest(codigo=codigo):
+                permiso = Permission.objects.get(content_type__app_label="predicacion", codename=codigo)
+                permisos.add(permiso)
+                datos = self.permisos()
+                self.assertNotEqual(datos[self.campo], clave)
+                self.assertEqual(datos["clave_recuperacion"], reuniones)
+                permisos.remove(permiso)
+
+    def test_estable_por_sesion_aislada_por_sede_y_usuario(self):
+        clave = self.permisos()[self.campo]
+        self.client.logout()
+        self.client.force_login(self.usuario)
+        self.assertEqual(self.permisos()[self.campo], clave)
+        with patch("config.permisos.actual", return_value=replace(actual(), esquema="otra_sede")):
+            self.assertNotEqual(self.permisos()[self.campo], clave)
+        self.client.force_login(self.editor("otra_cuenta_salidas"))
+        self.assertNotEqual(self.permisos()[self.campo], clave)

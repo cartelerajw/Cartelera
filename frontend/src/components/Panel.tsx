@@ -1305,6 +1305,7 @@ export function Panel({
             puedeAvisar={permisos?.avisos_reuniones} volver={volverAPendientes} onGuardado={onGuardado} />
         ) : pendiente.tarea === "salidas" ? (
           <EditorPredicacion fechaInicial={pendiente.fecha} registroInicial={pendiente.id}
+            claveRecuperacion={permisos?.clave_recuperacion_salidas}
             puedePublicar={!!permisos?.publicacion?.salidas} puedeRetirar={!!permisos?.retiro?.salidas}
             puedeAvisar={permisos?.avisos_salidas} volver={volverAPendientes} onGuardado={onGuardado} />
         ) : (

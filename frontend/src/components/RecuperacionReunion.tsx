@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { fechaLegible, obtener, type Permisos } from "../lib/cartelera";
 import { borrarCopia, leerCopias, type CopiaReunion, type TipoCopia } from "../lib/copiasReunion";
 
-const formato = new Intl.DateTimeFormat("es-UY", {
+export const formatoCopia = new Intl.DateTimeFormat("es-UY", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 
@@ -11,13 +11,33 @@ export function RecuperacionReunion({ clave, tipo, abrir }: {
   tipo: TipoCopia;
   abrir: (copia: CopiaReunion) => void;
 }) {
-  const [copias, setCopias] = useState<CopiaReunion[]>([]);
+  const leer = useCallback((llave: string) => leerCopias(llave, tipo), [tipo]);
+  return <ListaCopias clave={clave} permiso="clave_recuperacion" leer={leer} abrir={abrir}
+    borrar={c => borrarCopia(c.id, c.instante, tipo)}
+    descripcion={({ doc, instante }) => <>
+      <strong>{doc.fecha ? fechaLegible(doc.fecha) : "Programa sin fecha"}</strong>
+      {doc.hora && " · " + doc.hora.slice(0, 5)}
+      <div className="ayuda">{doc.id ? "Edición" : "Programa nuevo"} · {formatoCopia.format(instante)}</div>
+    </>} />;
+}
+
+export function ListaCopias<C extends { id: string; instante: number }>({
+  clave, permiso, leer, borrar, abrir, descripcion,
+}: {
+  clave: string;
+  permiso: "clave_recuperacion" | "clave_recuperacion_salidas";
+  leer: (clave: string) => Promise<C[]>;
+  borrar: (copia: C) => void;
+  abrir: (copia: C) => void;
+  descripcion: (copia: C) => ReactNode;
+}) {
+  const [copias, setCopias] = useState<C[]>([]);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const consulta = useRef<AbortController | null>(null);
   useEffect(() => {
     let activo = true;
-    void leerCopias(clave, tipo).then(lista => {
+    void leer(clave).then(lista => {
       if (activo) setCopias(lista);
     }).catch(() => {
       // Si el navegador bloquea el almacenamiento, avisar al empezar a editar.
@@ -27,9 +47,9 @@ export function RecuperacionReunion({ clave, tipo, abrir }: {
       activo = false;
       consulta.current?.abort();
     };
-  }, [clave, tipo]);
+  }, [clave, leer]);
 
-  async function recuperar(copia: CopiaReunion) {
+  async function recuperar(copia: C) {
     const controlador = new AbortController();
     consulta.current = controlador;
     setError("");
@@ -37,11 +57,11 @@ export function RecuperacionReunion({ clave, tipo, abrir }: {
     try {
       // La cuenta puede haber cambiado desde otra pestaña.
       const permisos = await obtener<Permisos>("/api/permisos/", controlador.signal);
-      if (permisos.clave_recuperacion !== clave) {
+      if (permisos[permiso] !== clave) {
         setError("La sesión o tus permisos cambiaron. Recargá la página antes de continuar.");
         return;
       }
-      const lista = await leerCopias(clave, tipo);
+      const lista = await leer(clave);
       if (controlador.signal.aborted) return;
       setCopias(lista);
       const actual = lista.find(c => c.id === copia.id);
@@ -57,13 +77,13 @@ export function RecuperacionReunion({ clave, tipo, abrir }: {
     }
   }
 
-  async function descartar(copia: CopiaReunion) {
-    if (!window.confirm("¿Descartar esta copia del dispositivo? La reunión guardada seguirá igual.")) return;
+  async function descartar(copia: C) {
+    if (!window.confirm("¿Descartar esta copia del dispositivo? El programa guardado seguirá igual.")) return;
     setOcupado(true);
     setError("");
     try {
-      borrarCopia(copia.id, copia.instante, tipo);
-      const lista = await leerCopias(clave, tipo);
+      borrar(copia);
+      const lista = await leer(clave);
       setCopias(lista);
       if (lista.some(c => c.id === copia.id)) setError("La copia cambió en otra pestaña. Revisala antes de descartarla.");
     } catch {
@@ -73,15 +93,10 @@ export function RecuperacionReunion({ clave, tipo, abrir }: {
     }
   }
 
-  function fila(copia: CopiaReunion) {
-    const { doc } = copia;
+  function fila(copia: C) {
     return (
       <div className="copia-reunion" key={copia.id}>
-        <div>
-          <strong>{doc.fecha ? fechaLegible(doc.fecha) : "Programa sin fecha"}</strong>
-          {doc.hora && " · " + doc.hora.slice(0, 5)}
-          <div className="ayuda">{doc.id ? "Edición" : "Programa nuevo"} · {formato.format(copia.instante)}</div>
-        </div>
+        <div>{descripcion(copia)}</div>
         <div className="acciones">
           <button type="button" className="boton" disabled={ocupado} onClick={() => void recuperar(copia)}>
             Recuperar cambios
@@ -125,7 +140,7 @@ export function CopiaAnterior({ copia, personas, funciones }: {
     <aside className="aviso recuperacion-reunion no-imprimir">
       <p role="alert">La reunión cambió o ya no está disponible. Conservamos tu copia sin aplicar los cambios.</p>
       <details>
-        <summary>Consultar la copia del {formato.format(copia.instante)}</summary>
+        <summary>Consultar la copia del {formatoCopia.format(copia.instante)}</summary>
         <strong>{doc.titulo}</strong>
         <p>{doc.fecha && fechaLegible(doc.fecha)} · {doc.hora.slice(0, 5)}</p>
         {doc.partes.map((parte, i) => (

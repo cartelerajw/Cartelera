@@ -5,6 +5,7 @@ import { personasParaSalida } from "../lib/predicacion";
 import { SelectorHoraSalida } from "./SelectorHoraSalida";
 import { SelectorTerritorios } from "./SelectorTerritorios";
 import { CampoEncuentro } from "./CampoEncuentro";
+import { AvisoHorarioSalida } from "./AvisosHorarioSalidas";
 import { devolverFocoEdicion } from "../lib/focoEdicion";
 
 export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemanaAnterior, quitarSalidaNueva, guardarSalida, puedePublicar, botonAvisos }: {
@@ -39,7 +40,10 @@ export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemana
           <td>{f.fecha} · {f.hora.slice(0, 5)}<small>{f.estado}</small></td>
           <td>{f.modalidad === "presencial" ? "Presencial" : "Telefónica / virtual"}</td>
           <td>{f.lugar ? catalogos.lugares.find(l => l.id === f.lugar)?.nombre || "Lugar anterior" : f.encuentro}</td>
-          <td>{[f.conductor, f.auxiliar].map(id => catalogos.personas.find(p => p.id === id)?.nombre).filter(Boolean).join(", ")}</td>
+          <td>{(["conductor", "auxiliar"] as const).map(campo => f[campo] && <div key={campo}>
+            {catalogos.personas.find(p => p.id === f[campo])?.nombre}
+            <AvisoHorarioSalida fila={i} persona={f[campo]} campo={campo} />
+          </div>)}</td>
           <td>{f.territorios.map(id => catalogos.territorios.find(t => t.id === id)?.codigo).join(", ")}</td>
           <td>{botonAvisos(f) ?? "Solo lectura"}</td>
         </tr>
@@ -52,7 +56,13 @@ export function HojaPreparacionPredicacion({ doc, catalogos, cambiar, usarSemana
         <td><select aria-label={`Modalidad de salida ${i + 1}`} value={f.modalidad} onChange={e => fila(i, { modalidad: e.target.value })}><option value="presencial">Presencial</option><option value="telefonica">Telefónica / virtual</option></select></td>
         <td>{f.modalidad === "presencial" ? <CampoEncuentro salida={f} lugares={catalogos.lugares}
           numero={i + 1} cambiar={valores => fila(i, valores)} /> : <span>Telefónica</span>}</td>
-        <td>{(["conductor", "auxiliar"] as const).map(campo => <SelectorPersonaIntegrado key={campo} etiqueta={campo === "conductor" ? "Conductor" : "Auxiliar"} contexto={`Salida ${i + 1}`} personas={personasParaSalida(catalogos, campo, f[campo])} valor={f[campo]} fechaReferencia={f.fecha} onChange={persona => fila(i, { [campo]: persona })} />)}</td>
+        <td>{(["conductor", "auxiliar"] as const).map(campo => <div key={campo}>
+          <SelectorPersonaIntegrado etiqueta={campo === "conductor" ? "Conductor" : "Auxiliar"}
+            contexto={`Salida ${i + 1}`} personas={personasParaSalida(catalogos, campo, f[campo])}
+            valor={f[campo]} fechaReferencia={f.fecha} descripcion={`horario-salida-${i}-${campo}`}
+            onChange={persona => fila(i, { [campo]: persona })} />
+          <AvisoHorarioSalida fila={i} persona={f[campo]} campo={campo} />
+        </div>)}</td>
         <td><SelectorTerritorios territorios={catalogos.territorios} seleccionados={f.territorios}
           encuentro={f.modalidad === "presencial" ? f.encuentro : ""}
           onChange={territorios => fila(i, { territorios })} /></td>

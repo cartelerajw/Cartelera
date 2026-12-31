@@ -33,17 +33,21 @@ Los programas de salidas, reuniones, exhibidores y limpieza empiezan como **Borr
 
 Los cambios se guardan explícitamente. Si intentás cambiar de sección, usar Atrás o Adelante, cerrar sesión, recargar o abandonar la página con cambios pendientes, se pide confirmación. Cancelar conserva el formulario.
 
-### Recuperar una reunión después de una interrupción
+### Recuperar cambios después de una interrupción
 
-En **Vida y Ministerio** y **Reunión Pública**, el mensaje **Copia en este dispositivo** indica que hay una copia local cifrada. Si se interrumpe la edición, abrí la sección de la reunión con la misma cuenta, congregación, permisos y navegador. Elegí **Recuperar cambios**, revisá el programa y guardalo cuando esté listo. La copia está disponible durante siete días. Guardar o confirmar el descarte de los cambios retira la copia.
+En **Vida y Ministerio**, **Reunión Pública** y **Predicación**, el mensaje **Copia en este dispositivo** indica que hay una copia local cifrada. Si se interrumpe la edición, abrí la misma sección con la misma cuenta, congregación, permisos y navegador. Elegí **Recuperar cambios**, revisá el programa y guardalo cuando esté listo. La copia está disponible durante siete días. Guardar el programa completo o confirmar el descarte de los cambios retira la copia.
 
 Cada sección muestra sus propias copias. En Reunión Pública se conserva el nombre del orador invitado. El acceso virtual, incluido Zoom, queda fuera de la copia. Al recuperar una reunión existente se mantiene el acceso guardado en el servidor. Si otra persona modificó el programa, podés consultar la copia sin reemplazar la versión actual. Si el navegador bloquea el almacenamiento, el editor te avisa.
 
+En **Predicación** se recupera la semana completa, incluidas las salidas nuevas sin terminar y los borradores que habías marcado para quitar. Revisá las bajas antes de guardar la semana. Si elegís **Guardar salida**, la copia conserva los cambios pendientes en las demás filas. Las notas privadas, los teléfonos y el acceso virtual quedan fuera de la copia. Al recuperar se mantienen los valores guardados en el servidor. Si estabas editando desde Administración, buscá la copia en **Predicación**.
+
 ### Revisar coincidencias de horario
 
-Cuando completás la fecha, la hora y los participantes, ambos editores avisan si una persona con ficha tiene otra reunión, una salida de predicación o un turno de Exhibidores coincidente. Incluyen las funciones de apoyo. Los avisos son orientativos y permiten seguir editando. El nombre de un invitado escrito a mano no identifica una ficha.
+Cuando completás la fecha, la hora y los participantes, los editores de reuniones y Predicación avisan si una persona con ficha tiene otra reunión, una salida de predicación o un turno de Exhibidores coincidente. Incluyen las funciones de apoyo. Los avisos son orientativos y permiten seguir editando. El nombre de un invitado escrito a mano no identifica una ficha.
 
 Si faltan duraciones se comprueba el intervalo que cubren los minutos conocidos. Si no hay minutos definidos, solo se comprueba el inicio. Una salida de predicación aporta su hora de inicio porque no tiene hora de fin.
+
+En **Predicación**, el aviso aparece junto al conductor o auxiliar afectado. El resumen permite ir a la salida. Se comparan hasta 200 filas de la semana, incluidas las que estás preparando. Si cambiás una hora o quitás una fila, se usa lo que ves en la hoja. Dos salidas del mismo día coinciden solo si comienzan a la misma hora. Se omiten las canceladas.
 
 En reuniones, un error de guardado o conflicto lleva el foco al aviso y conserva tus cambios. El aviso identifica actividad/campo cuando Django dispone de ese detalle. Un conflicto actualiza la lista disponible, pero no reemplaza lo que estás preparando: decide si conservarlo o descartar y reabrir la versión nueva. El mensaje de guardado correcto aparece en la barra de acciones.
 

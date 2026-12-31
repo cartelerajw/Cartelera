@@ -47,6 +47,7 @@ urlpatterns = [
     path("api/editores/reuniones/previsualizar/", editor_reuniones.previsualizar),
     path("api/editores/reuniones/<int:pk>/", editor_reuniones.detalle),
     path("api/editores/predicacion/", editor_predicacion.editor),
+    path("api/editores/predicacion/coincidencias/", coincidencias.consultar_salidas),
     path("api/editores/exhibidores/", editor_exhibidores.lista),
     path("api/editores/exhibidores/contactos/", editor_exhibidores.contactos),
     path("api/editores/exhibidores/<int:pk>/", editor_exhibidores.guardar),

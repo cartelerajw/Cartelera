@@ -50,8 +50,25 @@ export function consultaCoincidencias(doc: Documento): string | null {
   });
 }
 
-export async function comprobarCoincidencias(consulta: string, signal: AbortSignal): Promise<Coincidencia[]> {
-  const respuesta = await fetch("/api/editores/reuniones/coincidencias/", {
+export function detalleHorario(c: Coincidencia, fecha: string) {
+  const dia = c.fecha === fecha ? "" : c.fecha.split("-").reverse().join("/") + " · ";
+  const horas = c.fin ? `${c.inicio}–${c.fin}` : c.inicio;
+  return `${c.actividad} · ${dia}${horas} (${c.estado})`;
+}
+
+export function comprobarCoincidencias(consulta: string, signal: AbortSignal) {
+  return pedirCoincidencias("reuniones", consulta, signal);
+}
+
+export async function pedirCoincidencias(
+  seccion: "reuniones" | "predicacion",
+  consulta: string,
+  signal: AbortSignal,
+): Promise<Coincidencia[]> {
+  const ruta = seccion === "reuniones"
+    ? "/api/editores/reuniones/coincidencias/"
+    : "/api/editores/predicacion/coincidencias/";
+  const respuesta = await fetch(ruta, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },

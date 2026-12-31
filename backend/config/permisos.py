@@ -17,17 +17,23 @@ from .panel import MODULOS, PUBLICACION_LOTE, catalogos_exhibidores, permitido
 from .publicacion import puede_publicar
 
 
-def _clave_recuperacion(usuario, *, crear, editar, publicar, privadas):
+def _clave_recuperacion(usuario, seccion, *, crear, editar, publicar, privadas):
     # Debe sobrevivir al cierre de sesión, pero no servir en otra instalación,
-    # sede o cuenta, ni con permisos distintos sobre la misma reunión.
+    # sede o cuenta, ni con permisos distintos sobre el mismo programa.
     base = connection.settings_dict
     sede = actual()
     contexto = [
         base["HOST"], str(base["PORT"]), base["NAME"], sede.esquema, sede.prueba,
         usuario.pk, usuario.date_joined.isoformat(), crear, editar, publicar, privadas,
     ]
+    # Mantener el contexto original de las copias de reuniones ya guardadas.
+    if seccion == "predicacion":
+        contexto.extend([
+            usuario.has_perm("predicacion.retirar_salidas"),
+            usuario.has_perm("predicacion.quitar_salidas_borrador"),
+        ])
     return salted_hmac(
-        "cartelera.vida_ministerio.recuperacion_local.v1",
+        f"cartelera.{seccion}.recuperacion_local.v1",
         json.dumps(contexto),
         algorithm="sha256",
     ).hexdigest()
@@ -77,11 +83,17 @@ def permisos(request):
         for nombre in PUBLICACION_LOTE
     }
     privadas = request.user.has_perm("reuniones.consultar_acceso_virtual")
+    privadas_salidas = request.user.has_perm("predicacion.consultar_informacion_privada")
     recuperacion = {}
     if creacion["reuniones"] or edicion["reuniones"]:
         recuperacion["clave_recuperacion"] = _clave_recuperacion(
-            request.user, crear=creacion["reuniones"], editar=edicion["reuniones"],
+            request.user, "vida_ministerio", crear=creacion["reuniones"], editar=edicion["reuniones"],
             publicar=publicacion["reuniones"], privadas=privadas,
+        )
+    if edicion["salidas"]:
+        recuperacion["clave_recuperacion_salidas"] = _clave_recuperacion(
+            request.user, "predicacion", crear=creacion["salidas"], editar=edicion["salidas"],
+            publicar=publicacion["salidas"], privadas=privadas_salidas,
         )
     return Response(
         {
@@ -99,9 +111,7 @@ def permisos(request):
             "edicion": edicion,
             "creacion": creacion,
             "mapa_actividad": puede_consultar_mapa(request.user),
-            "predicacion_privada": request.user.has_perm(
-                "predicacion.consultar_informacion_privada"
-            ),
+            "predicacion_privada": privadas_salidas,
             "reuniones_privadas": privadas,
             "borradores": request.user.has_perm("predicacion.view_salida"),
         }

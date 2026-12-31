@@ -1,9 +1,15 @@
 import { HojaPreparacionPredicacion } from "./HojaPreparacionPredicacion";
+import { AvisosHorarioSalidas, AvisoHorarioSalida } from "./AvisosHorarioSalidas";
+import { SemanaAnterior } from "./RecuperacionPredicacion";
 import { BotonAvisos } from "./BotonAvisos";
 import { PieEdicionPrograma } from "./PieEdicionPrograma";
 import { RevisionPublicacion, type Revision } from "./RevisionPublicacion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
+import { useCopiaLocal } from "../lib/useCopiaLocal";
+import {
+  borrarCopia, firmaPublica, guardarCopia, restaurarPredicacion, type CopiaPredicacion,
+} from "../lib/copiasPredicacion";
 import {
   leerTokenCsrf,
   errorFormulario,
@@ -51,8 +57,16 @@ export type Catalogos = {
   lugares: { id: number; nombre: string; direccion?: string }[];
   territorios: { id: number; codigo: string }[];
 };
+const privados = ["notas_privadas", "telefono_conductor", "telefono_auxiliar", "acceso_virtual"] as const;
 function firmaPeriodo(filas: Fila[]) {
   return firmaSalidas([...filas].sort((a, b) => (a.id ?? 0) - (b.id ?? 0)));
+}
+function huella(filas: Fila[]) {
+  return {
+    completa: firmaPeriodo(filas),
+    recuperable: firmaPublica(filas),
+    originales: new Map(filas.map(f => [f.id, f])),
+  };
 }
 function lunes(fecha: string) {
   const d = new Date(`${fecha}T00:00:00Z`);
@@ -66,6 +80,8 @@ export function EditorPredicacion({
   puedeAvisar = false,
   fechaInicial,
   registroInicial,
+  claveRecuperacion,
+  copiaInicial,
   onGuardado,
 }: {
   volver: () => void;
@@ -75,6 +91,8 @@ export function EditorPredicacion({
   puedeAvisar?: boolean;
   fechaInicial?: string;
   registroInicial?: number;
+  claveRecuperacion?: string;
+  copiaInicial?: CopiaPredicacion;
   onGuardado?: () => void;
 }) {
   const [masOpciones, setMasOpciones] = useState(false);
@@ -86,11 +104,21 @@ export function EditorPredicacion({
   const [revisionCarga, setRevisionCarga] = useState(0);
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [eliminar, setEliminar] = useState<number[]>([]);
-  const firmaGuardada = useRef<string | null>(null);
+  const firmaGuardada = useRef<ReturnType<typeof huella> | null>(null);
   const dirty = Boolean(
     doc &&
-      (eliminar.length || firmaPeriodo(doc.filas) !== firmaGuardada.current),
+      (eliminar.length || firmaPeriodo(doc.filas) !== firmaGuardada.current?.completa),
   );
+  const [copiaAnterior, setCopiaAnterior] = useState(false);
+  const pendiente = useRef(copiaInicial);
+  const cambios = useMemo(() => doc && dirty && (eliminar.length ||
+    firmaPublica(doc.filas) !== firmaGuardada.current?.recuperable)
+    ? { doc, eliminar } : null, [doc, dirty, eliminar]);
+  const copia = useCopiaLocal(claveRecuperacion, "predicacion", cambios, guardarCopia, borrarCopia);
+  const privadosPendientes = dirty && catalogos?.puede_privado && doc?.filas.some(f => {
+    const antes = firmaGuardada.current?.originales.get(f.id);
+    return privados.some(campo => (f[campo] ?? "") !== (antes?.[campo] ?? ""));
+  });
   const [revisionPublicacion, setRevisionPublicacion] = useState<Revision | null>(null);
   const [busy, setBusy] = useState(false);
   const [destinoFoco, setDestinoFoco] = useState<string | null>(null);
@@ -109,6 +137,7 @@ export function EditorPredicacion({
   useEffect(() => {
     const controller = new AbortController();
     setDoc(null);
+    setCopiaAnterior(false);
     setError("");
     setMensaje("");
     void obtener<Documento & Catalogos>(
@@ -117,11 +146,20 @@ export function EditorPredicacion({
     )
       .then((r) => {
         if (controller.signal.aborted) return;
-        firmaGuardada.current = firmaPeriodo(r.filas);
-        setDoc(r);
+        firmaGuardada.current = huella(r.filas);
+        const inicial = pendiente.current;
+        pendiente.current = undefined;
+        const recuperada = inicial && restaurarPredicacion(inicial, r);
+        if (inicial && recuperada) {
+          copia.origen.current = inicial;
+          setMensaje("Cambios recuperados. Revisá la semana antes de guardar.");
+        } else if (inicial) {
+          setCopiaAnterior(true);
+        }
+        setDoc(recuperada || r);
         setEditando(null);
         setCatalogos(r);
-        setEliminar([]);
+        setEliminar(recuperada && inicial ? inicial.eliminar : []);
 
         setPreview(null);
         if (salidaInicial.current) {
@@ -135,8 +173,8 @@ export function EditorPredicacion({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [desde, revisionCarga]);
-  useCambiosPendientes(dirty);
+  }, [desde, revisionCarga, copia.origen]);
+  useCambiosPendientes(dirty, copia.limpiar);
   function cambiar(filas: Fila[]) {
     if (doc) {
       setDoc({ ...doc, filas });
@@ -158,7 +196,7 @@ export function EditorPredicacion({
   function nueva() {
     if (doc) {
       setEditando(doc.filas.length);
-      setDestinoFoco(`#salida-editor-${doc.filas.length} input[type="time"]`);
+      setDestinoFoco(`#salida-editor-${doc.filas.length} [data-hora-salida]`);
       cambiar([
         ...doc.filas,
         {
@@ -244,13 +282,8 @@ export function EditorPredicacion({
     if (
       ["retirar", "cancelar"].includes(accion) &&
       !window.confirm(
-        accion === "corregir"
-          ? "¿Sustituir las salidas publicadas por esta corrección y publicar los borradores completos?"
-          : accion === "retirar"
-            ? "¿Retirar la salida seleccionada a borrador sin guardar otros cambios pendientes?"
-            : accion === "cancelar"
-              ? "¿Cancelar la salida seleccionada sin guardar otros cambios pendientes?"
-              : "¿Publicar las salidas revisadas de este periodo?",
+        (accion === "retirar" ? "¿Retirar esta salida a borrador?" : "¿Cancelar esta salida?") +
+          (dirty ? " Se descartarán los cambios sin guardar de esta salida. Las demás mantendrán sus cambios." : ""),
       )
     )
       return;
@@ -272,15 +305,7 @@ export function EditorPredicacion({
             catalogos?.puede_privado
               ? f
               : Object.fromEntries(
-                  Object.entries(f).filter(
-                    ([k]) =>
-                      ![
-                        "notas_privadas",
-                        "telefono_conductor",
-                        "telefono_auxiliar",
-                        "acceso_virtual",
-                      ].includes(k),
-                  ),
+                  Object.entries(f).filter(([k]) => !privados.some(campo => campo === k)),
                 ),
           ),
           eliminar: salida ? [] : eliminar,
@@ -297,15 +322,25 @@ export function EditorPredicacion({
         const actualizado = r as Documento & { salida_guardada: number };
         const guardada = actualizado.filas.find(f => f.id === actualizado.salida_guardada);
         if (!guardada) throw Error("No se pudo confirmar cuál salida se guardó. Volvé a abrir la semana.");
-        firmaGuardada.current = firmaPeriodo(actualizado.filas);
+        firmaGuardada.current = huella(actualizado.filas);
         setDoc({ ...actualizado, filas: doc.filas.map((f, i) => i === indiceSalida ? guardada : f) });
         setPreview(null);
         setRevisionPublicacion(null);
         setMensaje("Salida guardada como borrador.");
         setDestinoFoco(`#salida-editor-${indiceSalida} [data-guardar-salida]`);
         onGuardado?.();
+      } else if (accion === "retirar" || accion === "cancelar") {
+        // El servidor solo modificó los objetivos. Conservar el trabajo de las demás filas.
+        const actualizado = r as Documento;
+        firmaGuardada.current = huella(actualizado.filas);
+        setDoc({ ...actualizado, filas: doc.filas.map(f => f.id && objetivos.includes(f.id)
+          ? actualizado.filas.find(s => s.id === f.id) ?? f : f) });
+        setPreview(null);
+        setRevisionPublicacion(null);
+        setMensaje(accion === "retirar" ? "Salida retirada a borrador." : "Salida cancelada.");
+        onGuardado?.();
       } else {
-        firmaGuardada.current = firmaPeriodo(r.filas);
+        firmaGuardada.current = huella(r.filas);
         setDoc(r);
         setEditando(null);
         setEliminar([]);
@@ -382,6 +417,8 @@ export function EditorPredicacion({
     const siguiente = lunes(fecha);
     if (siguiente === desde) return;
     if (dirty && !window.confirm("¿Descartar cambios y abrir otra semana?")) return;
+    copia.limpiar();
+    pendiente.current = undefined;
     setDesde(siguiente);
   }
   return (
@@ -397,8 +434,10 @@ export function EditorPredicacion({
         className="enlace-boton"
         disabled={busy}
         onClick={() => {
-          if (!dirty || window.confirm("¿Descartar cambios sin guardar?"))
+          if (!dirty || window.confirm("¿Descartar cambios sin guardar?")) {
+            copia.limpiar();
             volver();
+          }
         }}
       >
         {integrado ? "Volver al programa de predicación" : "← Volver al panel"}
@@ -450,7 +489,12 @@ export function EditorPredicacion({
               publicadas ·{" "}
               {doc.filas.filter((f) => f.estado === "borrador").length}{" "}
               borradores
+              {cambios && copia.estado === "lista" && " · Copia en este dispositivo"}
+              {privadosPendientes && " · La información restringida no se copia"}
             </p>
+            {cambios && copia.estado === "error" && (
+              <p role="alert">No se pudo guardar la copia en este dispositivo. Guardá los cambios antes de salir.</p>
+            )}
             <div className="acciones">
               <button
                 className="boton"
@@ -468,9 +512,20 @@ export function EditorPredicacion({
                   Guardar cambios
                 </button>
               )}
-              {dirty && <button type="button" onClick={() => { if (window.confirm("¿Descartar los cambios sin guardar?")) { setEliminar([]); setRevisionCarga(n => n + 1); } }}>Descartar cambios</button>}
+              {dirty && <button type="button" onClick={() => {
+                if (window.confirm("¿Descartar los cambios sin guardar?")) {
+                  copia.limpiar();
+                  setDoc(null);
+                  setEliminar([]);
+                  setRevisionCarga(n => n + 1);
+                }
+              }}>Descartar cambios</button>}
             </div>
           </div>
+          {copiaAnterior && copiaInicial && !preview && <SemanaAnterior copia={copiaInicial} catalogos={catalogos} />}
+          {eliminar.length > 0 && <p className="aviso" role="status">
+            {eliminar.length === 1 ? "Se quitará 1 borrador" : "Se quitarán " + eliminar.length + " borradores"} al guardar la semana.
+          </p>}
           {soloIndividual && <p className="ayuda">En esta semana solo podés editar borradores. Guardá cada uno con «Guardar salida».
             {puedeRetirar && " Para retirar o cancelar una salida, abrí «Más opciones de la semana»."}</p>}
           {preview && <RevisionPublicacion revision={revisionPublicacion} corregir={Boolean(publicados)}
@@ -543,6 +598,7 @@ export function EditorPredicacion({
               </ul>
             </details>
           )}
+          <AvisosHorarioSalidas doc={preview ? null : doc} personas={catalogos.personas} irASalida={irASalida}>
           {!preview && !masOpciones && <HojaPreparacionPredicacion doc={doc} catalogos={catalogos} cambiar={cambiar}
             puedePublicar={puedePublicar}
             botonAvisos={botonAvisos}
@@ -627,11 +683,13 @@ export function EditorPredicacion({
                               }
                               personas={personasParaSalida(catalogos, campo, f[campo])}
                               valor={f[campo]}
+                              descripcion={`horario-salida-${i}-${campo}`}
                               fechaReferencia={f.fecha}
                               onChange={(persona) =>
                                 fila(i, { [campo]: persona })
                               }
                             />
+                            <AvisoHorarioSalida fila={i} persona={f[campo]} campo={campo} />
                           </div>
                         ))}
                         <label>
@@ -660,14 +718,8 @@ export function EditorPredicacion({
                       {catalogos.puede_privado && (
                         <details>
                           <summary>Información restringida</summary>
-                          {(
-                            [
-                              "notas_privadas",
-                              "telefono_conductor",
-                              "telefono_auxiliar",
-                              "acceso_virtual",
-                            ] as const
-                          ).map((campo) => (
+                          <p className="ayuda">Estos datos quedan fuera de la copia de recuperación.</p>
+                          {privados.map((campo) => (
                             <label key={campo}>
                               {
                                 {
@@ -753,6 +805,7 @@ export function EditorPredicacion({
               </article>
             ))
           )}
+          </AvisosHorarioSalidas>
           {!preview && (
             <PieEdicionPrograma
               puedePublicar={puedePublicar}
