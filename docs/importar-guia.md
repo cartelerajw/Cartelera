@@ -21,7 +21,15 @@ La Guía indica los puestos de cada parte. Al importar, quedan **sin clasificar*
 
 Si una persona tiene otra reunión, una salida de Predicación o un turno de Exhibidores en el mismo horario, se muestra un aviso bajo su nombre y en la barra del editor. Podés guardar igual. Se comprueba el horario de la reunión completa, incluidos los participantes de apoyo. Solo se consultan actividades publicadas y los borradores a los que tenés acceso. Si faltan duraciones, se suman los minutos conocidos. Para una salida sin hora de fin se comprueba únicamente el inicio.
 
-## Si el guardado demora o se corta la conexión
+## Recuperar una edición interrumpida
+
+Al editar un programa de Vida y Ministerio, el aviso **Copia en este dispositivo** indica que el navegador conservó los cambios. También funciona para un programa nuevo, aunque todavía no tenga fecha. Si se corta la conexión, podés seguir editando mientras la página esté abierta. Si el navegador bloquea las copias o no tiene espacio, aparece un aviso.
+
+Cuando vuelvas a tener conexión, entrá en **Vida y Ministerio** desde el mismo navegador y con la misma cuenta, congregación y permisos. Elegí **Recuperar cambios**, revisá la reunión y guardala. Si la reunión cambió en el servidor, podés consultar la copia anterior por separado. Para un programa nuevo cuyo guardado quedó sin confirmar, revisá **Ver borradores** antes de volver a crearlo.
+
+Las copias están cifradas y se pueden recuperar durante siete días. El acceso virtual queda fuera de la copia. No se envían cambios al servidor al recuperar. Si guardás correctamente, deshacés todos los cambios o confirmás que querés descartarlos, se elimina esa copia. Borrar los datos del navegador también elimina las copias.
+
+## Si el guardado de varias semanas demora o se corta la conexión
 
 Mientras se guardan las semanas, la pantalla muestra cuántos borradores pediste y, a partir de los cinco segundos, el tiempo transcurrido. Se guardan todos juntos. Si falla alguna semana, se revierte el lote completo.
 

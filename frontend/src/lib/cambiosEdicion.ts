@@ -46,7 +46,9 @@ export function firmaSalidas<T extends { hora: string; territorios: number[] }>(
 }
 
 export function firmaReunion<T extends { hora: string }>(doc: T): string {
-  return JSON.stringify(
-    ordenarClaves({ ...doc, hora: horaComparable(doc.hora) }),
+  // Al recuperar una copia, las claves de las partes y puestos pueden venir en
+  // otro orden. Importa el orden de las listas, pero no el de las propiedades.
+  return JSON.stringify({ ...doc, hora: horaComparable(doc.hora) }, (_, valor) =>
+    valor && typeof valor === "object" && !Array.isArray(valor) ? ordenarClaves(valor) : valor,
   );
 }

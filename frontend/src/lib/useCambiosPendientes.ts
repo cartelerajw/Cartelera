@@ -4,7 +4,7 @@ export const antesDeNavegar = "cartelera:antes-de-navegar";
 
 // El cambio de sección no descarga el documento: necesita su propio aviso.
 // Para recargar o abandonar la aplicación se utiliza el aviso del navegador.
-export function useCambiosPendientes(pendientes: boolean) {
+export function useCambiosPendientes(pendientes: boolean, alDescartar?: () => void) {
   useEffect(() => {
     if (!pendientes) return;
     let salidaConfirmada = false;
@@ -16,6 +16,7 @@ export function useCambiosPendientes(pendientes: boolean) {
     };
     const navegar = (event: Event) => {
       if (!confirmar()) event.preventDefault();
+      else alDescartar?.();
     };
     const cerrarSesion = (event: SubmitEvent) => {
       if (!(event.target instanceof HTMLFormElement)) return;
@@ -31,6 +32,7 @@ export function useCambiosPendientes(pendientes: boolean) {
         return;
       }
       salidaConfirmada = true;
+      alDescartar?.();
       // Si la petición falla, volver a proteger el documento actual.
       clearTimeout(reinicio);
       reinicio = setTimeout(() => {
@@ -46,5 +48,5 @@ export function useCambiosPendientes(pendientes: boolean) {
       window.removeEventListener(antesDeNavegar, navegar);
       document.removeEventListener("submit", cerrarSesion, true);
     };
-  }, [pendientes]);
+  }, [pendientes, alDescartar]);
 }

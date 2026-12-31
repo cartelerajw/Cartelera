@@ -1,14 +1,35 @@
+import json
+
+from django.db import connection
+from django.utils.crypto import salted_hmac
+from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from congregacion.traslados import habilitado
 from predicacion.models import Lugar
 from predicacion.permisos_lugares import puede_lugar
+from .accesos import administra_accesos
+from .instancia import actual
 from .mapa import puede_consultar_mapa
 from .panel import MODULOS, PUBLICACION_LOTE, catalogos_exhibidores, permitido
 from .publicacion import puede_publicar
-from django.views.decorators.cache import never_cache
-from congregacion.traslados import habilitado
-from .accesos import administra_accesos
+
+
+def _clave_recuperacion(usuario, *, crear, editar, publicar, privadas):
+    # Debe sobrevivir al cierre de sesión, pero no servir en otra instalación,
+    # sede o cuenta, ni con permisos distintos sobre la misma reunión.
+    base = connection.settings_dict
+    sede = actual()
+    contexto = [
+        base["HOST"], str(base["PORT"]), base["NAME"], sede.esquema, sede.prueba,
+        usuario.pk, usuario.date_joined.isoformat(), crear, editar, publicar, privadas,
+    ]
+    return salted_hmac(
+        "cartelera.vida_ministerio.recuperacion_local.v1",
+        json.dumps(contexto),
+        algorithm="sha256",
+    ).hexdigest()
 
 
 @never_cache
@@ -44,6 +65,17 @@ def permisos(request):
     recursos_exhibidores = catalogos_exhibidores(request.user)
     edicion["exhibidores"] &= recursos_exhibidores
     creacion["exhibidores"] &= recursos_exhibidores
+    publicacion = {
+        nombre: puede_publicar(request.user, MODULOS[nombre][0])
+        for nombre in PUBLICACION_LOTE
+    }
+    privadas = request.user.has_perm("reuniones.consultar_acceso_virtual")
+    recuperacion = {}
+    if creacion["reuniones"] or edicion["reuniones"]:
+        recuperacion["clave_recuperacion"] = _clave_recuperacion(
+            request.user, crear=creacion["reuniones"], editar=edicion["reuniones"],
+            publicar=publicacion["reuniones"], privadas=privadas,
+        )
     return Response(
         {
             "administracion": request.user.is_staff,
@@ -52,10 +84,8 @@ def permisos(request):
                 "reuniones": request.user.has_perm("reuniones.retirar_programa"),
                 "salidas": request.user.has_perm("predicacion.retirar_salidas"),
             },
-            "publicacion": {
-                nombre: puede_publicar(request.user, MODULOS[nombre][0])
-                for nombre in PUBLICACION_LOTE
-            },
+            "publicacion": publicacion,
+            **recuperacion,
             **({"traslados": True} if habilitado(request.user) else {}),
             "edicion": edicion,
             "creacion": creacion,
@@ -63,9 +93,7 @@ def permisos(request):
             "predicacion_privada": request.user.has_perm(
                 "predicacion.consultar_informacion_privada"
             ),
-            "reuniones_privadas": request.user.has_perm(
-                "reuniones.consultar_acceso_virtual"
-            ),
+            "reuniones_privadas": privadas,
             "borradores": request.user.has_perm("predicacion.view_salida"),
         }
     )

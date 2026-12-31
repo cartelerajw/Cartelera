@@ -7,6 +7,9 @@ import { ProveedorCoincidencias, CoincidenciasReunion } from "./CoincidenciasReu
 import { siguienteBorrador, type Borrador } from "../lib/avanceReuniones";
 import { useEffect, useRef, useState } from "react";
 import { useCambiosPendientes } from "../lib/useCambiosPendientes";
+import { useCopiaReunion } from "../lib/useCopiaReunion";
+import type { CopiaReunion } from "../lib/copiasReunion";
+import { CopiaAnterior } from "./RecuperacionReunion";
 import {
   leerTokenCsrf,
   errorFormulario,
@@ -73,6 +76,10 @@ const nombresReunion = {
 
 type TipoReunion = keyof typeof nombresReunion;
 
+function huella({ acceso_virtual, ...resto }: Documento) {
+  return { firma: firmaReunion(resto), acceso: acceso_virtual ?? "" };
+}
+
 function programaVacio(tipo: TipoReunion): Documento {
   return {
     estado: "borrador",
@@ -96,6 +103,8 @@ export function EditorReunion({
   completarPendientes,
   desdeBorradores,
   loteGuia,
+  claveRecuperacion,
+  copiaInicial,
   puedePublicar = true,
   puedeRetirar = true,
   nuevoInicial = false,
@@ -109,6 +118,8 @@ export function EditorReunion({
   completarPendientes?: boolean;
   desdeBorradores?: boolean;
   loteGuia?: number[];
+  claveRecuperacion?: string;
+  copiaInicial?: CopiaReunion;
   puedePublicar?: boolean;
   puedeRetirar?: boolean;
   nuevoInicial?: boolean;
@@ -118,15 +129,22 @@ export function EditorReunion({
   const [masOpciones, setMasOpciones] = useState(false);
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const abrirEnBlanco = nuevoInicial && !registroInicial;
-  const [doc, setDoc] = useState<Documento | null>(() => abrirEnBlanco ? programaVacio(tipo) : null);
+  const copiaNueva = abrirEnBlanco && copiaInicial && !copiaInicial.doc.id ? copiaInicial : undefined;
+  const [doc, setDoc] = useState<Documento | null>(() => abrirEnBlanco
+    ? { ...programaVacio(tipo), ...copiaNueva?.doc } : null);
   // Huella de la última lectura/guardado, no una segunda copia editable.
-  const guardado = useRef<string | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const guardado = useRef<ReturnType<typeof huella> | null>(null);
+  const [dirty, setDirty] = useState(!!copiaNueva);
+  const [soloAcceso, setSoloAcceso] = useState(false);
+  const [copiaAnterior, setCopiaAnterior] = useState(false);
+  const copia = useCopiaReunion(claveRecuperacion,
+    tipo === "entre_semana" && dirty && !soloAcceso ? doc : null, copiaNueva);
   const [error, setError] = useState("");
   const [erroresCampos, setErroresCampos] = useState<unknown>(null);
   const avisoError = useRef<HTMLDivElement>(null);
   const zonaTrabajo = useRef<HTMLDivElement>(null);
-  const [mensaje, setMensaje] = useState("");
+  const [mensaje, setMensaje] = useState(copiaNueva
+    ? "Recuperaste un programa nuevo. Si antes intentaste guardarlo, revisá los borradores para evitar duplicados." : "");
   const [busy, setBusy] = useState(false);
   const [revisionPublicacion, setRevisionPublicacion] = useState<Revision | null>(null);
   const [preview, setPreview] = useState<Registro | null>(null);
@@ -154,7 +172,18 @@ export function EditorReunion({
       controller.signal,
     )
       .then((documento) => {
-        guardado.current = firmaReunion(documento);
+        if (controller.signal.aborted) return;
+        guardado.current = huella(documento);
+        if (copiaInicial && documento.tipo === "entre_semana" && documento.id === copiaInicial.doc.id &&
+            documento.version === copiaInicial.doc.version && documento.estado === copiaInicial.doc.estado &&
+            (documento.estado === "borrador" || puedePublicar)) {
+          copia.origen.current = copiaInicial;
+          setDoc({ ...copiaInicial.doc, acceso_virtual: documento.acceso_virtual });
+          setDirty(true);
+          setMensaje("Cambios recuperados. Revisalos antes de guardar.");
+          return;
+        }
+        setCopiaAnterior(!!copiaInicial);
         setDoc(documento);
         setDirty(false);
       })
@@ -165,7 +194,7 @@ export function EditorReunion({
         if (!controller.signal.aborted) setCargandoRegistro(false);
       });
     return () => controller.abort();
-  }, [registroInicial, revisionEntrada]);
+  }, [registroInicial, revisionEntrada, copiaInicial, copia.origen, puedePublicar]);
   const nombre = nombresReunion[tipo];
   const secciones =
     tipo === "entre_semana"
@@ -184,7 +213,7 @@ export function EditorReunion({
       });
     return () => controller.abort();
   }, [tipo, revision]);
-  useCambiosPendientes(dirty);
+  useCambiosPendientes(dirty, copia.limpiar);
   const tieneDocumento = Boolean(doc && (!abrirEnBlanco || catalogo));
   const elegirBase = elegirBaseInicial && Boolean(catalogo) && !tieneDocumento;
   useEffect(() => {
@@ -208,8 +237,11 @@ export function EditorReunion({
       setErroresCampos(null);
     }
     setDoc(nuevo);
-    const firmaInicial = abrirEnBlanco && !nuevo.id ? firmaReunion(programaVacio(tipo)) : guardado.current;
-    setDirty(firmaReunion(nuevo) !== firmaInicial);
+    const inicial = abrirEnBlanco && !nuevo.id ? huella(programaVacio(tipo)) : guardado.current;
+    const actual = huella(nuevo);
+    const cambioPublico = actual.firma !== inicial?.firma;
+    setSoloAcceso(!cambioPublico && actual.acceso !== inicial?.acceso);
+    setDirty(cambioPublico || actual.acceso !== inicial?.acceso);
     setPreview(null);
     setMensaje("");
   }
@@ -219,7 +251,11 @@ export function EditorReunion({
     cambiar({ ...doc, partes: doc.partes.filter((_, i) => i !== indice) });
   }
   function descartar() {
-    return !dirty || window.confirm("Hay cambios sin guardar. ¿Descartarlos?");
+    if (!dirty) return true;
+    if (!window.confirm("Hay cambios sin guardar. ¿Descartarlos?")) return false;
+    copia.limpiar();
+    setSoloAcceso(false);
+    return true;
   }
   function crear(plantilla = false) {
     if (!descartar()) return;
@@ -250,7 +286,7 @@ export function EditorReunion({
     if (busy) return;
     if (siguiente) {
       if (dirty && !await enviar("borrador")) return;
-    } else if (!descartar()) return;
+    } else if (dirty && !window.confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
     setBusy(true);
     setError("");
     try {
@@ -269,7 +305,10 @@ export function EditorReunion({
       }
       ultimoPuesto.current = null;
       enfocarAlAbrir.current = siguiente?.id;
-      guardado.current = base ? null : firmaReunion(d);
+      copia.limpiar();
+      setCopiaAnterior(false);
+      setSoloAcceso(false);
+      guardado.current = base ? null : huella(d);
       if (base || siguiente) setMasOpciones(false);
       setDoc(
         base
@@ -365,7 +404,9 @@ export function EditorReunion({
       }
       if (accion === "previsualizar") { setPreview(result as Registro); setRevisionPublicacion(result.revision_publicacion ?? null); }
       else {
-        guardado.current = firmaReunion(result);
+        copia.limpiar();
+        setSoloAcceso(false);
+        guardado.current = huella(result);
         setDoc(result as Documento);
         setDirty(false);
         setPreview(null);
@@ -680,9 +721,12 @@ export function EditorReunion({
           )}
         </div>
       )}
-      {mensaje && (!doc || dirty) && <p role="status">{mensaje}</p>}
+      {mensaje && !doc && <p role="status">{mensaje}</p>}
       {!catalogo && !error && <p>Cargando programas y participantes…</p>}
       {cargandoRegistro && <p role="status">Abriendo este programa…</p>}
+      {copiaInicial && catalogo && !doc && error && (
+        <CopiaAnterior copia={copiaInicial} personas={catalogo.personas} funciones={catalogo.funciones} />
+      )}
       {elegirBase && (
         programasBase.length ? (
           <fieldset className="programa elegir-base-reunion" disabled={busy}>
@@ -826,8 +870,13 @@ export function EditorReunion({
               {tipo === "entre_semana" && doc.fecha && <strong>{doc.fecha.split("-").reverse().join("/")} · </strong>}
               {doc.estado} ·{" "}
               {dirty ? "Cambios sin guardar" : mensaje || (doc.id ? "Guardado" : "Aún no guardado")}
+              {tipo === "entre_semana" && dirty && (soloAcceso
+                ? " · El acceso virtual no se copia en el dispositivo"
+                : copia.estado === "lista" && " · Copia en este dispositivo")}
               {publicado && " · La versión publicada sigue visible"}
             </p>
+            {tipo === "entre_semana" && dirty && copia.estado === "error" &&
+              <p role="alert">No se pudo guardar la copia en este dispositivo. Guardá el programa antes de salir.</p>}
             <div className="acciones">
               {(!integrado || !registroInicial) && (
                 <button
@@ -899,6 +948,10 @@ export function EditorReunion({
             )}
             {catalogo && tipo === "entre_semana" && <CoincidenciasReunion personas={catalogo.personas} />}
           </div>
+          {mensaje && dirty && <p role="status">{mensaje}</p>}
+          {copiaAnterior && copiaInicial && catalogo && !preview && (
+            <CopiaAnterior copia={copiaInicial} personas={catalogo.personas} funciones={catalogo.funciones} />
+          )}
           {preview && doc.estado !== "cancelado" && (
             <RevisionPublicacion revision={revisionPublicacion} corregir={Boolean(publicado)}
               publicar={puedePublicar ? () => void enviar(publicado ? "corregir" : "publicar") : undefined}

@@ -113,6 +113,8 @@ test("las reuniones conservan diferencias de duración, clasificación y orden",
   const parte={titulo:"Parte",duracion_minutos:5,asignaciones:[{requerido:null,persona:null}]};
   const doc={hora:"19:30:00",partes:[parte,{...parte,titulo:"Otra"}]};
   assert.equal(firmaReunion(doc),firmaReunion({...doc,hora:"19:30"}));
+  const restaurada = { asignaciones: [{ persona: null, requerido: null }], duracion_minutos: 5, titulo: "Parte" };
+  assert.equal(firmaReunion(doc), firmaReunion({ ...doc, partes: [restaurada, doc.partes[1]] }));
   for(const partes of [[{...parte,duracion_minutos:null},doc.partes[1]],
     [{...parte,asignaciones:[{requerido:false,persona:null}]},doc.partes[1]], [...doc.partes].reverse()])
     assert.notEqual(firmaReunion(doc),firmaReunion({...doc,partes}));

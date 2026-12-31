@@ -500,6 +500,7 @@ export function HojaVidaMinisterio({
             <summary>Información restringida · nunca pública</summary>
             <label>
               Acceso virtual
+              <small>Por privacidad, el acceso virtual no se incluye en la copia del dispositivo.</small>
               <textarea
                 value={doc.acceso_virtual ?? ""}
                 onChange={(e) =>

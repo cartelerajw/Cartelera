@@ -10,6 +10,23 @@ import { Portada } from "../components/Portada";
 import { IconoCabecera, NavegacionCabecera } from "../components/NavegacionCabecera";
 import { antesDeNavegar } from "../lib/useCambiosPendientes";
 const Accesos = lazy(() => import("../components/Accesos"));
+
+function leerPreferencia(clave: string) {
+  try {
+    return localStorage.getItem(clave);
+  } catch {
+    return null;
+  }
+}
+
+function guardarPreferencia(clave: string, valor: string) {
+  try {
+    localStorage.setItem(clave, valor);
+  } catch {
+    // Si el navegador bloquea el almacenamiento o falta espacio, React conserva la opción en memoria.
+  }
+}
+
 function seccionActual(): Seccion {
   const value = window.location.hash.slice(1).split("?")[0];
   if (
@@ -44,13 +61,13 @@ export function App() {
   const [errorSesion, setErrorSesion] = useState("");
   const [sesionCargada, setSesionCargada] = useState(esDemostracionPages);
   const [letraGrande, setLetraGrande] = useState(
-    () => localStorage.getItem("letraGrande") === "true",
+    () => leerPreferencia("letraGrande") === "true",
   );
   const [contraste, setContraste] = useState(
-    () => localStorage.getItem("contraste") === "true",
+    () => leerPreferencia("contraste") === "true",
   );
   const [temaOscuro, setTemaOscuro] = useState(
-    () => localStorage.getItem("cartelera-tema") === "oscuro",
+    () => leerPreferencia("cartelera-tema") === "oscuro",
   );
   useEffect(() => {
     const update = (event: HashChangeEvent) => {
@@ -110,13 +127,13 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    localStorage.setItem("letraGrande", String(letraGrande));
-    localStorage.setItem("contraste", String(contraste));
+    guardarPreferencia("letraGrande", String(letraGrande));
+    guardarPreferencia("contraste", String(contraste));
   }, [letraGrande, contraste]);
   useEffect(() => {
     const tema = temaOscuro ? "oscuro" : "claro";
     document.documentElement.dataset.tema = tema;
-    localStorage.setItem("cartelera-tema", tema);
+    guardarPreferencia("cartelera-tema", tema);
   }, [temaOscuro]);
   useEffect(() => {
     document.documentElement.classList.toggle("letra-grande", letraGrande);

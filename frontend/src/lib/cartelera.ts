@@ -209,6 +209,7 @@ export interface Pagina {
   resultados: Registro[];
 }
 export interface Permisos {
+  clave_recuperacion?: string;
   administracion?: boolean;
   accesos?: boolean;
   publicacion?: Record<string, boolean>;

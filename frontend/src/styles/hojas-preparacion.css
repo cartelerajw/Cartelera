@@ -47,6 +47,23 @@
 .avance-reunion + details { margin: .25rem 0 0; }
 .titulo-borrador { display: block; font-weight: normal; }
 .avance-reunion .boton { max-width: 100%; white-space: normal; }
+.aviso.recuperacion-reunion {
+  overflow-wrap: anywhere;
+  border: 1px solid #b59e60;
+  border-inline-start-width: .3rem;
+  border-radius: .85rem;
+  margin-block: 1rem;
+}
+.recuperacion-reunion .copia-reunion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: .6rem;
+}
+.recuperacion-reunion .copia-reunion .acciones { margin: 0; }
+.recuperacion-reunion details > div { margin-block: .65rem; white-space: pre-wrap; }
 .elegir-base-reunion { display: grid; justify-items: start; gap: .55rem; min-width: 0; }
 .elegir-base-reunion select { width: 100%; min-width: 0; }
 .elegir-base-reunion p { margin: .1rem 0; }

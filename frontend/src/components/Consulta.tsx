@@ -22,6 +22,8 @@ import { MapaTerritorios } from "./MapaTerritorios";
 import { FichaPersonal } from "./FichaPersonal";
 import { FichasGrupo } from "./FichasGrupo";
 import { EditorReunion } from "./EditorReunion";
+import { RecuperacionReunion } from "./RecuperacionReunion";
+import type { CopiaReunion } from "../lib/copiasReunion";
 import { EditorPredicacion } from "./EditorPredicacion";
 import { Panel } from "./Panel";
 import { ResponsabilidadesResumen } from "./ResponsabilidadesResumen";
@@ -82,6 +84,7 @@ export function Consulta({
     desdeBorradores?: boolean;
     completarPendientes?: boolean;
     loteGuia?: number[];
+    copia?: CopiaReunion;
     soloBajas?: boolean;
   } | null>(null);
   const tareas: Partial<Record<Seccion, string>> = {
@@ -436,6 +439,11 @@ export function Consulta({
           </div>
         )}
       </header>
+      {!edicion && seccion === "entre-semana" && (puedeEditar || puedeCrear) && permisos?.clave_recuperacion && (
+        <RecuperacionReunion clave={permisos.clave_recuperacion} abrir={copia => setEdicion({
+          tarea: "reuniones", tipo: "entre_semana", copia, registro: copia.doc.id, nuevo: !copia.doc.id,
+        })} />
+      )}
       {!edicion && puedeEditar && paginaDeReuniones && (
         <ProgramasProximos key={seccion} tipo={tipoPagina} revision={revision}
           puedePublicar={puedePublicar} puedeRetirar={puedeRetirar}
@@ -454,6 +462,8 @@ export function Consulta({
               completarPendientes={edicion.completarPendientes}
               desdeBorradores={edicion.desdeBorradores}
               loteGuia={edicion.loteGuia}
+              claveRecuperacion={permisos?.clave_recuperacion}
+              copiaInicial={edicion.copia}
               nuevoInicial={edicion.nuevo}
               elegirBaseInicial={edicion.elegirBase}
               volver={cerrarEdicion}
