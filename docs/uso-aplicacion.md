@@ -204,6 +204,10 @@ Las asignaciones de partes y apoyo aparecen juntas por fecha y hora. Si la reuni
 
 ### Confirmar una asignación
 
+Si tenés tareas por responder en el período elegido, **Mi ficha** muestra cuántas son y cuándo empieza la próxima. Elegí **Ver pendientes** para reunir las partes de reuniones, apoyos, salidas y turnos de Exhibidores por fecha y hora. La lista incluye todo el período que estás consultando, incluso si faltan más de 48 horas para una actividad.
+
+Cuando se guarda tu respuesta, la tarea sale de la lista. Elegí **Ver ficha completa** para revisar o cambiar lo que respondiste. Si falla la conexión, usá **Actualizar ficha** para comprobar qué se guardó. Esta vista es personal y no aparece al consultar fichas desde Grupos.
+
 En **Mi ficha**, buscá la tarea publicada y elegí **Confirmar participación** o **No puedo participar**. Si no podés participar, la aplicación te pide confirmar la decisión. Podés usar **Cambiar respuesta** hasta que empiece la reunión, la salida o el turno, según la hora de la sede.
 
 Respondé por cada tarea por separado. Por ejemplo, podés confirmar una lectura y pedir un reemplazo para Audio en la misma reunión. También podés responder por tus asignaciones de Predicación y Exhibidores. Solo la persona con la cuenta vinculada puede responder desde su propia ficha.

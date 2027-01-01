@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fechaLegible, obtener } from "../lib/cartelera";
-import type { Ficha, Registro } from "../lib/cartelera";
+import type { Ficha, Participacion, Registro } from "../lib/cartelera";
+import { actualizarParticipacion, pendientesFicha } from "../lib/pendientesFicha";
+import { PorResponder } from "./PorResponder";
 import { Programa } from "./Programa";
 import { RespuestaParticipacion } from "./RespuestaParticipacion";
 import { TelefonosSalida } from "./TelefonosSalida";
+import { antesDeNavegar } from "../lib/useCambiosPendientes";
+
 export function FichaPersonal({
   desde,
   hasta,
@@ -16,10 +20,34 @@ export function FichaPersonal({
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
+  const [soloPendientes, filtrar] = useState(false);
+  const [envios, contarEnvios] = useState(0);
+  const [errores, mostrarErrores] = useState<Record<string, string>>({});
+  const [mensaje, anunciar] = useState("");
+  const foco = useRef<number | null>(null);
+  const resumen = useRef<HTMLElement>(null);
+  const tituloFicha = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (foco.current === null) return;
+    if (soloPendientes && resumen.current) {
+      const titulos = resumen.current.querySelectorAll<HTMLElement>("li h3");
+      const destino = titulos[Math.min(foco.current, titulos.length - 1)] ?? resumen.current.querySelector("button");
+      destino?.focus();
+    } else {
+      tituloFicha.current?.focus();
+    }
+    foco.current = null;
+  }, [ficha, soloPendientes]);
+  useEffect(() => {
+    filtrar(false);
+    anunciar("");
+  }, [desde, hasta, personaId]);
   useEffect(() => {
     const controller = new AbortController();
     setFicha(null);
     setError("");
+    contarEnvios(0);
+    mostrarErrores({});
     void obtener<Ficha>(
       `${personaId ? `/api/fichas/${personaId}/` : "/api/mi-ficha/"}?desde=${desde}&hasta=${hasta}`,
       controller.signal,
@@ -50,18 +78,48 @@ export function FichaPersonal({
     ...ficha.apoyos.map((a) => ({ ...a, parte: "", categoria: "Apoyo" })),
   ].sort((a, b) => `${a.fecha}T${a.hora}`.localeCompare(`${b.fecha}T${b.hora}`));
   const tieneAsignaciones = reuniones.length || ficha.salidas.length || ficha.exhibidores.length;
+  const pendientes = personaId === undefined ? pendientesFicha(ficha) : [];
+  function alternar() {
+    if (envios) return;
+    if (soloPendientes && !pendientes.length) foco.current = 0;
+    anunciar("");
+    filtrar(!soloPendientes);
+  }
+  function actualizar() {
+    if (envios || !window.dispatchEvent(new Event(antesDeNavegar, { cancelable: true }))) return;
+    anunciar("");
+    setIntento(n => n + 1);
+  }
+  function guardada(anterior: Participacion, nueva: Participacion, teniaFoco: boolean) {
+    setFicha(f => f && actualizarParticipacion(f, anterior, nueva));
+    if (soloPendientes && teniaFoco) {
+      foco.current = pendientes.findIndex(t => t.participacion === anterior);
+    }
+    anunciar(soloPendientes ? anterior.rol + (nueva.estado === "confirmado"
+      ? " · Participación confirmada." : " · Se guardó que no podés participar.") : "");
+  }
   function respuesta({ estado, participacion, fecha, hora, inicio }: Pick<Registro,
     "estado" | "participacion" | "fecha" | "hora" | "inicio">) {
     if (personaId !== undefined || estado !== "publicado" || !participacion) return null;
     const { tipo, id, version } = participacion;
-    return <RespuestaParticipacion key={`${tipo}-${id}-${version}`} inicial={participacion}
+    const clave = `${tipo}-${id}-${version}`;
+    return <RespuestaParticipacion key={tipo + "-" + id} actual={participacion} pendienteEnLista={soloPendientes}
       detalle={[fechaLegible(fecha), (hora || inicio || "").slice(0, 5)].filter(Boolean).join(" · ")}
-      actualizar={() => setIntento(n => n + 1)} />;
+      error={errores[clave]} avisar={mensaje => mostrarErrores(prev => ({...prev, [clave]: mensaje}))}
+      procesar={activo => contarEnvios(n => n + (activo ? 1 : -1))}
+      guardada={(nueva, teniaFoco) => guardada(participacion, nueva, teniaFoco)}
+      actualizar={envios ? undefined : actualizar} />;
   }
   return (
-    <div className="ficha no-imprimir">
+    <>
+      {personaId === undefined && (soloPendientes || pendientes.length > 0) &&
+        <PorResponder contenedor={resumen} tareas={pendientes} abierto={soloPendientes} mensaje={mensaje}
+          ocupado={envios > 0} alternar={alternar}
+          respuesta={respuesta} />}
+      {/* Mantener montados los formularios de trabajo de las salidas al filtrar. */}
+      <div className="ficha no-imprimir" hidden={soloPendientes}>
       <article className="programa ficha-datos">
-        <h2>{ficha.nombre}</h2>
+        <h2 ref={tituloFicha} tabIndex={-1}>{ficha.nombre}</h2>
         <dl className="grupo-responsables">
           <div><dt>Teléfono</dt><dd>{ficha.telefono || "Sin registrar"}</dd></div>
           <div><dt>Correo electrónico</dt><dd>{ficha.email || "Sin registrar"}</dd></div>
@@ -113,7 +171,7 @@ export function FichaPersonal({
               <p className="insignia">Reunión cancelada</p>
             )}
             </div>
-            {respuesta(a)}
+            {!soloPendientes && respuesta(a)}
           </li>
         ))}
         </ul>
@@ -128,7 +186,7 @@ export function FichaPersonal({
             seccion="predicacion"
             permisos={null}
           />
-          {respuesta(s)}
+          {!soloPendientes && respuesta(s)}
           {!personaId && s.telefonos_disponibles && s.fecha && (
             <TelefonosSalida id={s.id} fecha={s.fecha} />
           )}
@@ -140,7 +198,7 @@ export function FichaPersonal({
       {ficha.exhibidores.map((s) => (
         <div key={`e${s.id}`}>
           <Programa registro={s} seccion="exhibidores" permisos={null} />
-          {respuesta(s)}
+          {!soloPendientes && respuesta(s)}
         </div>
       ))}
       </section>}
@@ -160,6 +218,7 @@ export function FichaPersonal({
         <p>Sin responsabilidades registradas.</p>
       )}
       </section>
-    </div>
+      </div>
+    </>
   );
 }

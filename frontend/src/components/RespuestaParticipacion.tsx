@@ -9,16 +9,21 @@ const estados = {
   rechazado: "No podés participar",
 };
 
-export function RespuestaParticipacion({ inicial, detalle, actualizar }: {
-  inicial: Participacion;
+export function RespuestaParticipacion({ actual, detalle, actualizar, guardada, pendienteEnLista, procesar,
+  error, avisar }: {
+  actual: Participacion;
   detalle: string;
-  actualizar: () => void;
+  actualizar?: () => void;
+  guardada: (nueva: Participacion, teniaFoco: boolean) => void;
+  pendienteEnLista: boolean;
+  procesar: (enCurso: boolean) => void;
+  error?: string;
+  avisar: (mensaje: string) => void;
 }) {
-  const [actual, mostrar] = useState(inicial);
   const [cambiando, cambiar] = useState(false);
   const [guardando, guardar] = useState(false);
-  const [error, avisar] = useState("");
   const operacion = useRef<AbortController | null>(null);
+  const grupo = useRef<HTMLDivElement>(null);
   const { tipo, id, rol, estado, puede_responder } = actual;
   const pendiente = estado === "pendiente";
   const contexto = rol + " · " + detalle;
@@ -33,30 +38,34 @@ export function RespuestaParticipacion({ inicial, detalle, actualizar }: {
     const controller = new AbortController();
     operacion.current = controller;
     guardar(true);
+    procesar(true);
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
       const nueva = await responderParticipacion(actual, respuesta, signal);
       if (!controller.signal.aborted) {
-        mostrar(nueva);
+        guardada(nueva, document.activeElement === document.body || !!grupo.current?.contains(document.activeElement));
         cambiar(false);
       }
     } catch (e) {
       if (!controller.signal.aborted) avisar(e instanceof Error && e.name === "Error" ? e.message : sinConfirmacion);
     } finally {
       operacion.current = null;
-      if (!controller.signal.aborted) guardar(false);
+      if (!controller.signal.aborted) {
+        guardar(false);
+        procesar(false);
+      }
     }
   }
 
   if (!puede_responder && pendiente) return null;
   return (
-    <div className="respuesta-participacion" role="group" aria-label={contexto} data-tipo={tipo} data-id={id}>
-      {(tipo === "salida" || tipo === "exhibidor") && <strong>{rol}</strong>}
+    <div ref={grupo} className="respuesta-participacion" role="group" aria-label={contexto} data-tipo={tipo} data-id={id}>
+      {!pendienteEnLista && (tipo === "salida" || tipo === "exhibidor") && <strong>{rol}</strong>}
       {error ? <>
         <p role="alert">{error}</p>
-        <button className="boton secundario" type="button" onClick={actualizar}>Actualizar ficha</button>
+        <button className="boton secundario" type="button" disabled={!actualizar} onClick={actualizar}>Actualizar ficha</button>
       </> : <>
-        <span role="status">{guardando ? "Guardando respuesta…" : estados[estado]}</span>
+        {(!pendienteEnLista || guardando) && <span role="status">{guardando ? "Guardando respuesta…" : estados[estado]}</span>}
         {puede_responder && <div className="acciones">
           {!pendiente && (
             <button className="enlace-boton" type="button" disabled={guardando} aria-expanded={cambiando}
