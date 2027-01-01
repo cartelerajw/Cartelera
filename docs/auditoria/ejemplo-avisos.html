@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Cartelera · Ejemplo de avisos de asignaciones</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: light; --ink:#17384d; --muted:#4c6273; --line:#d7e2e5; --green:#126455 }
+body { margin:0; background:#f2f5f6; color:var(--ink); font:16px/1.5 system-ui,sans-serif }
+main { width:min(100% - 2rem,970px); margin:1rem auto 3rem }
+header,.linea { display:flex; gap:.65rem; justify-content:space-between; align-items:center; flex-wrap:wrap }
+header { padding:.45rem 0 1rem; border-bottom:1px solid #cbd9df }
+header strong { font-size:1.12rem; letter-spacing:-.03em }
+header span, .etiqueta { border-radius:2rem; padding:.3rem .74rem; background:#dbeee8; color:#145949; font-size:.85rem; font-weight:650 }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:clamp(1.9rem,4.8vw,2.5rem); letter-spacing:-.04em; line-height:1.18; margin:1.6rem 0 .4rem }
+h2 { font-size:1.2rem; line-height:1.3 }
+h3 { font-size:1.4rem }
+p,small { color:var(--muted) }
+small { font-size:.91rem }
+button,select { min-height:44px; padding:.58rem .82rem; color:var(--ink); font:inherit; font-weight:600; background:white; border:1px solid #a9beca; border-radius:.56rem; cursor:pointer }
+button:hover,select:hover { border-color:#176b63 }
+:focus-visible { outline:3px solid #bd6512; outline-offset:3px }
+.opciones { margin:1.6rem 0 .7rem }
+label { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; font-weight:600 }
+#cuenta { color:var(--green); font-weight:650 }
+#reunion { padding:.9rem 1.1rem; background:var(--ink); color:white; border-radius:.85rem .85rem 0 0 }
+#reunion small { color:#e5f4fa }
+.contenido { background:#fff; border:1px solid var(--line); border-radius:0 0 .85rem .85rem; overflow:hidden }
+#nota { padding:.95rem 1.1rem; border-bottom:1px solid var(--line) }
+#cuerpo { display:grid; grid-template-columns: .88fr 1.25fr }
+#lista { padding:.5rem; border-right:1px solid var(--line) }
+#lista button { width:100%; padding:.8rem; text-align:left; display:grid; grid-template-columns:1fr auto; gap:.1rem .6rem; align-items:center; border-color:transparent }
+#lista button:hover { background:#f2f8f8 }
+#lista button[aria-pressed=true] { background:#e8f4f2; box-shadow:inset 4px 0 var(--green) }
+#lista small { grid-column:1; font-weight:400 }
+#lista i { font-style:normal; color:var(--green); grid-area:1/2/3/3 }
+#ficha { padding:1.25rem; min-width:0 }
+#mensaje { white-space:pre-line; line-height:1.58; color:var(--ink); margin:1.1rem 0; border:1px solid #dce4eb; padding:1rem; background:#f6f8fa; border-radius:.6rem }
+#marcar { background:var(--green); color:white; border-color:var(--green) }
+#marcar:hover { background:#0e5041 }
+#ayuda { margin-top:.77rem; font-size:.91rem }
+footer { margin-top:1.15rem }
+footer small { max-width:68ch }
+#cuerpo[hidden],[hidden] { display:none!important }
+@media(max-width:670px) {
+ #cuerpo { grid-template-columns:1fr }
+ #lista { border-right:0; border-bottom:1px solid var(--line) }
+ #lista button { padding:.5rem .7rem }
+ #ficha { padding:1rem }
+ #marcar { width:100% }
+}
+</style>
+</head>
+<body>
+<main>
+<header><strong>Cartelera Digital</strong><span>Ejemplo local · Sin envíos</span></header>
+<h1>Avisos de asignaciones</h1>
+<p>Elegí una situación y una persona para revisar el mensaje. Los datos son ficticios.</p>
+<div class="linea opciones">
+  <label>Situación
+    <select id="situacion">
+      <option value="alta">Primera publicación</option>
+      <option value="cambio">Cambio de horario</option>
+      <option value="baja">Cancelación</option>
+      <option value="borrador">Borrador</option>
+    </select>
+  </label>
+  <span id="cuenta" role="status"></span>
+</div>
+<div class="linea" id="reunion"><h2>Vida y Ministerio</h2><small id="cuando"></small></div>
+<div class="contenido">
+<p id="nota"></p>
+<div id="cuerpo">
+  <div id="lista" role="group" aria-label="Personas asignadas"></div>
+  <section id="ficha" aria-labelledby="persona">
+    <div aria-live="polite">
+      <div class="linea"><h3 id="persona"></h3><span class="etiqueta" id="canal"></span></div>
+      <p id="mensaje"></p>
+    </div>
+    <button id="marcar" type="button"></button>
+    <p id="ayuda"></p>
+  </section>
+</div>
+</div>
+<footer class="linea"><small>Cada situación es independiente. Las marcas desaparecen al recargar esta página. Nada se guarda en Cartelera.</small>
+<button id="reiniciar" type="button">Reiniciar ejemplo</button></footer>
+</main>
+<script>
+const personas = [
+  { nombre: "Mateo R.", canal: "WhatsApp", tareas: ["Lectura de la Biblia", "Oración final"] },
+  { nombre: "Lucía S.", canal: "Correo", tareas: ["Empiece conversaciones"] },
+  { nombre: "Diego A.", canal: "WhatsApp", tareas: ["Apoyo de audio"] },
+  { nombre: "Ana M.", bloqueo: "Sin medio de contacto", motivo: "Falta un teléfono o correo válido. Coordiná en persona y consultá qué medio prefiere." },
+  { nombre: "Luis P.", bloqueo: "Falta autorización", motivo: "Tiene un teléfono registrado. Confirmá si quiere recibir avisos y por qué medio antes de preparar un mensaje." },
+];
+const control = id => document.getElementById(id);
+const situacion = control("situacion");
+const marcas = new Set();
+let actual = 0;
+function mensaje(p, caso) {
+  if (p.bloqueo) return p.motivo;
+  const saludo = "Hola, " + p.nombre.split(" ")[0] + ". ";
+  if (caso === "baja") return saludo + "Se canceló la reunión de Vida y Ministerio del martes 2 de marzo. Quedan sin efecto tus asignaciones para esa reunión. Gracias.";
+  const inicio = caso === "cambio"
+    ? "La reunión de Vida y Ministerio del martes 2 de marzo pasó de las 19:30 a las 20:00. Se mantiene lo que tenías asignado."
+    : "Te compartimos el programa de Vida y Ministerio del martes 2 de marzo a las 19:30.";
+  return saludo + inicio + "\n\n" + p.tareas.map(t => "• " + t).join("\n") + "\n\nSi no podés participar, avisame. ¡Gracias!";
+}
+function mostrar() {
+  const caso = situacion.value;
+  const borrador = caso === "borrador";
+  const lista = control("lista");
+  const disponibles = personas.filter(p => !p.bloqueo).length;
+  const pendientes = personas.filter((p,i) => !p.bloqueo && !marcas.has(caso+i)).length;
+  control("cuando").textContent = "Martes 2 de marzo de 2027 · " + (caso==="baja" ? "Cancelada" : caso==="cambio" ? "20:00" : "19:30");
+  control("cuerpo").hidden = borrador;
+  control("nota").textContent = borrador ? "Todavía no se publicó la reunión. No se generan avisos." :
+    caso==="alta" ? "Mateo tiene dos partes. Las reunimos en un solo mensaje. Revisá los dos casos sin canal habilitado." :
+    "En este ejemplo, las tres personas con canal habilitado ya recibieron el primer aviso. Revisá solo la novedad.";
+  control("cuenta").textContent = borrador ? "Sin avisos" : pendientes + " de " + disponibles + " por avisar · " + (personas.length-disponibles) + " por revisar";
+  lista.replaceChildren();
+  if(borrador) return;
+  personas.forEach((p,i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(i===actual));
+    b.append(p.nombre);
+    const estado = document.createElement("small");
+    estado.textContent = p.bloqueo || p.canal + (marcas.has(caso+i) ? " · Ya avisé" : " · Pendiente");
+    const ver = document.createElement("i");
+    ver.setAttribute("aria-hidden","true");
+    ver.textContent = marcas.has(caso+i) ? "✓" : "›";
+    b.append(estado,ver);
+    b.onclick = () => {
+      actual = i;
+      mostrar();
+      lista.children[i].focus({preventScroll:true});
+      if (matchMedia("(max-width:670px)").matches) control("ficha").scrollIntoView({block:"nearest"});
+    };
+    lista.append(b);
+  });
+  const p = personas[actual], hecho = marcas.has(caso+actual);
+  control("persona").textContent = p.nombre;
+  control("canal").textContent = p.canal || "Por revisar";
+  control("mensaje").textContent = mensaje(p,caso);
+  control("marcar").hidden = Boolean(p.bloqueo);
+  control("marcar").textContent = hecho ? "Deshacer marca" : "Simular «Ya avisé»";
+  control("ayuda").textContent = p.bloqueo ? "No se prepara ningún mensaje para este contacto." :
+    hecho ? "Marcado en este ejemplo. La marca no confirma recepción ni asistencia." :
+    "En Cartelera, el responsable revisaría el mensaje y lo enviaría por " + p.canal.toLowerCase().replace("whatsapp","WhatsApp") + " antes de marcarlo.";
+}
+control("marcar").onclick = () => {
+  if (situacion.value === "borrador" || personas[actual].bloqueo) return;
+  const clave = situacion.value + actual;
+  if (marcas.has(clave)) marcas.delete(clave); else marcas.add(clave);
+  mostrar();
+};
+situacion.onchange = () => { actual=0; mostrar(); };
+control("reiniciar").onclick = () => {
+  marcas.clear();
+  situacion.value = "alta";
+  actual = 0;
+  mostrar();
+  situacion.focus();
+};
+mostrar();
+</script>
+</body>
+</html>
