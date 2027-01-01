@@ -115,6 +115,36 @@ a { color: #19476a; text-underline-offset: .2em; }
   text-decoration: none;
 }
 .volver:hover { text-decoration: underline; }
+.ingreso .recuperar {
+  font-weight: 650;
+  text-decoration: underline;
+  text-align: center;
+}
+.recuperar + .volver { margin-top: .25rem; }
+.ayuda-cuenta { color: var(--secundario); font-size: .925rem; }
+.ayuda-cuenta ul { margin: 0; padding-inline-start: 1.2rem; }
+.aviso-cuenta {
+  border-inline-start: .25rem solid var(--accion);
+  background: var(--fondo);
+  padding: .75rem 1rem;
+}
+#codigo-recuperacion {
+  display: block;
+  padding: .85rem;
+  margin-bottom: .75rem;
+  border-radius: .6rem;
+  border: 1px solid var(--borde);
+  background: var(--fondo);
+  font: bold 1.125rem/1.6 ui-monospace, monospace;
+  text-align: center;
+  user-select: all;
+}
+#copiar-codigo {
+  background: var(--accion);
+  color: var(--sobre-accion);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
 .errores {
   color: var(--alerta);
   background: var(--fondo-alerta);

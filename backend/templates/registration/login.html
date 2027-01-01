@@ -24,30 +24,12 @@
 {% endif %}
 <form method="post">
   {% csrf_token %}
-  <div class="campo">
-    <label for="{{ form.username.id_for_label }}">Usuario</label>
-    {{ form.username }}
-    {{ form.username.errors }}
-  </div>
-  <div class="campo">
-    <label for="{{ form.password.id_for_label }}">Contraseña</label>
-    <div class="clave">
-      {{ form.password }}
-      <button type="button" class="visibilidad" hidden
-              aria-controls="{{ form.password.id_for_label }}" aria-label="Mostrar contraseña">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
-          <circle cx="12" cy="12" r="3"/>
-          <path class="tachado" d="M3 3l18 18"/>
-        </svg>
-      </button>
-    </div>
-    {{ form.password.errors }}
-  </div>
+  {% include "registration/campo_cuenta.html" with campo=form.username etiqueta="Usuario" only %}
+  {% include "registration/campo_cuenta.html" with campo=form.password etiqueta="Contraseña" only %}
   <input type="hidden" name="next" value="{{ next }}">
   <button type="submit">Iniciar sesión</button>
 </form>
+<a class="volver recuperar" href="/cuenta/recuperar/">Olvidé mi contraseña</a>
 <a class="volver" href="/"><span aria-hidden="true">←</span> Volver a la cartelera</a>
 {% endblock %}
 

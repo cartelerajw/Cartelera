@@ -145,6 +145,20 @@ class Persona(models.Model):
         return self.nombre
 
 
+class CodigoRecuperacion(models.Model):
+    """Una credencial de respaldo por cuenta. Nunca se almacena el código visible."""
+
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    vinculo = models.CharField(max_length=64, editable=False)
+    selector = models.CharField(max_length=64, editable=False, db_index=True)
+    huella = models.CharField(max_length=64, editable=False)
+    intentos = models.PositiveSmallIntegerField(default=0)
+    primer_intento = models.DateTimeField(null=True)
+
+    class Meta:
+        default_permissions = ()
+
+
 class RespuestaParticipacion(models.Model):
     """Respuesta vigente de la ficha a una tarea concreta. Sin fila equivale a pendiente."""
 

@@ -360,6 +360,12 @@ export function Consulta({
           <h1 id="titulo-seccion">{descriptor.titulo}</h1>
           <p>{descriptor.descripcion}</p>
         </div>
+        {seccion === "mi-ficha" && !esDemostracionPages && (
+          <div className="acciones edicion-en-pagina no-imprimir" role="group" aria-label="Seguridad de la cuenta">
+            <a className="boton secundario" href="/cuenta/contrasena/">Cambiar contraseña</a>
+            <a className="boton secundario" href="/cuenta/codigo/">Código de recuperación</a>
+          </div>
+        )}
         {seccion !== "mi-ficha" &&
           !(
             edicion?.tarea === "reuniones" && edicion.tipo === "entre_semana"

@@ -19,6 +19,7 @@ from predicacion.trabajo import campanias_del_periodo, nombres_campanias
 from reuniones.models import Reunion
 from .avisos_asignaciones import con_marcas_salidas, puede_avisar_salidas
 from .participaciones import completar_ficha
+from .preferencias_avisos import fichas_con_revision, preferencias_avisos
 from .serializers import (
     AgasajoSerializer,
     AnuncioSerializer,
@@ -338,7 +339,7 @@ def privado(request, conjunto, pk):
 @permission_classes([IsAuthenticated])
 def mi_ficha(request):
     # La identidad proviene de la sesión, nunca de un nombre o ID enviado por el cliente.
-    obj = get_object_or_404(Persona, usuario=request.user, activo=True)
+    obj = get_object_or_404(fichas_con_revision(), usuario=request.user, activo=True)
     return datos_ficha(request, obj, personal=True)
 
 
@@ -445,6 +446,8 @@ def datos_ficha(request, obj, *, personal):
         ).data,
     }
     if personal:
+        if not obj.trasladada and not obj.procedencia_id:
+            datos["preferencias_avisos"] = preferencias_avisos(obj)
         completar_ficha(obj, datos, {
             "asignaciones": asignaciones, "apoyos": apoyos, "salidas": salidas, "exhibidores": exhibidores,
         })

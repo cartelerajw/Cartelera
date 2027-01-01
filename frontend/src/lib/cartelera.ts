@@ -125,8 +125,8 @@ export const secciones: {
   },
   {
     id: "mi-ficha",
-    titulo: "Datos de publicadores",
-    descripcion: "Tu ficha, grupos y asignaciones.",
+    titulo: "Mi ficha",
+    descripcion: "Tus datos, grupos y asignaciones.",
     icono: "◉",
   },
 ];
@@ -237,6 +237,7 @@ export interface Permisos {
   borradores: boolean;
 }
 export interface Ficha {
+  preferencias_avisos?: import("./preferenciasAvisos").PreferenciasAvisosFicha;
   nombre: string;
   telefono: string;
   email: string;

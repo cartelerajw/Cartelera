@@ -1,0 +1,51 @@
+{% extends "registration/login.html" %}
+{% block contenido %}
+<h1>{% block titulo %}{% if modo == "cambiar" %}Cambiar contraseña{% elif modo == "cambiada" %}Contraseña actualizada{% elif modo == "recuperar" %}Recuperar el acceso{% elif modo == "recuperada" %}Contraseña restablecida{% else %}Código de recuperación{% endif %}{% endblock %}</h1>
+{% if modo == "generado" %}
+  <div id="entrega-codigo">
+    <p>Guardá este código de un solo uso en un lugar seguro. <strong>Solo se muestra ahora.</strong> No lo compartas con nadie.</p>
+    <code id="codigo-recuperacion" tabindex="0">{{ codigo }}</code>
+    <button id="copiar-codigo" type="button" aria-controls="codigo-recuperacion" hidden>Copiar código</button>
+    <p class="ayuda-cuenta" role="status" id="estado-copia">También podés seleccionarlo y copiarlo a mano.</p>
+    <p>Si olvidás tu contraseña, usá este código junto con tu usuario. Al cambiar la contraseña o generar otro código, este deja de funcionar.</p>
+  </div>
+  <p id="codigo-oculto" hidden>El código ya no se muestra. Si no lo guardaste, podés <a href="/cuenta/codigo/">generar otro</a>.</p>
+{% elif modo == "cambiada" %}
+  <p>Tu contraseña se actualizó. La sesión sigue abierta en este dispositivo.</p>
+  <p>Si tenías un código de recuperación, dejó de funcionar.</p>
+  <a class="volver recuperar" href="/cuenta/codigo/">Generar código de recuperación</a>
+{% elif modo == "recuperada" %}
+  <p>Ya podés iniciar sesión con tu nueva contraseña. El código que usaste dejó de funcionar.</p>
+  <p>Desde Mi ficha podés generar un nuevo código de recuperación.</p>
+  <a class="volver recuperar" href="/cuenta/ingresar/">Iniciar sesión</a>
+{% else %}
+  {% if modo == "codigo" %}
+    <p>Este código te permite recuperar el acceso si olvidás tu contraseña. Confirmá tu contraseña actual para generarlo.</p>
+    {% if tiene_codigo %}<p class="aviso-cuenta">Al generar un código nuevo se anulará el anterior.</p>{% endif %}
+  {% elif modo == "recuperar" %}
+    <p>Ingresá tu usuario, el código que guardaste desde Mi ficha y una contraseña nueva.</p>
+    <p class="aviso-cuenta">Si no tenés el código, pedile ayuda al administrador de tu congregación.</p>
+  {% elif tiene_codigo %}
+    <p class="aviso-cuenta">Al cambiar tu contraseña se anulará el código de recuperación actual.</p>
+  {% endif %}
+  {% if aviso %}<p role="alert" class="errores">{{ aviso }}</p>{% endif %}
+  {% if form.non_field_errors %}
+    <div role="alert" class="errores">{{ form.non_field_errors }}</div>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {% for campo in form.visible_fields %}
+      {% include "registration/campo_cuenta.html" with campo=campo only %}
+    {% endfor %}
+    <button type="submit">{% if modo == "cambiar" %}Guardar contraseña{% elif modo == "codigo" %}Generar código{% else %}Restablecer contraseña{% endif %}</button>
+  </form>
+  {% if modo == "cambiar" %}
+    <a class="volver recuperar" href="/cuenta/codigo/">Código de recuperación</a>
+  {% endif %}
+{% endif %}
+{% if modo == "recuperar" %}
+  <a class="volver" href="/cuenta/ingresar/"><span aria-hidden="true">←</span> Volver a iniciar sesión</a>
+{% elif modo != "recuperada" %}
+  <a class="volver" href="/#mi-ficha"><span aria-hidden="true">←</span> Volver a Mi ficha</a>
+{% endif %}
+{% endblock %}

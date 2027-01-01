@@ -3,6 +3,7 @@ import { fechaLegible, obtener } from "../lib/cartelera";
 import type { Ficha, Participacion, Registro } from "../lib/cartelera";
 import { actualizarParticipacion, pendientesFicha } from "../lib/pendientesFicha";
 import { PorResponder } from "./PorResponder";
+import { PreferenciasAvisos } from "./PreferenciasAvisos";
 import { Programa } from "./Programa";
 import { RespuestaParticipacion } from "./RespuestaParticipacion";
 import { TelefonosSalida } from "./TelefonosSalida";
@@ -124,6 +125,10 @@ export function FichaPersonal({
           <div><dt>Teléfono</dt><dd>{ficha.telefono || "Sin registrar"}</dd></div>
           <div><dt>Correo electrónico</dt><dd>{ficha.email || "Sin registrar"}</dd></div>
         </dl>
+        {personaId === undefined && ficha.preferencias_avisos && (
+          <PreferenciasAvisos key={ficha.preferencias_avisos.version} inicial={ficha.preferencias_avisos}
+            telefono={ficha.telefono} email={ficha.email} actualizar={actualizar} />
+        )}
         {personaId && <p>
           {ficha.cuenta_vinculada ? "Cuenta vinculada" : "Sin cuenta vinculada"}
           {ficha.puede_vincular_cuenta && <> · <a href={ficha.gestiona_accesos

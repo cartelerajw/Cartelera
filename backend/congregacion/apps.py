@@ -7,4 +7,4 @@ class CongregacionConfig(AppConfig):
     verbose_name = "Congregación"
 
     def ready(self):
-        from . import vigencia_participaciones  # noqa: F401
+        from . import vigencia_participaciones, vigencia_recuperacion  # noqa: F401

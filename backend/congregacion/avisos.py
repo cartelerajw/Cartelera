@@ -30,7 +30,7 @@ def _destino(persona):
     if persona.canal_avisos == "correo":
         correo = persona.email or ""
         # Una única dirección, sin parámetros ni cabeceras de mailto.
-        if re.search(r"[,;:%?#\s<>]", correo):
+        if correo.count("@") != 1 or re.search(r"[,;:%?#\s<>]", correo):
             return ""
         try:
             validate_email(correo)

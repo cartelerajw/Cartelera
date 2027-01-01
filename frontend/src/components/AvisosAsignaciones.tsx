@@ -61,7 +61,7 @@ function Dialogo({ id, seccion, cerrar }: Props) {
   const [accion, procesar] = useState<Accion>();
   const [seleccion, seleccionar] = useState<number>();
   const [preparado, preparar] = useState<Preparado>();
-  const abrir = useRef<HTMLAnchorElement>(null);
+  const abrir = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const dialogo = ventana.current!;
@@ -114,19 +114,42 @@ function Dialogo({ id, seccion, cerrar }: Props) {
     actualizar(n => n + 1);
   }
 
-  async function realizar(aviso: Aviso, tarea: Accion) {
+  async function realizar(aviso: Aviso, tarea: Accion, revisado?: Preparado) {
     if (operacion.current || bloqueado(aviso)) return;
+    if (revisado && (document.hidden || Date.now() >= revisado.vence)) {
+      preparar(undefined);
+      advertir("Prepará el aviso otra vez para revisar el contacto.");
+      return;
+    }
     const controller = new AbortController();
     operacion.current = controller;
+    const cancelar = () => controller.abort();
+    window.addEventListener("pagehide", cancelar);
     procesar(tarea);
     preparar(undefined);
     advertir("");
+    let espera: Document | undefined;
     try {
+      if (revisado?.canal === "whatsapp") {
+        // Reservar una pestaña sin datos durante el clic, antes de esperar al servidor.
+        const otra = window.open("about:blank", "_blank");
+        if (!otra) {
+          advertir("Permití las ventanas emergentes de esta página y volvé a preparar el aviso.");
+          return;
+        }
+        otra.opener = null;
+        espera = otra.document;
+        espera.title = "Cartelera Digital";
+        espera.body.textContent = "Comprobando la autorización del aviso…";
+        otra.addEventListener("pagehide", cancelar);
+      }
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
       const r = await fetch(url, {
-        method: "POST", credentials: "same-origin", signal: controller.signal,
+        method: "POST", credentials: "same-origin", signal,
         headers: { "Content-Type": "application/json", "X-CSRFToken": leerTokenCsrf() },
         body: JSON.stringify({ persona: aviso.persona, version: aviso.version, accion: tarea }),
       });
+      if (controller.signal.aborted) return;
       if (r.status === 409) {
         advertir("Los datos cambiaron. Revisá la lista actualizada antes de continuar.");
         reconsultar();
@@ -134,12 +157,29 @@ function Dialogo({ id, seccion, cerrar }: Props) {
       }
       if (!r.ok) throw new Error();
       if (tarea === "abrir") {
-        // El contacto se pide para un único aviso. Abrir el canal requiere otro clic.
+        // Cada clic comprueba la versión, incluso si se acaba de preparar el aviso.
         const destino: Destino = await r.json();
-        if (destino.canal !== aviso.canal || !destino.destino || !destino.mensaje || !enlace(destino)) {
+        if (signal.aborted || !ventana.current?.open) return;
+        const urlCanal = enlace(destino);
+        if (destino.canal !== aviso.canal || !destino.destino || !destino.mensaje ||
+          destino.mensaje !== aviso.mensaje || !urlCanal) {
           throw new Error();
         }
-        if (!document.hidden) preparar({ ...destino, vence: Date.now() + 60_000 });
+        if (!revisado) {
+          if (!document.hidden) preparar({ ...destino, vence: Date.now() + 60_000 });
+          return;
+        }
+        if (destino.canal !== revisado.canal || destino.destino !== revisado.destino ||
+          destino.mensaje !== revisado.mensaje || Date.now() >= revisado.vence) throw new Error();
+        if (espera ? !espera.defaultView || espera.defaultView.closed || espera.defaultView.document !== espera
+          : document.hidden) return;
+        // Nunca insertar el enlace con los datos privados en la página ni en la pestaña.
+        const enlaceTemporal = (espera ?? document).createElement("a");
+        enlaceTemporal.referrerPolicy = "no-referrer";
+        enlaceTemporal.rel = "noopener noreferrer";
+        enlaceTemporal.href = urlCanal;
+        enlaceTemporal.click();
+        espera = undefined;
       } else {
         const resumen: Resumen = await r.json();
         seleccionar(aviso.persona);
@@ -152,6 +192,8 @@ function Dialogo({ id, seccion, cerrar }: Props) {
         reconsultar();
       }
     } finally {
+      window.removeEventListener("pagehide", cancelar);
+      espera?.defaultView?.close();
       operacion.current = null;
       procesar(undefined);
     }
@@ -222,15 +264,10 @@ function Dialogo({ id, seccion, cerrar }: Props) {
               {!bloqueado(actual) && <>
                 <div className="acciones">
                   {!actual.avisado && (preparado ?
-                    <a ref={abrir} className="boton" href={enlace(preparado)} target="_blank" rel="noopener noreferrer"
-                      onClick={e => {
-                        if (Date.now() >= preparado.vence || document.hidden) {
-                          e.preventDefault();
-                          void realizar(actual, "abrir");
-                        }
-                      }}>
+                    <button type="button" ref={abrir} className="boton" disabled={!!accion}
+                      onClick={() => void realizar(actual, "abrir", preparado)}>
                       {preparado.canal === "whatsapp" ? "Abrir WhatsApp" : "Abrir correo"}
-                    </a> :
+                    </button> :
                     <button type="button" className="boton" disabled={!!accion}
                       onClick={() => void realizar(actual, "abrir")}>
                       {accion === "abrir" ? "Preparando…" : "Preparar aviso"}

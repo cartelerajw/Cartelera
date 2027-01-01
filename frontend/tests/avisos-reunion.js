@@ -50,15 +50,16 @@ async base => {
     await dialogo.getByRole("combobox").selectOption({label:"Ana Ejemplo · Pendiente"});
     await page.setViewportSize({ width:1280, height:840 });
     await boton("Preparar aviso").click();
-    const wa = new URL(await dialogo.getByRole("link", {name:"Abrir WhatsApp"}).getAttribute("href"));
-    probar(wa.origin === "https://wa.me" && wa.pathname === "/59899123456" &&
-      wa.searchParams.get("text") === mensaje, "Enlace a WhatsApp");
+    await boton("Abrir WhatsApp").waitFor();
+    probar((await dialogo.innerText()).includes("59899123456") && !await dialogo.locator("a").count() &&
+      await dialogo.locator(".avisos-mensaje").innerText() === mensaje, "WhatsApp pendiente de revalidación");
     await persona("Luz Ejemplo").click();
-    probar(!await dialogo.locator("a").count(), "No reutilizar el destinatario anterior");
+    probar(!await boton("Abrir WhatsApp").count() && !(await dialogo.innerText()).includes("59899123456"),
+      "No reutilizar el destinatario anterior");
     await boton("Preparar aviso").click();
-    const mail = new URL(await dialogo.getByRole("link",{name:"Abrir correo"}).getAttribute("href"));
-    probar(mail.protocol==="mailto:" && decodeURIComponent(mail.pathname)==="luz+avisos@example.org" &&
-      mail.searchParams.get("body").includes("Video"), "Correo individual");
+    await boton("Abrir correo").waitFor();
+    probar(!await dialogo.locator("a").count() && (await dialogo.innerText()).includes("luz+avisos@example.org") &&
+      (await dialogo.locator(".avisos-mensaje").innerText()).includes("Video"), "Correo individual");
     for (const nombre of ["Persona de la prueba", "Sin teléfono"]) {
       await persona(nombre).click();
       probar(!await boton("Preparar aviso").count() && !await boton("Ya avisé").count(), "Contacto bloqueado");

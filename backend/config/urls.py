@@ -21,6 +21,7 @@ from . import editor_limites
 from . import importar_guia
 from . import coincidencias
 from . import participaciones
+from . import cuenta_propia, preferencias_avisos
 from .avisos_asignaciones import avisos_reunion, avisos_salida
 from . import historial_asignaciones
 from . import historial_cambios
@@ -71,6 +72,11 @@ urlpatterns = [
         name="login",
     ),
     path("cuenta/salir/", LogoutView.as_view(), name="logout"),
+    path("cuenta/contrasena/", cuenta_propia.propia, {"modo": "cambiar"}, name="cambiar_clave"),
+    path("cuenta/codigo/", cuenta_propia.propia, {"modo": "codigo"}, name="codigo_recuperacion"),
+    path("cuenta/recuperar/", cuenta_propia.recuperar, name="recuperar_clave"),
+    path("cuenta/contrasena/lista/", cuenta_propia.resultado, {"modo": "cambiada"}, name="clave_cambiada"),
+    path("cuenta/recuperar/lista/", cuenta_propia.resultado, {"modo": "recuperada"}, name="clave_recuperada"),
     path("api/estado/", views.estado, name="estado"),
     path("api/sesion/", views.sesion, name="sesion"),
     path("api/comprobacion/", views.comprobacion, name="comprobacion"),
@@ -101,6 +107,7 @@ urlpatterns = [
     path("api/territorios/", cartelera.territorios, name="territorios"),
     path("api/territorios/actividad/", mapa.actividad, name="mapa_actividad"),
     path("api/mi-ficha/", cartelera.mi_ficha, name="mi_ficha"),
+    path("api/mi-ficha/avisos/", preferencias_avisos.guardar),
     path("api/mi-ficha/participacion/", participaciones.responder),
     path("api/participaciones/<str:seccion>/<int:pk>/", participaciones.consultar),
     path("api/permisos/", permisos, name="permisos"),

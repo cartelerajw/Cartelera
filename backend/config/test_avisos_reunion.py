@@ -88,6 +88,23 @@ class AvisosReunionTests(TestCase):
         self.enviar("enviar", ana, 400)
         self.assertFalse(self.fila()["avisado"])
 
+    def test_retirar_permiso_en_mi_ficha_bloquea_el_aviso_ya_preparado(self):
+        titular = get_user_model().objects.create_user("titular_avisos")
+        self.ana.usuario = titular
+        self.ana.save(update_fields=["usuario"])
+        fila = self.fila()
+        self.assertEqual(self.enviar("abrir", fila)["destino"], "59899123456")
+        personal = Client()
+        personal.force_login(titular)
+        preferencias = personal.get("/api/mi-ficha/").json()["preferencias_avisos"]
+        r = personal.post("/api/mi-ficha/avisos/", {
+            "canal": "", "version": preferencias["version"],
+        }, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("destino", self.enviar("abrir", fila, 409))
+        self.enviar("marcar", fila, 409)
+        self.assertFalse(AvisoReunion.objects.exists())
+
     def test_marca_manual_concurrente_y_deshacer(self):
         fila = self.fila()
         self.enviar("marcar", fila)

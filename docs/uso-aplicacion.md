@@ -128,7 +128,7 @@ El envío se hace desde WhatsApp o desde tu aplicación de correo. No hay envío
 
 1. En **Administración → Personas → Editar → Información privada**, comprobá el teléfono o el correo. En **Avisos de asignaciones**, elegí el canal que la persona autorizó. La opción inicial es **Sin avisos**. Para retirar la autorización, volvé a elegir esa opción. Si cambia el destino, guardá la ficha y elegí nuevamente el canal una vez confirmado con la persona.
 2. Publicá el programa y elegí **Revisar avisos**. En reuniones, buscá el botón en el programa guardado, en la lista de próximos programas o en **Audio · Video · Acomodadores**. En **Salidas de predicación** aparece junto a cada salida y en el editor semanal. Al importar o guardar un borrador nuevo no se generan avisos. Si estás editando una corrección, confirmá la publicación antes de avisar.
-3. Elegí a la persona, leé el texto y pulsá **Preparar aviso**. Se comprueban los permisos, la asignación y el contacto vigente. Verificá el destinatario y pulsá **Abrir WhatsApp** o **Abrir correo**. El envío requiere tu confirmación en esa aplicación. Si cambiás de pestaña o pasa un minuto, prepará el aviso otra vez para volver a ver el contacto.
+3. Elegí a la persona, leé el texto y pulsá **Preparar aviso**. Verificá el destinatario y pulsá **Abrir WhatsApp** o **Abrir correo**. Al abrir se vuelven a comprobar los permisos, la asignación y el contacto autorizado. Si la persona retiró la autorización, el aviso se detiene. Confirmá el envío en la aplicación elegida. Si cambiás de pestaña o pasa un minuto, prepará el aviso otra vez para volver a ver el contacto.
 4. Después del envío, marcá **Ya avisé**. Podés usar **Deshacer marca** si te equivocaste. La marca permite coordinarse con otros responsables. No confirma recepción, lectura ni asistencia.
 
 **Por revisar** incluye casos sin contacto válido, autorización o ficha. Coordiná por separado con los oradores invitados escritos a mano. Las vacantes quedan fuera. Los avisos de Exhibidores y su opción de avisar a través de otra persona mantienen su propio funcionamiento.
@@ -194,11 +194,25 @@ El comando crea los roles que faltan y conserva la configuración de los existen
 
 Los editores trabajan con una cuenta activa y permisos funcionales; no necesitan **Es personal**. La lectura de nombres para seleccionar participantes no concede por sí sola acceso al catálogo completo de contactos. Reserva **Es personal** para encargados con acceso a Administración y Django Admin; ese atributo no concede por sí solo permisos funcionales. Los permisos privados se conceden por separado. Las listas de teléfonos por manzana tienen una regla más estricta: solo el conductor asignado a una salida telefónica publicada puede consultarlas el día de esa salida, según Montevideo, sin excepción por ser administrador.
 
+## Contraseña y recuperación del acceso
+
+Solo el administrador da de alta las cuentas, las vincula con Personas y asigna los roles. No hay registro público. Si ya tenés una cuenta activa, podés usar estas opciones aunque todavía no tengas una ficha vinculada.
+
+- En **Mi ficha → Cambiar contraseña**, escribí tu contraseña actual y repetí la nueva en los dos campos. La sesión sigue abierta en este dispositivo. En los demás tendrás que volver a ingresar.
+- Antes de olvidar la contraseña, entrá en **Mi ficha → Código de recuperación** y confirmá tu contraseña actual. Guardá el código en un lugar seguro. Se muestra una sola vez y no debés compartirlo. Generar otro código o cambiar la contraseña invalida el anterior.
+- Si olvidás la contraseña, elegí **Iniciar sesión → Olvidé mi contraseña**. Ingresá tu usuario, el código y una contraseña nueva. Volvé a iniciar sesión y generá otro código para la próxima vez.
+
+Si se desactiva tu cuenta o cambia su vínculo con Personas, el código queda anulado. Generá otro cuando vuelvas a ingresar.
+
+Si no guardaste el código o lo perdiste, pedile ayuda al administrador. Una vez confirmada tu identidad, puede restablecer la contraseña de tu cuenta en **Administración → Congregación → Usuarios → Editar**. Las cuentas de superusuario se gestionan desde **Configuración avanzada**. No hace falta crear otra cuenta. La recuperación no envía mensajes al teléfono ni al correo de la ficha.
+
 ## Ficha individual
 
 Cada cuenta se vincula con una sola persona y cada ficha admite una sola cuenta. El vínculo también se puede editar en **Configuración avanzada → Personas → Cuenta para su ficha** con los permisos para cambiar personas y usuarios de Django. La persona que consulta su propia ficha puede hacerlo sin acceso administrativo.
 
 En **Mi ficha**, la persona ve su nombre, teléfono, correo, grupos activos y asignaciones publicadas del periodo, además de responsabilidades vigentes. El servidor obtiene la identidad desde la sesión. Cambiar un nombre o ID en la URL no permite leer la ficha de otra persona. Si no hay vínculo o la persona está inactiva, se muestra que la ficha no está disponible.
+
+En **Mi ficha → Avisos de asignaciones**, elegí WhatsApp o correo electrónico, revisá el destino y pulsá **Autorizar avisos**. Solo aparecen los medios válidos de tu ficha. Para retirar la autorización, elegí **Sin avisos** y pulsá **Dejar de recibir avisos**. Los responsables de reuniones y Predicación preparan los avisos manualmente. Guardar tu preferencia no envía mensajes ni cambia tus datos de contacto. Si necesitás corregirlos, pedíselo al administrador.
 
 Las asignaciones de partes y apoyo aparecen juntas por fecha y hora. Si la reunión está cancelada, se conserva la asignación con el aviso **Reunión cancelada**; los borradores permanecen ocultos.
 

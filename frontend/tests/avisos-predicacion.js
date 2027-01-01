@@ -12,9 +12,12 @@ async base => {
     const bloqueadas = [];
     await contexto.route("**/*", ruta => {
       const peticion = ruta.request();
-      if (peticion.url().startsWith(origen + "/") && (peticion.method() === "GET" ||
-        /\/api\/editores\/predicacion\/\d+\/avisos\/$/.test(peticion.url()))) return ruta.continue();
-      bloqueadas.push(peticion.method());
+      const url = new URL(peticion.url());
+      if (url.origin === origen && (peticion.method() === "GET" ||
+        (peticion.method() === "POST" && /^\/api\/editores\/predicacion\/(?:\d+\/avisos|coincidencias)\/$/.test(url.pathname)))) {
+        return ruta.continue();
+      }
+      bloqueadas.push(peticion.method() + " " + (url.origin === origen ? url.pathname : "externa"));
       return ruta.abort();
     });
     const dialogo = page.getByRole("dialog", {name:"Avisos de asignaciones"});
@@ -29,16 +32,19 @@ async base => {
     probar(!texto.includes("Luz") && !texto.includes("intern") && !await dialogo.getByRole("combobox").count(), "Ficha de escritorio");
     await page.screenshot({path:"output/playwright/salidas-avisos-escritorio.png"});
     await boton("Preparar aviso").click();
-    const wa = new URL(await dialogo.getByRole("link", {name:"Abrir WhatsApp"}).getAttribute("href"));
-    probar(wa.pathname === "/59899123456" && wa.searchParams.get("text") === texto, "Conductor por WhatsApp");
+    await boton("Abrir WhatsApp").waitFor();
+    probar(!await dialogo.locator("a").count() && (await dialogo.innerText()).includes("59899123456")
+      && await mensaje.innerText() === texto, "Conductor por WhatsApp");
     await page.setViewportSize({width:360, height:780});
     await dialogo.getByRole("combobox").selectOption({label:"Luz Ejemplo · Pendiente"});
-    probar(!(await dialogo.locator("a").count()) && (await mensaje.innerText()).includes("Auxiliar"), "Cambiar de ficha");
+    probar(!await boton("Abrir WhatsApp").count() && !(await dialogo.innerText()).includes("59899123456")
+      && (await mensaje.innerText()).includes("Auxiliar"), "Cambiar de ficha");
     probar(await dialogo.evaluate(d => d.scrollWidth <= d.clientWidth + 1), "Sin desborde horizontal");
     await page.screenshot({path:"output/playwright/salidas-avisos-movil.png"});
     await boton("Preparar aviso").click();
-    const mail = new URL(await dialogo.getByRole("link",{name:"Abrir correo"}).getAttribute("href"));
-    probar(mail.protocol === "mailto:" && mail.searchParams.get("body").includes("Auxiliar"), "Auxiliar por correo");
+    await boton("Abrir correo").waitFor();
+    probar(!await dialogo.locator("a").count() && (await dialogo.innerText()).includes("@") &&
+      (await mensaje.innerText()).includes("Auxiliar"), "Auxiliar por correo");
     await boton("Ya avisé").click();
     await boton("Deshacer marca").waitFor();
     await cerrar();
@@ -64,7 +70,7 @@ async base => {
     await cerrar();
     await page.locator('input[value="Plaza de la prueba"]').first().fill("Cambio sin guardar");
     probar(!await revisar.count(), "Ocultar avisos con cambios sin guardar");
-    probar(!bloqueadas.length, "Hubo solicitudes inesperadas");
+    probar(!bloqueadas.length, "Hubo solicitudes inesperadas " + bloqueadas.join(", "));
     return "Salidas, canales, marcas, retiro, dos editores y dos anchos verificados sin envíos";
   } finally {
     await contexto.close();
